@@ -639,14 +639,15 @@ function updateWorkflow(row, input, admin, uploadTicket) {
 const server = createServer(async (request, response) => {
   try {
     const port = server.address().port;
-    if (!['127.0.0.1:' + port, 'localhost:' + port].includes(request.headers.host)) {
-      return json(response, 403, { error: 'Usa la dirección local de Tu Landing.' });
-    }
     const url = new URL(request.url, 'http://localhost');
     const route = url.pathname;
     if (request.method === 'GET' && route === '/healthz') {
       db.prepare('SELECT 1 FROM orders LIMIT 1').get();
       return json(response, 200, { status: 'ok' });
+    }
+    const allowedHosts = previewOrigin ? [previewOrigin.host] : ['127.0.0.1:' + port, 'localhost:' + port];
+    if (!allowedHosts.includes(request.headers.host)) {
+      return json(response, 403, { error: 'Usa la dirección autorizada de Tu Landing.' });
     }
     const admin = route === '/admin.html' || route === '/seguimiento-local' || route.startsWith('/api/admin/');
     if (admin && !isAdmin(request)) {
