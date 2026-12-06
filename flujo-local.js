@@ -15,20 +15,7 @@ if (!adminView) {
   byId('client-adjustments').append(byId('adjust-form'));
   byId('client-review-actions').append(byId('issue-panel'), byId('issue-pending'));
   byId('published-row').hidden = true;
-  const preview = byId('client-proposal-preview');
-  const previewFrame = byId('client-proposal-frame');
-  const published = byId('published');
-  published.textContent = 'Ver propuesta enviada';
-  published.removeAttribute('target');
-  published.addEventListener('click', event => {
-    event.preventDefault();
-    previewFrame.src = published.href;
-    preview.showModal();
-  });
-  preview.addEventListener('close', () => {
-    previewFrame.removeAttribute('src');
-    published.focus();
-  });
+  byId('published').textContent = 'Ver propuesta en otra pestaña ↗';
 }
 let workflow;
 let working = false;
