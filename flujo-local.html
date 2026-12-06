@@ -177,13 +177,14 @@
     <button id="approve" type="button" hidden>Aprobar esta propuesta</button>
     <form id="delivery-route" hidden>
       <label class="field">¿Cómo quieres recibir tu landing?
-        <select name="route" required>
+        <select name="route" required aria-describedby="delivery-route-feedback">
           <option value="">Elige una opción</option>
           <option value="self">Recibir el ZIP y publicarla por mi cuenta</option>
           <option value="assisted">Solicitar que Tu Landing la publique</option>
         </select>
       </label>
       <button>Guardar forma de entrega</button>
+      <p id="delivery-route-feedback" class="help" role="status" tabindex="-1"></p>
     </form>
     <form id="publication-domain" hidden>
       <label class="field">Dominio donde quieres publicar<input name="domain" required maxlength="253" placeholder="minegocio.mx"></label>

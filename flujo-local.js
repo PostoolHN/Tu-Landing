@@ -11,7 +11,8 @@ byId('project-access-back').hidden = adminView;
 document.body.classList.toggle('admin-workspace-page', adminView);
 if (!adminView) {
   document.body.classList.add('client-workspace-page');
-  byId('client-review-buttons').append(byId('published'), byId('approve'));
+  byId('client-review-buttons').append(byId('published'));
+  byId('client-review-buttons').after(byId('delivery-route'), byId('approve'));
   byId('client-adjustments').append(byId('adjust-form'));
   byId('client-review-actions').append(byId('issue-panel'), byId('issue-pending'));
   byId('published-row').hidden = true;
@@ -49,7 +50,11 @@ confirmDialog.addEventListener('close', () => {
   pendingConfirmation = undefined;
   if (!confirmation) return;
   if (confirmation.opener?.isConnected) confirmation.opener.focus();
-  if (confirmDialog.returnValue === 'confirm') perform(() => confirmation.payload, confirmation.success);
+  if (confirmDialog.returnValue === 'confirm') {
+    perform(() => confirmation.payload, confirmation.success).then(saved => {
+      if (saved && confirmation.payload.action === 'approve') editedForms.delete(byId('delivery-route'));
+    });
+  }
 });
 
 confirmDialog.addEventListener('keydown', event => {
@@ -144,6 +149,9 @@ function render(data) {
     return item;
   }));
   deliveryForm.elements.route.value = data.route || '';
+  if (firstRender && data.route && !deliveryForm.hidden) {
+    byId('delivery-route-feedback').textContent = 'Forma de entrega guardada.';
+  }
   const domainForm = byId('publication-domain');
   domainForm.hidden = adminView || delivered || !approved || data.route !== 'assisted';
   domainForm.elements.domain.value = data.publicationDomain || '';
@@ -524,13 +532,23 @@ byId('confirm-delivery').onclick = () => {
     { action: 'confirm-delivery', version: workflow.published }, 'Entrega confirmada. El cliente ya puede descargar sus archivos.');
 };
 byId('approve').onclick = () => {
+  const form = byId('delivery-route');
+  const route = form.elements.route.value;
+  if (!form.hidden && !route) {
+    byId('delivery-route-feedback').textContent = 'Elige cómo quieres recibir tu landing antes de aprobar.';
+    form.elements.route.focus();
+    form.elements.route.reportValidity();
+    return;
+  }
   confirmWorkflow('¿Aprobar la versión ' + workflow.published + ' de tu propuesta?',
-    { action: 'approve', version: workflow.published }, 'Propuesta aprobada.');
+    { action: 'approve', version: workflow.published, ...(route && { route }) },
+    route ? 'Propuesta aprobada y forma de entrega guardada.' : 'Propuesta aprobada.');
 };
 byId('delivery-route').onsubmit = event => {
   event.preventDefault();
   const form = event.currentTarget;
-  perform(() => ({ action: 'delivery-route', route: form.elements.route.value }), 'Forma de entrega guardada.')
+  perform(() => ({ action: 'delivery-route', route: form.elements.route.value }), 'Forma de entrega guardada.', false,
+    byId('delivery-route-feedback'))
     .then(saved => { if (saved) editedForms.delete(form); });
 };
 const draftFeedback = byId('draft-feedback');

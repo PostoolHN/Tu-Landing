@@ -221,8 +221,8 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const logo = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>');
     const checklist = { version: 1, route: 'self', contentChecked: true, handoffChecked: true };
     await publish(order, first);
-    await clientAction(order, 'approve', { version: 1 });
-    await clientAction(order, 'delivery-route', { route: 'self' });
+    await clientAction(order, 'approve', { version: 1 }, 409);
+    assert.equal((await clientAction(order, 'approve', { version: 1, route: 'self' })).route, 'self');
     await adminAction(order, 'confirm-quality', checklist, 409);
     const saved = await adminAction(order, 'final-delivery-files', { version: 1,
       pdf: { name: 'Entrega.pdf', content: pdf.toString('base64') },
@@ -285,8 +285,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.equal(viewB.client, 'Proyecto B');
     assert.equal(await (await request(clientPath(b, '/preview'))).text(), independent);
     assert.equal(await (await request(clientPath(a, '/preview'))).text(), second);
-    await clientAction(b, 'approve', { version: 1 });
-    await clientAction(b, 'delivery-route', { route: 'self' });
+    await clientAction(b, 'approve', { version: 1, route: 'self' });
     await adminAction(b, 'confirm-quality', { version: 1, route: 'self', contentChecked: true, handoffChecked: true });
     await adminAction(b, 'confirm-delivery', { version: 1 });
     const guideB = await (await request(clientPath(b, '/guide'))).text();
@@ -324,8 +323,8 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
       body: fixture('Esencial', 'Publicación asistida QA'), status: 201,
     })).json();
     await publish(order, first);
+    assert.equal((await clientAction(order, 'delivery-route', { route: 'assisted' })).route, 'assisted');
     await clientAction(order, 'approve', { version: 1 });
-    await clientAction(order, 'delivery-route', { route: 'assisted' });
     await clientAction(order, 'publication-domain', { domain: 'https://ejemplo.example' }, 400);
     await clientAction(order, 'publication-domain', { domain: 'ejemplo.example' });
     await adminAction(order, 'confirm-publication', { version: 1, url: 'https://ejemplo.example', verified: true }, 409);
@@ -399,7 +398,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.equal(corrected.reviewIssuePending, false);
     assert.equal(corrected.canRequestChanges, false);
     assert.ok(Date.parse(corrected.reviewDueAt) > Date.now());
-    await clientAction(order, 'approve', { version: 3 });
+    await clientAction(order, 'approve', { version: 3, route: 'self' });
   });
 
   await t.test('Editar un pedido anterior conserva su desglose y total cobrados', async () => {
@@ -481,8 +480,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     await adminAction(order, 'publish', { version: draft.draft });
     await clientAction(order, 'adjustments', { version: draft.draft, notes: 'Ajuste de prueba.' });
     const revised = await publish(order, second);
-    await clientAction(order, 'approve', { version: revised.published });
-    await clientAction(order, 'delivery-route', { route: 'self' });
+    await clientAction(order, 'approve', { version: revised.published, route: 'self' });
     await adminAction(order, 'confirm-quality', { version: revised.published, route: 'self', contentChecked: true, handoffChecked: true });
     await adminAction(order, 'confirm-delivery', { version: revised.published });
     await clientAction(order, 'support-files', { files: materials, notes: 'Soporte QA' });

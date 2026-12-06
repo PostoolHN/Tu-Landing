@@ -339,6 +339,14 @@ function approveVersion(record, method, at = new Date()) {
   queueTestEmail(record, 'approval:' + record.published.number, 'aprobacion', 'Confirmamos la aprobación de tu propuesta', { at: record.approvedAt });
 }
 
+function setLandingDeliveryRoute(record, route) {
+  if (record.route !== route) {
+    delete record.publicationDomain;
+    delete record.deliveryQuality;
+  }
+  record.route = route;
+}
+
 function processOrderDeadlines(record, now) {
   if (record.cancellation) return false;
   let changed = false;
@@ -578,15 +586,16 @@ function updateWorkflow(row, input, admin, uploadTicket) {
         record.plan === 'Shopify Inicial' || !['self', 'assisted'].includes(input.route)) {
       reject('Esta modalidad de entrega no está disponible.');
     }
-    if (record.route !== input.route) {
-      delete record.publicationDomain;
-      delete record.deliveryQuality;
-    }
-    record.route = input.route;
+    setLandingDeliveryRoute(record, input.route);
   } else if (!open) reject('Este pedido ya no admite cambios de preparación o revisión.');
   else if (!admin && input.action === 'approve') {
     if (!workflowView(row, false).canApprove || record.published.number !== input.version) {
       reject('La versión cambió o tiene ajustes pendientes. Actualiza Mi proyecto antes de aprobar.');
+    }
+    if (record.plan !== 'Shopify Inicial') {
+      const route = input.route ?? record.route;
+      if (!['self', 'assisted'].includes(route)) reject('Elige cómo quieres recibir tu landing antes de aprobar.');
+      setLandingDeliveryRoute(record, route);
     }
     approveVersion(record, 'explicit');
   } else if (admin && input.action === 'draft') {
