@@ -34,6 +34,7 @@ if (!adminView) {
 }
 let workflow;
 let working = false;
+let backgroundRefresh;
 let pendingConfirmation;
 const editedForms = new Set();
 
@@ -215,7 +216,9 @@ function render(data) {
   }));
   byId('delivery-quality').hidden = data.stage !== 'approved';
   byId('fallback-quality').hidden = ['shopify', 'self'].includes(data.route);
-  byId('delivery-quality-status').textContent = data.deliveryQuality ? 'Control de calidad guardado para esta entrega.' : '';
+  byId('delivery-quality-status').textContent = data.deliveryQuality
+    ? 'Control de calidad guardado para esta entrega.'
+    : 'Guarda el control de calidad para habilitar la confirmación de entrega.';
   byId('confirm-delivery').disabled = !data.deliveryQuality;
   byId('shopify-deliver').disabled = !data.deliveryQuality;
   byId('assisted-handoff').querySelector('button').disabled = !data.deliveryQuality;
@@ -427,14 +430,19 @@ function renderSupport(data) {
 }
 
 async function perform(makePayload, success, quiet = false, feedback = statusLine) {
-  if (working) return false;
-  working = true;
+  if (working || (quiet && backgroundRefresh)) return false;
+  const controller = quiet ? new AbortController() : null;
+  if (quiet) backgroundRefresh = controller;
+  else {
+    backgroundRefresh?.abort();
+    working = true;
+  }
   if (!quiet) feedback.textContent = 'Consultando el servidor…';
   try {
     const payload = makePayload ? await makePayload() : null;
     const response = await fetch(workflowUrl(), payload ? {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-    } : {});
+    } : { signal: controller?.signal });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error);
     if (adminView && !data.published && !Object.hasOwn(data, 'firstProposalDueAt')) {
@@ -457,6 +465,7 @@ async function perform(makePayload, success, quiet = false, feedback = statusLin
         }
       }
     }
+    if (controller?.signal.aborted) return false;
     const active = document.activeElement;
     if (!quiet || (!confirmDialog.open && !editedForms.size && JSON.stringify(data) !== JSON.stringify(workflow))) {
       render(data);
@@ -468,7 +477,9 @@ async function perform(makePayload, success, quiet = false, feedback = statusLin
     if (!quiet) feedback.textContent = error.message || 'No se pudo completar la acción.';
     return false;
   } finally {
-    working = false;
+    if (quiet) {
+      if (backgroundRefresh === controller) backgroundRefresh = null;
+    } else working = false;
   }
 }
 
@@ -510,9 +521,12 @@ document.addEventListener('input', event => {
   if (event.target.form) editedForms.add(event.target.form);
 });
 document.addEventListener('reset', event => editedForms.delete(event.target));
-window.setInterval(() => {
+function refreshVisibleWorkflow() {
   if (!document.hidden && !confirmDialog.open && !editedForms.size) perform(null, '', true);
-}, 5000);
+}
+window.setInterval(refreshVisibleWorkflow, 5000);
+window.addEventListener('focus', refreshVisibleWorkflow);
+document.addEventListener('visibilitychange', refreshVisibleWorkflow);
 byId('shopify-invite').onclick = () => perform(() => ({ action: 'shopify-invite' }), 'Invitación registrada en Seguimiento.');
 byId('shopify-resume').onclick = () => perform(() => ({ action: 'shopify-resume' }), 'Solicitud de reenvío registrada.');
 byId('shopify-accept').onclick = () => {

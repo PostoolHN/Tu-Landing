@@ -92,6 +92,7 @@ function queueTestEmail(record, key, template, subject, { at = new Date().toISOS
     id: randomBytes(16).toString('hex'), to: testMail.to, status: 'pending', attempts: 0,
   } : undefined;
   outbox[key] = { key, template, subject, recipient: record.email, at, params, delivery };
+  if (template === 'entrega' && record.route === 'self') outbox[key].includeZipLink = true;
 }
 
 let sendingTestEmails = false;

@@ -57,6 +57,13 @@ test('El aviso de prueba apunta solo al buzón de prueba y usa una clave estable
     assert.deepEqual(content.to, ['qa@example.com']);
     assert.match(content.text, /https:\/\/pruebas\.example\.test\/proyecto-local\?access=clave-de-ejemplo/);
     assert.doesNotMatch(content.text, /correo-entrega|admin/);
+    assert.doesNotMatch(content.text, /workflow\/zip/);
+    return Response.json({ id: 'aceptado-qa' });
+  });
+  await sendTestEmail(hostedConfig, 'TL-L0001', { ...entry, projectAccess: 'clave-de-ejemplo', includeZipLink: true }, async (url, request) => {
+    const content = JSON.parse(request.body);
+    assert.match(content.text, /https:\/\/pruebas\.example\.test\/api\/project\/workflow\/zip\?access=clave-de-ejemplo/);
+    assert.match(content.text, /\/proyecto-local\?access=clave-de-ejemplo/);
     return Response.json({ id: 'aceptado-qa' });
   });
   await assert.rejects(() => sendTestEmail(config, 'TL-L0001', entry, async () => new Response(null, { status: 403 })),
