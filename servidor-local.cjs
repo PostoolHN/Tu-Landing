@@ -7,6 +7,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { crc32 } = require('node:zlib');
 const { buildDeliveryGuide, deliveryGuideFilename } = require('./entrega-zip.js');
 const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
+const { signedStripeEvent, createStripeTestSession } = require('./stripe-pruebas.cjs');
 const testMail = testMailConfig(process.env);
 
 const root = __dirname;
@@ -32,6 +33,13 @@ db.exec(`CREATE TABLE IF NOT EXISTS orders (
   id INTEGER PRIMARY KEY, payment_key TEXT UNIQUE NOT NULL,
   fingerprint TEXT NOT NULL, access_key TEXT UNIQUE NOT NULL, payload TEXT NOT NULL
 )`);
+db.exec(`CREATE TABLE IF NOT EXISTS stripe_test_checkouts (
+  receipt TEXT PRIMARY KEY, payment_key TEXT UNIQUE NOT NULL, payload TEXT NOT NULL,
+  base_cents INTEGER NOT NULL, tax_cents INTEGER NOT NULL, session_id TEXT, checkout_url TEXT, order_id INTEGER
+)`);
+const stripeTestKey = process.env.TULANDING_STRIPE_TEST_KEY?.trim();
+const stripeTestSecret = process.env.TULANDING_STRIPE_TEST_WEBHOOK_SECRET?.trim();
+const stripeTestEnabled = Boolean(previewOrigin && /^sk_test_/.test(stripeTestKey || '') && /^whsec_/.test(stripeTestSecret || ''));
 const password = process.env.TULANDING_ADMIN_PASSWORD || randomBytes(18).toString('base64url');
 const auth = Buffer.from('Basic ' + Buffer.from('admin:' + password).toString('base64'));
 const previewAuth = previewOrigin
@@ -60,15 +68,20 @@ function json(response, status, content) {
   response.end(JSON.stringify(content));
 }
 
-async function body(request) {
+async function readRequestBytes(request, maximumBytes = 30 * 1024 * 1024) {
   const chunks = [];
   let length = 0;
   for await (const chunk of request) {
     length += chunk.length;
-    if (length > 30 * 1024 * 1024) throw Object.assign(new Error('La carga supera el límite local de prueba.'), { status: 413 });
+    if (length > maximumBytes) throw Object.assign(new Error('La carga supera el límite local de prueba.'), { status: 413 });
     chunks.push(chunk);
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  return Buffer.concat(chunks);
+}
+
+async function body(request) {
+  const raw = await readRequestBytes(request);
+  try { return JSON.parse(raw.toString('utf8')); }
   catch { throw Object.assign(new Error('Solicitud inválida.'), { status: 400 }); }
 }
 
@@ -126,7 +139,7 @@ async function dispatchTestEmails() {
   }
 }
 
-function createOrder(input, manual) {
+function validateOrder(input) {
   const { paymentKey, client, email, plan } = input;
   if (typeof paymentKey !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(paymentKey) ||
       typeof client !== 'string' || !client.trim() || client.length > 200 ||
@@ -138,17 +151,23 @@ function createOrder(input, manual) {
     typeof file.content !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(file.content))) {
     throw Object.assign(new Error('Revisa los archivos del pedido.'), { status: 400 });
   }
-  const key = (manual ? 'manual:' : 'demo:') + paymentKey;
+  return files;
+}
+
+function createOrder(input, manual, stripePayment) {
+  const files = validateOrder(input);
+  const { paymentKey, client, email, plan } = input;
+  const key = (manual ? 'manual:' : stripePayment ? 'stripe-test:' : 'demo:') + paymentKey;
   const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
   const previous = db.prepare('SELECT * FROM orders WHERE payment_key = ?').get(key);
   if (previous) {
     if (previous.fingerprint !== fingerprint) throw Object.assign(new Error('El identificador ya corresponde a otro pedido.'), { status: 409 });
     return { row: previous, created: false };
   }
-  const baseCents = prices[plan];
-  const taxCents = Math.round(baseCents * .16);
+  const baseCents = stripePayment?.baseCents ?? prices[plan];
+  const taxCents = stripePayment?.taxCents ?? Math.round(baseCents * .16);
   const registeredAt = new Date().toISOString();
-  const paidAt = manual ? input.paidAt : registeredAt;
+  const paidAt = manual ? input.paidAt : stripePayment?.paidAt || registeredAt;
   if (typeof paidAt !== 'string' || !Number.isFinite(Date.parse(paidAt)) ||
     (manual && (!Number.isSafeInteger(input.totalCents) || input.totalCents < 1))) {
     throw Object.assign(new Error('Revisa el importe y la fecha del pago externo.'), { status: 400 });
@@ -159,6 +178,7 @@ function createOrder(input, manual) {
       : plan === 'Completa' ? '6 a 7 días hábiles desde el pago' : '7 a 14 días hábiles desde el pago',
     ...(manual ? { paymentSource: 'external', paymentReference: String(input.paymentReference || ''), totalCents: input.totalCents }
       : { paidDemo: true, termsAcceptedAt: input.termsAcceptedAt, pricing: { baseCents, taxCents, totalCents: baseCents + taxCents }, totalCents: baseCents + taxCents }),
+    ...(stripePayment && { paymentSource: 'stripe-test', paymentReference: stripePayment.reference }),
     quoteDetails: Array.isArray(input.quoteDetails) ? input.quoteDetails : [],
     sectionCopy: Array.isArray(input.sectionCopy) ? input.sectionCopy : [],
     files,
@@ -636,6 +656,65 @@ function updateWorkflow(row, input, admin, uploadTicket) {
   return workflowView({ ...row, payload: JSON.stringify(record) }, admin, uploadTicket);
 }
 
+async function startStripeCheckout(request, response) {
+  if (!permitsRequestOrigin(request) || !request.headers['content-type']?.startsWith('application/json')) {
+    return json(response, 403, { error: 'Solicitud no autorizada.' });
+  }
+  const quote = await body(request);
+  validateOrder(quote);
+  if (!Number.isFinite(Date.parse(quote.termsAcceptedAt))) {
+    return json(response, 400, { error: 'Confirma los términos antes de iniciar el pago.' });
+  }
+  const payload = JSON.stringify(quote);
+  const baseCents = prices[quote.plan];
+  db.prepare(`INSERT INTO stripe_test_checkouts (receipt, payment_key, payload, base_cents, tax_cents)
+    VALUES (?, ?, ?, ?, ?) ON CONFLICT(payment_key) DO NOTHING`)
+    .run(randomBytes(24).toString('base64url'), quote.paymentKey, payload, baseCents, Math.round(baseCents * .16));
+  const pending = db.prepare('SELECT * FROM stripe_test_checkouts WHERE payment_key = ?').get(quote.paymentKey);
+  if (pending.payload !== payload) return json(response, 409, { error: 'La cotización de este intento cambió.' });
+  if (pending.order_id) return json(response, 200, { url: '/pago-stripe.html?pedido=' + pending.receipt });
+  if (pending.checkout_url) return json(response, 200, { url: pending.checkout_url });
+  const session = await createStripeTestSession({ key: stripeTestKey, origin: previewOrigin.origin,
+    intent: pending.receipt, quote, totalCents: pending.base_cents + pending.tax_cents });
+  db.prepare('UPDATE stripe_test_checkouts SET session_id = ?, checkout_url = ? WHERE receipt = ?')
+    .run(session.id, session.url, pending.receipt);
+  return json(response, 201, { url: session.url });
+}
+
+async function receiveStripeTestWebhook(request, response) {
+  const raw = await readRequestBytes(request, 1024 * 1024);
+  const event = signedStripeEvent(raw, request.headers['stripe-signature'], stripeTestSecret);
+  if (!event || event.livemode !== false) return json(response, 400, { error: 'Evento de prueba no autorizado.' });
+  const session = event.data?.object;
+  if (!['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(event.type) ||
+      session?.payment_status !== 'paid') return json(response, 200, { received: true });
+  const pending = typeof session.client_reference_id === 'string' &&
+    db.prepare('SELECT * FROM stripe_test_checkouts WHERE receipt = ?').get(session.client_reference_id);
+  if (!pending) return json(response, 200, { received: true });
+  if (!session.id?.startsWith('cs_test_') || (pending.session_id && pending.session_id !== session.id) ||
+      session.currency !== 'mxn' || session.amount_total !== pending.base_cents + pending.tax_cents ||
+      typeof session.payment_intent !== 'string' || !session.payment_intent.startsWith('pi_') ||
+      !Number.isSafeInteger(event.created) || !Number.isFinite(new Date(event.created * 1000).getTime())) {
+    return json(response, 409, { error: 'El pago no coincide con el pedido.' });
+  }
+  if (!pending.order_id) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const { row } = createOrder(JSON.parse(pending.payload), false, {
+        baseCents: pending.base_cents, taxCents: pending.tax_cents, reference: session.payment_intent,
+        paidAt: new Date(event.created * 1000).toISOString(),
+      });
+      db.prepare('UPDATE stripe_test_checkouts SET order_id = ?, session_id = ? WHERE receipt = ?')
+        .run(row.id, session.id, pending.receipt);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  return json(response, 200, { received: true });
+}
+
 const server = createServer(async (request, response) => {
   try {
     const port = server.address().port;
@@ -649,6 +728,9 @@ const server = createServer(async (request, response) => {
     if (!allowedHosts.includes(request.headers.host)) {
       return json(response, 403, { error: 'Usa la dirección autorizada de Tu Landing.' });
     }
+    if (request.method === 'POST' && route === '/api/stripe-test/webhook' && stripeTestEnabled) {
+      return await receiveStripeTestWebhook(request, response);
+    }
     const admin = route === '/admin.html' || route === '/seguimiento-local' || route.startsWith('/api/admin/');
     if (admin && !isAdmin(request)) {
       response.setHeader('WWW-Authenticate', 'Basic realm="Tu Landing local"');
@@ -657,6 +739,16 @@ const server = createServer(async (request, response) => {
     if (previewAuth && !isAdmin(request) && !matchesAuthorization(request, previewAuth)) {
       response.setHeader('WWW-Authenticate', 'Basic realm="Tu Landing pruebas"');
       return json(response, 401, { error: 'Acceso a la vista de pruebas requerido.' });
+    }
+    if (stripeTestEnabled && request.method === 'POST' && route === '/api/stripe-test/checkout') {
+      return await startStripeCheckout(request, response);
+    }
+    if (request.method === 'GET' && route === '/api/stripe-test/status') {
+      const pending = db.prepare('SELECT order_id FROM stripe_test_checkouts WHERE receipt = ?').get(url.searchParams.get('pedido') || '');
+      if (!pending) return json(response, 404, { error: 'Pedido de prueba no encontrado.' });
+      if (!pending.order_id) return json(response, 200, { status: 'pending' });
+      const item = project(db.prepare('SELECT * FROM orders WHERE id = ?').get(pending.order_id));
+      return json(response, 200, { status: 'paid', folio: item.folio, access: item.customerAccessKey, total: item.total });
     }
     if (request.method === 'POST' && ['/api/demo/payments', '/api/admin/manual-orders'].includes(route)) {
       if (!permitsRequestOrigin(request)) {
@@ -792,7 +884,8 @@ const server = createServer(async (request, response) => {
         'Content-Disposition': 'attachment; filename="encuentratuhogar-borrador.html"' });
       return response.end(content);
     }
-    if (file.endsWith('.html')) content = content.toString('utf8').replace('<head>', '<head><meta name="tulanding-local-backend" content="enabled">');
+    if (file.endsWith('.html')) content = content.toString('utf8').replace('<head>', '<head><meta name="tulanding-local-backend" content="enabled">' +
+      (stripeTestEnabled ? '<meta name="tulanding-stripe-test" content="enabled">' : ''));
     response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
     response.end(content);
   } catch (error) {

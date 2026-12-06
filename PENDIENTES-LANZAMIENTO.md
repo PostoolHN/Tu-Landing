@@ -122,6 +122,8 @@ Usa esta lista para registrar avances. Marca cada tarea cuando pase su prueba de
 
 ### B2. Conectar Stripe y facturación
 
+El código de Stripe Sandbox está preparado para la vista privada de Tu Landing. En el servicio de Render, configura `TULANDING_STRIPE_TEST_KEY` con una clave de prueba y `TULANDING_STRIPE_TEST_WEBHOOK_SECRET` con el secreto del destino de eventos. En Stripe Sandbox, registra `https://tulanding-pruebas.onrender.com/api/stripe-test/webhook` para `checkout.session.completed` y `checkout.session.async_payment_succeeded`. El sistema habilita Checkout cuando ambas variables están presentes. Antes, el cotizador conserva la simulación local. La creación del folio por webhook está probada con eventos ficticios y queda por probar en Stripe Sandbox. Los cobros en vivo requieren una integración de producción separada.
+
 1. Crear Checkout de prueba con importe calculado en el servidor y referencia de cotización.
 2. Verificar la firma del webhook y el estado pagado. Procesar reintentos y métodos diferidos sin duplicar el pedido, el folio ni el correo.
 3. Registrar y conciliar cancelaciones y reembolsos. Enlazar al flujo de autofactura únicamente después de confirmarse el pago.

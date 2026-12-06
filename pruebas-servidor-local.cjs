@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHmac } = require('node:crypto');
 const { mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
@@ -8,6 +8,29 @@ const { once } = require('node:events');
 const { test } = require('node:test');
 const { DatabaseSync } = require('node:sqlite');
 const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
+const { signedStripeEvent, createStripeTestSession } = require('./stripe-pruebas.cjs');
+
+test('Stripe Sandbox conserva el importe y rechaza avisos alterados o vencidos', async () => {
+  const raw = Buffer.from('{"livemode":false,"type":"checkout.session.completed"}');
+  const timestamp = 1800000000;
+  const secret = 'whsec_ejemplo';
+  const signature = createHmac('sha256', secret).update(timestamp + '.').update(raw).digest('hex');
+  const header = 't=' + timestamp + ',v1=' + signature;
+  assert.equal(signedStripeEvent(raw, header, secret, timestamp * 1000).livemode, false);
+  assert.equal(signedStripeEvent(Buffer.concat([raw, Buffer.from(' ')]), header, secret, timestamp * 1000), null);
+  assert.equal(signedStripeEvent(raw, header, secret, (timestamp + 301) * 1000), null);
+  const session = await createStripeTestSession({
+    key: 'sk_test_ejemplo', intent: 'pedido-qa', origin: 'https://qa.example.test',
+    quote: { email: 'qa@example.test', plan: 'Completa' }, totalCents: 463884,
+  }, async (url, request) => {
+    assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions');
+    assert.equal(request.headers['Idempotency-Key'], 'tulanding-qa/pedido-qa');
+    assert.equal(request.body.get('line_items[0][price_data][unit_amount]'), '463884');
+    assert.equal(request.body.get('line_items[0][price_data][currency]'), 'mxn');
+    return Response.json({ id: 'cs_test_ejemplo', url: 'https://checkout.stripe.com/c/pay/cs_test_ejemplo' });
+  });
+  assert.equal(session.id, 'cs_test_ejemplo');
+});
 
 test('El aviso de prueba apunta solo al buzón de prueba y usa una clave estable', async () => {
   assert.equal(testMailConfig({ TULANDING_TEST_MAIL_TO: 'qa@example.com' }), null);

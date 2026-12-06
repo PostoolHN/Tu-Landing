@@ -295,6 +295,11 @@ function enableDemoPayment(dialog, order) {
   const button = area.querySelector('button');
   const status = area.querySelector('p');
   const [emailLink, customerLink, link] = area.querySelectorAll('a');
+  const stripeTest = Boolean(document.querySelector('meta[name="tulanding-stripe-test"]'));
+  if (stripeTest) {
+    button.textContent = 'Abrir Stripe en modo de prueba';
+    dialog.querySelector('[data-checkout-note]').textContent = 'Usa una tarjeta de prueba de Stripe. Este pago no mueve dinero.';
+  }
   button.addEventListener('click', async () => {
     button.disabled = true;
     try {
@@ -303,6 +308,11 @@ function enableDemoPayment(dialog, order) {
           const { materialFiles = [], ...details } = order();
           paymentRequest = { materialFiles, details: { ...details, paymentKey: crypto.randomUUID(),
             files: await Promise.all(materialFiles.map(encodeLocalOrderFile)) } };
+        }
+        if (stripeTest) {
+          const session = await localOrderRequest('/api/stripe-test/checkout', paymentRequest.details);
+          location.assign(session.url);
+          return;
         }
         const project = await localOrderRequest('/api/demo/payments', paymentRequest.details);
         paidProject = await importLocalOrder(project);

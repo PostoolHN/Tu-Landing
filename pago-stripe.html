@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Pago de prueba | Tu Landing</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/landing.css">
+  <script src="/pago-stripe.js" defer></script>
+</head>
+<body class="home">
+  <main class="email-preview">
+    <section class="panel email-card">
+      <h1>Tu pago de prueba</h1>
+      <p id="payment-status" role="status">Esperando la confirmación de Stripe…</p>
+      <a id="payment-project" class="preview-action" hidden>Abrir Mi proyecto</a>
+      <button id="payment-refresh" type="button" class="secondary">Actualizar estado</button>
+    </section>
+  </main>
+</body>
+</html>
