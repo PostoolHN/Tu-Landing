@@ -100,7 +100,7 @@ async function dispatchTestEmails() {
   sendingTestEmails = true;
   try {
     const pending = db.prepare(`
-      SELECT orders.id AS order_id, mail.value AS entry
+      SELECT orders.id AS order_id, orders.access_key AS project_access, mail.value AS entry
       FROM orders, json_each(orders.payload, '$.testEmailOutbox') AS mail
       WHERE json_extract(mail.value, '$.delivery.status') = 'pending'
         AND json_extract(mail.value, '$.delivery.to') = ?
@@ -117,7 +117,7 @@ async function dispatchTestEmails() {
         if (Date.now() - Date.parse(email.at) >= 20 * 60 * 60 * 1000) {
           throw Object.assign(new Error('Venció la ventana de envío seguro de este aviso.'), { retryable: false });
         }
-        delivery.providerId = await sendTestEmail(testMail, folio, email);
+        delivery.providerId = await sendTestEmail(testMail, folio, { ...email, projectAccess: row.project_access });
         delivery.status = 'accepted';
         delivery.acceptedAt = new Date().toISOString();
         delete delivery.error;

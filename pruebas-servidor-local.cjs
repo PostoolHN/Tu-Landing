@@ -51,6 +51,14 @@ test('El aviso de prueba apunta solo al buzón de prueba y usa una clave estable
     return Response.json({ id: 'aceptado-qa' });
   };
   assert.equal(await sendTestEmail(config, 'TL-L0001', entry, fakeTransport), 'aceptado-qa');
+  const hostedConfig = { ...config, previewOrigin: new URL('https://pruebas.example.test') };
+  await sendTestEmail(hostedConfig, 'TL-L0001', { ...entry, projectAccess: 'clave-de-ejemplo' }, async (url, request) => {
+    const content = JSON.parse(request.body);
+    assert.deepEqual(content.to, ['qa@example.com']);
+    assert.match(content.text, /https:\/\/pruebas\.example\.test\/proyecto-local\?access=clave-de-ejemplo/);
+    assert.doesNotMatch(content.text, /correo-entrega|admin/);
+    return Response.json({ id: 'aceptado-qa' });
+  });
   await assert.rejects(() => sendTestEmail(config, 'TL-L0001', entry, async () => new Response(null, { status: 403 })),
     { retryable: false });
 });

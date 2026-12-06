@@ -13,11 +13,14 @@ function testMailConfig(env) {
 async function sendTestEmail(config, folio, email, transport = fetch) {
   const preview = config.previewOrigin && ['http:', 'https:'].includes(config.previewOrigin.protocol)
     ? new URL('/correo-' + email.template + '.html?' + new URLSearchParams({ folio, ...email.params }), config.previewOrigin) : null;
+  const project = config.previewOrigin?.protocol === 'https:' && email.projectAccess
+    ? new URL('/proyecto-local?' + new URLSearchParams({ access: email.projectAccess }), config.previewOrigin) : null;
   const text = [
     'Aviso de prueba de Tu Landing.',
     'Folio ' + folio + ' · ' + email.subject + '.',
-    preview ? 'Consulta el detalle desde el panel de prueba: ' + preview.href : 'Consulta el detalle en la bandeja de prueba del administrador.',
-  ].join('\n\n');
+    project ? 'Abre Mi proyecto: ' + project.href : null,
+    !project && (preview ? 'Consulta el detalle desde el panel de prueba: ' + preview.href : 'Consulta el detalle en la bandeja de prueba del administrador.'),
+  ].filter(Boolean).join('\n\n');
   const response = await transport('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
