@@ -15,7 +15,21 @@ if (!adminView) {
   byId('client-adjustments').append(byId('adjust-form'));
   byId('client-review-actions').append(byId('issue-panel'), byId('issue-pending'));
   byId('published-row').hidden = true;
-  byId('published').textContent = 'Ver propuesta en otra pestaña ↗';
+  const published = byId('published');
+  const preview = byId('client-proposal-preview');
+  const frame = byId('client-proposal-frame');
+  published.textContent = 'Ver propuesta';
+  published.removeAttribute('target');
+  published.setAttribute('aria-haspopup', 'dialog');
+  published.addEventListener('click', event => {
+    event.preventDefault();
+    frame.src = published.href;
+    preview.showModal();
+  });
+  preview.addEventListener('close', () => {
+    frame.removeAttribute('src');
+    published.focus();
+  });
 }
 let workflow;
 let working = false;
