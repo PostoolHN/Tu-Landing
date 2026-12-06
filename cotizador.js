@@ -1,5 +1,4 @@
 const steps = ['Objetivo', 'Alcance', 'Contacto', 'Tu negocio', 'Resumen'];
-const sectionTextMinimum = 100;
 const sectionTextLimit = 500;
 const ideaTextMinimum = 150;
 const presentationGoal = 'Presentación visual de tu negocio';
@@ -213,10 +212,8 @@ function validateBusinessInput(input) {
   const { name, value } = input;
   const isSection = name.startsWith('section-');
   const tooLong = isSection && value.length > sectionTextLimit;
-  const sectionTooShort = isSection && value.trim().length < sectionTextMinimum;
   const ideaTooShort = name === 'materials' && value.trim().length < ideaTextMinimum;
   input.setCustomValidity(tooLong ? 'Usa hasta ' + sectionTextLimit + ' caracteres en esta sección.'
-    : sectionTooShort ? 'Escribe al menos ' + sectionTextMinimum + ' caracteres para esta sección.'
     : ideaTooShort ? 'Escribe al menos ' + ideaTextMinimum + ' caracteres para explicar tu idea.'
     : input.required && !value.trim() && input.type !== 'file' ? 'Completa este campo.' : '');
 }
@@ -486,10 +483,10 @@ function render() {
       </label>
       <label class="field">Página de referencia (opcional)<small class="quote-idea-hint">Escribe el enlace o el nombre de una página que te guste.</small><input name="referencia" type="text" maxlength="500" placeholder="Por ejemplo, https://ejemplo.mx"></label>
       <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Adjunta fotos y documentos de tu proyecto (opcional)</span><small>Si tienes un manual de marca, adjúntalo aquí en PDF junto con el contenido que quieras compartir.</small><input type="file" name="contenido" accept="image/*,.pdf,.docx,.txt" multiple></label>
-      <p class="help section-copy-note"><strong>Contenido de las secciones elegidas.</strong> Escribe lo que quieres publicar en cada sección, incluida la portada. Cada texto debe tener de ${sectionTextMinimum} a ${sectionTextLimit} caracteres.</p>` +
+      <p class="help section-copy-note"><strong>Contenido de las secciones elegidas.</strong> Si ya tienes texto para publicar, escríbelo aquí. Puedes usar hasta ${sectionTextLimit} caracteres por sección.</p>` +
       sectionCopyFields().map((section, index) =>
         `<label class="field section-content-field"><span data-section-title></span>
-          <textarea rows="3" minlength="${sectionTextMinimum}" maxlength="${sectionTextLimit}" name="section-${index}" data-section-index="${index}" required placeholder="Escribe el texto que quieres publicar en esta sección."></textarea>
+          <textarea rows="3" maxlength="${sectionTextLimit}" name="section-${index}" data-section-index="${index}" placeholder="Escribe el texto que quieres publicar en esta sección."></textarea>
           <span class="section-character-count" aria-hidden="true">${(state.sectionContent.get(section) || '').length}/${sectionTextLimit}</span>
         </label>`).join('');
     for (const input of question.querySelectorAll('[name]')) {
