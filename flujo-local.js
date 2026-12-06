@@ -107,7 +107,9 @@ function render(data) {
     assisted: data.publicationDomain ? 'Dominio para publicar · ' + data.publicationDomain
       : adminView ? 'El cliente eligió publicación asistida. Falta que indique su dominio.' : 'Indícanos el dominio donde quieres publicar.',
     shopify: 'Siguiente paso: preparar la transferencia de propiedad en Shopify.',
-  }[data.route] || 'La propuesta fue aprobada. Está por elegirse la forma de entrega.';
+  }[data.route] || (adminView
+    ? 'Pendiente de entrega. El cliente aún no elige cómo recibirla. Puedes guardar los archivos mientras esperas.'
+    : 'La propuesta fue aprobada. Elige cómo quieres recibir tu landing.');
   const deliveryForm = byId('delivery-route');
   deliveryForm.hidden = adminView || (!approved && !data.published) || delivered || data.plan === 'Shopify Inicial';
   byId('delivery-downloads').hidden = adminView || !delivered || data.route !== 'self';
@@ -116,6 +118,17 @@ function render(data) {
     byId('delivery-guide').href = workflowUrl('/guide');
   }
   const finalFiles = data.finalDeliveryFiles || [];
+  byId('admin-delivery-receipt').hidden = !adminView || !delivered;
+  if (adminView && delivered) {
+    const deliveryMethod = { self: 'ZIP y guía de publicación', assisted: 'Publicación asistida', shopify: 'Transferencia de Shopify' }[data.route];
+    byId('admin-delivery-receipt-summary').textContent = [deliveryMethod, data.published && 'Versión aprobada ' + data.published].filter(Boolean).join(' · ');
+    byId('admin-delivery-client-link').href = '/proyecto-local?' + new URLSearchParams({ access: data.access });
+    byId('admin-delivery-receipt-files').replaceChildren(...finalFiles.map(({ name }) => {
+      const item = document.createElement('li');
+      item.textContent = name;
+      return item;
+    }));
+  }
   byId('final-delivery-downloads').hidden = adminView || !delivered || !finalFiles.length;
   byId('final-delivery-download-list').replaceChildren(...finalFiles.map(({ name, index }) => {
     const item = document.createElement('li');
@@ -553,7 +566,7 @@ bindForm('final-delivery-files', async form => {
   }
   return { action: 'final-delivery-files', version: workflow.published,
     pdf: pdf ? await encode(pdf) : undefined, logos: await Promise.all(logos.map(encode)) };
-}, 'Archivos guardados. Revisa la entrega y completa el control de calidad.', byId('final-delivery-feedback'));
+}, 'Archivos guardados. La entrega aún no está confirmada. Revisa la modalidad y completa el control de calidad.', byId('final-delivery-feedback'));
 bindForm('delivery-quality', form => ({ action: 'confirm-quality', version: workflow.published, route: workflow.route,
   contentChecked: form.elements.contentChecked.checked, handoffChecked: form.elements.handoffChecked.checked,
   fallbackReady: !byId('fallback-quality').hidden && form.elements.fallbackReady.checked }), 'Control de calidad guardado.');
