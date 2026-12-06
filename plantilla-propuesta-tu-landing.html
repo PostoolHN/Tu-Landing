@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuesta para tu landing | Tu Landing</title>
+<style>
+  :root{color:#192348;background:#eeeaf9;font:13px/1.35 system-ui,sans-serif}
+  *{box-sizing:border-box}
+  body{margin:0}
+  button{font:inherit;cursor:pointer}
+  .tools{width:min(210mm,100%);margin:18px auto;padding:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .tools button{color:#3929c4;background:white;border:1px solid #d5c9ff;border-radius:8px;padding:8px 10px}
+  .tools .print{background:#4637f0;color:#fff}
+  .tools p{flex-basis:100%;margin:0}
+  .sheet{position:relative;width:210mm;max-width:100%;min-height:297mm;margin:0 auto 24px;padding:10mm 12mm 9mm;background:#fff;display:flex;flex-direction:column;gap:11px}
+  .hero{position:relative;isolation:isolate;overflow:hidden;min-height:175px;border-radius:16px;padding:20px;background:linear-gradient(125deg,#f3efff 20%,#e9e2ff 65%,#dcefe6)}
+  .hero::after{content:"";position:absolute;z-index:-2;inset:0 0 0 56%;background:linear-gradient(#a793e844 1px,transparent 1px),linear-gradient(90deg,#a793e844 1px,transparent 1px);background-size:17px 17px;mask-image:linear-gradient(90deg,transparent,#000)}
+  .brand{width:153px;display:block;margin-bottom:13px}
+  h1,h2,p{margin:0}
+  h1{font-size:35px;line-height:.98;letter-spacing:-.05em;max-width:65%;margin-bottom:11px}
+  h1 strong{color:#4637f0}
+  .source{font-size:12px;color:#4f5772;max-width:62%}
+  .art{position:absolute;inset:15px 12px 9px auto;width:35%;pointer-events:none}
+  .orbit{position:absolute;inset:20% 0;border:1px dashed #9c83e9;border-radius:50%;rotate:-19deg}
+  .orbit:nth-child(2){rotate:16deg;border-color:#79b69d}
+  .win{position:absolute;left:22%;top:25%;width:60%;height:54%;border:1px solid #a690ef;border-radius:9px;background:#d9ccff;rotate:9deg}
+  .win.front{left:14%;top:34%;background:white;rotate:-8deg;box-shadow:0 6px 12px #3d268d30;padding:7px;color:#7360d9;letter-spacing:2px}
+  .win.front::after{content:"";display:block;height:39%;margin-top:4px;border-radius:4px;background:linear-gradient(90deg,#d9ccff,#e2f3e9)}
+  .mobile{position:absolute;top:50%;right:11%;width:17%;height:39%;border:2px solid #7760d6;background:#fcfbff;border-radius:7px;rotate:12deg}
+  .spark{position:absolute;top:10%;right:10%;font-size:22px;color:#795ee0}
+  .meta,.pair,.domains{display:grid;gap:10px}
+  .meta{grid-template-columns:1.2fr 1fr .75fr}
+  label{display:block;font-size:11px;font-weight:750;color:#4e466e}
+  input,textarea{display:block;width:100%;margin-top:4px;border:1px solid #ddd4f6;border-radius:6px;padding:6px 7px;background:#fff;color:#192348;font:inherit}
+  textarea{resize:vertical;min-height:37px}
+  .section{border:1px solid #ded5fa;border-radius:12px;padding:12px 14px;break-inside:avoid}
+  .section h2{font-size:17px;letter-spacing:-.02em;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+  .badge{display:grid;place-items:center;width:25px;height:25px;border-radius:7px;background:#ede6ff;color:#4637f0;font-size:14px}
+  .pair{grid-template-columns:1fr 1fr}
+  .preview{height:84px;display:grid;place-items:center;margin-bottom:5px;background:#f6f3ff;border:1px dashed #cbbcf0;border-radius:8px;color:#51496a;font-size:11px;font-weight:700}
+  .preview img{width:100%;height:76px;padding:6px;object-fit:contain}
+  .option input[type=file]{font-size:10px;margin:3px 0 5px}
+  .palette{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .swatch{min-width:0}
+  .swatch input[type=color]{height:37px;padding:1px;cursor:pointer}
+  .swatch input[type=text]{font-size:11px}
+  .domain{display:grid;grid-template-columns:1.12fr .84fr 1.04fr;gap:5px}
+  .domain input{margin:0;font-size:11px}
+  .domains{gap:5px}
+  .status{font-size:10px;color:#535974;margin-top:6px}
+  .footer{margin-top:auto;padding-top:7px;border-top:1px solid #ddd4f6;color:#504872;font-size:10px;display:flex;justify-content:space-between}
+  @media(max-width:650px){.sheet{min-width:555px}}
+  @page{size:A4;margin:0}
+  @media print{
+    :root{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+    .tools,input[type=file]{display:none}
+    .sheet{width:210mm;min-width:0;min-height:296mm;margin:0}
+    textarea,input{resize:none}
+    input::placeholder,textarea::placeholder{color:transparent}
+    [hidden]{display:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="tools">
+  <button type="button" class="print" onclick="print()">Guardar PDF</button>
+  <button type="button" data-toggle="logos" aria-pressed="true">Mostrar logo</button>
+  <button type="button" data-toggle="colores" aria-pressed="true">Mostrar paleta</button>
+  <button type="button" data-toggle="dominios" aria-pressed="true">Mostrar dominio</button>
+  <p>Completa solo los bloques solicitados. Adjunta las imágenes del logo y elige «Guardar como PDF» en el cuadro de impresión.</p>
+</div>
+<main class="sheet">
+  <header class="hero">
+    <img class="brand" src="tu-landing-branding/logos/tu-landing-enfasis.svg" alt="tu landing.">
+    <h1>Propuesta para <strong>tu landing</strong></h1>
+    <p class="source">Opciones para revisar y aprobar antes de incorporarlas al proyecto.</p>
+    <div class="art" aria-hidden="true"><i class="orbit"></i><i class="orbit"></i><i class="win"></i><div class="win front">•••</div><i class="mobile"></i><i class="spark">✦</i></div>
+  </header>
+  <div class="meta">
+    <label>Proyecto<input placeholder="Nombre de la landing"></label>
+    <label>Cliente<input placeholder="Negocio o contacto"></label>
+    <label>Fecha y versión<input placeholder="DD/MM/AAAA · v1"></label>
+  </div>
+  <section class="section" id="logos">
+    <h2><span class="badge" aria-hidden="true">◇</span>Propuesta de logo</h2>
+    <div class="pair">
+      <div class="option">
+        <div class="preview">Espacio para el logo</div>
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Imagen del logo A">
+        <label>Opción A<textarea rows="2" placeholder="Nombre del concepto y motivo"></textarea></label>
+      </div>
+      <div class="option">
+        <div class="preview">Espacio para el logo</div>
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Imagen del logo B">
+        <label>Opción B<textarea rows="2" placeholder="Nombre del concepto y motivo"></textarea></label>
+      </div>
+    </div>
+  </section>
+  <section class="section" id="colores">
+    <h2><span class="badge" aria-hidden="true">◐</span>Paleta de colores</h2>
+    <div class="palette">
+      <label class="swatch">Principal<input type="color" value="#4637f0" aria-label="Color principal"><input type="text" value="#4637F0" aria-label="HEX principal" maxlength="7"></label>
+      <label class="swatch">Secundario<input type="color" value="#192348" aria-label="Color secundario"><input type="text" value="#192348" aria-label="HEX secundario" maxlength="7"></label>
+      <label class="swatch">Acento<input type="color" value="#94c6ad" aria-label="Color de acento"><input type="text" value="#94C6AD" aria-label="HEX de acento" maxlength="7"></label>
+      <label class="swatch">Fondo<input type="color" value="#f0eeff" aria-label="Color de fondo"><input type="text" value="#F0EEFF" aria-label="HEX de fondo" maxlength="7"></label>
+    </div>
+  </section>
+  <section class="section" id="dominios">
+    <h2><span class="badge" aria-hidden="true">↗</span>Opciones de dominio</h2>
+    <div class="domains">
+      <div class="domain" aria-hidden="true"><label>Dominio</label><label>Estado al consultar</label><label>Motivo o nota</label></div>
+      <div class="domain"><input aria-label="Dominio 1" placeholder="negocio.mx"><input aria-label="Estado del dominio 1" placeholder="Por verificar"><input aria-label="Nota del dominio 1"></div>
+      <div class="domain"><input aria-label="Dominio 2" placeholder="negocio.com"><input aria-label="Estado del dominio 2"><input aria-label="Nota del dominio 2"></div>
+      <div class="domain"><input aria-label="Dominio 3"><input aria-label="Estado del dominio 3"><input aria-label="Nota del dominio 3"></div>
+    </div>
+    <p class="status">La disponibilidad puede cambiar hasta que se registre el dominio.</p>
+  </section>
+  <section class="section">
+    <h2><span class="badge" aria-hidden="true">✓</span>Selección y ajustes</h2>
+    <label>Opciones elegidas o comentarios<textarea rows="2" placeholder="Confirma qué opciones debemos incorporar a la página."></textarea></label>
+  </section>
+  <footer class="footer"><span>Tu Landing</span><span>Anexo al proyecto</span></footer>
+</main>
+<script>
+for (const button of document.querySelectorAll('[data-toggle]')) {
+  button.addEventListener('click', () => {
+    const section = document.getElementById(button.dataset.toggle);
+    section.hidden = !section.hidden;
+    button.setAttribute('aria-pressed', String(!section.hidden));
+  });
+}
+for (const option of document.querySelectorAll('.option')) {
+  const fileInput = option.querySelector('input[type=file]');
+  const preview = option.querySelector('.preview');
+  let currentUrl;
+  fileInput.addEventListener('change', () => {
+    if (currentUrl) URL.revokeObjectURL(currentUrl);
+    const file = fileInput.files[0];
+    if (!file) {
+      preview.textContent = 'Espacio para el logo';
+      return;
+    }
+    currentUrl = URL.createObjectURL(file);
+    const image = new Image();
+    image.src = currentUrl;
+    image.alt = fileInput.getAttribute('aria-label');
+    preview.replaceChildren(image);
+  });
+}
+for (const swatch of document.querySelectorAll('.swatch')) {
+  const picker = swatch.querySelector('input[type=color]');
+  const hex = swatch.querySelector('input[type=text]');
+  picker.addEventListener('input', () => { hex.value = picker.value.toUpperCase(); });
+  hex.addEventListener('change', () => {
+    if (/^#[0-9a-f]{6}$/i.test(hex.value)) picker.value = hex.value;
+    hex.value = picker.value.toUpperCase();
+  });
+}
+</script>
+</body>
+</html>

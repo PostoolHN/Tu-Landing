@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 335 74" role="img" aria-labelledby="title">
+  <title id="title">tl. · tu landing.</title>
+  <path d="M22 5H49Q67 5 67 23V61Q67 69 59 69H22Q4 69 4 51V23Q4 5 22 5Z" fill="#293EE5"/>
+  <path d="M67 45V61Q67 69 59 69H43Z" fill="#5265F5"/>
+  <text x="30" y="53" text-anchor="middle" font-family="Bahnschrift SemiCondensed, Bahnschrift, Arial Narrow, sans-serif" font-size="44" font-weight="750" fill="#fff">tl</text>
+  <circle cx="46" cy="51" r="3" fill="#fff"/>
+  <text x="82" y="51" font-family="Bahnschrift SemiCondensed, Bahnschrift, Arial Narrow, sans-serif" font-size="45" letter-spacing="-1" fill="#192348">tu <tspan font-weight="750" fill="#293EE5">landing.</tspan></text>
+</svg>

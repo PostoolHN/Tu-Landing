@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: tulanding-pruebas
+    runtime: node
+    plan: starter
+    buildCommand: node --check servidor-local.cjs
+    startCommand: node servidor-local.cjs
+    healthCheckPath: /healthz
+    autoDeployTrigger: off
+    disk:
+      name: pedidos-de-prueba
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: TULANDING_DATA
+        value: /var/data
+      - key: TULANDING_ADMIN_PASSWORD
+        sync: false
+      - key: TULANDING_PREVIEW_PASSWORD
+        sync: false

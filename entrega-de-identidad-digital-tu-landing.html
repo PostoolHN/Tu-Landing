@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<title>Entrega de propuestas de logo, paleta y dominio | Tu Landing</title>
+<style>
+  @page{size:A4;margin:0}
+  *{box-sizing:border-box}
+  body{margin:0;background:#f0edfb;color:#192348;font:13px/1.35 system-ui,sans-serif}
+  h1,h2,p,figure{margin:0}
+  .sheet{width:210mm;min-height:296mm;margin:auto;padding:10mm 12mm 8mm;background:#fff;display:grid;gap:13px;align-content:start}
+  .hero,.panel{position:relative;isolation:isolate;overflow:hidden;border-radius:15px}
+  .hero{padding:23px 24px;min-height:175px;background:linear-gradient(130deg,#f9f8ff,#ede7ff 74%,#e4f5ed)}
+  .brand{display:block;width:160px;margin-bottom:19px}
+  h1{font-size:38px;line-height:.99;letter-spacing:-.055em;max-width:72%;margin-bottom:10px}
+  h1 strong{color:#4637f0}
+  .hero p{font-weight:680;color:#514773}
+  .orbit{position:absolute;z-index:-1;width:31%;height:69%;right:10px;top:12%;border:1px dashed #9f8de9;border-radius:50%;rotate:-18deg}
+  .orbit.mint{border-color:#81b69e;rotate:16deg}
+  .window{position:absolute;background:#fff;border:1px solid #a88ff3;border-radius:8px;box-shadow:0 6px 14px #3929c426}
+  .hero .window{width:17%;height:44%;right:8%;top:31%;rotate:-12deg;padding:7px;color:#4637f0}
+  .hero .window::after{content:"";display:block;margin-top:6px;height:45%;border-radius:4px;background:linear-gradient(90deg,#d8caff,#e4f5ed)}
+  .hero .back{top:24%;right:7%;background:#e0d7ff;rotate:10deg;z-index:-1}
+  .hero .phone{right:4%;top:52%;width:5%;height:35%;rotate:12deg;padding:0;border:2px solid #8e78df}
+  .motif{position:absolute;right:4%;top:12%;font-size:23px;color:#7963dc}
+  .panel{border:1px solid #ded5fa;padding:15px 18px;break-inside:avoid}
+  .heading{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  h2{font-size:18px;letter-spacing:-.025em}
+  .icon{display:grid;place-items:center;width:24px;height:24px;background:#ede7ff;border-radius:7px;color:#4637f0;font-weight:820}
+  .logos{display:grid;grid-template-columns:1.9fr 1fr;gap:10px;margin-bottom:9px}
+  .application{border-radius:8px;min-height:87px;display:grid;place-content:center;justify-items:center;gap:7px;background:#f9f8ff}
+  .application.dark{background:#192348;color:#fff}
+  .application img{display:block;width:80%;max-width:232px;margin:auto}
+  .application.dark img{width:76%;max-width:142px}
+  figcaption{font-size:10px;font-weight:680}
+  .desc{font-size:12px;max-width:670px;color:#4b5571}
+  .colors{background:#f9f8ff}
+  .swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+  .swatch{border:1px solid #e3daf8;border-radius:7px;background:#fff;overflow:hidden}
+  .swatch i{display:block;height:34px;background:var(--fill);border-bottom:1px solid #e3daf8}
+  .swatch b,.swatch span,.swatch small{display:block;margin:0 6px}
+  .swatch b{font-size:11px;margin-top:4px}
+  .swatch span{font:10px ui-monospace,monospace;color:#473d71}
+  .swatch small{font-size:8px;margin-bottom:5px;color:#4b5571}
+  .domain{background:#e4f5ed;border-color:#b9dfce}
+  .domain .icon{background:#d1eadf;color:#276653}
+  .address{width:max-content;max-width:100%;margin-bottom:8px;border:1px solid #9dc7b6;border-radius:25px;padding:6px 11px;background:white;display:flex;align-items:center;gap:11px}
+  .address b{font-size:17px}
+  .address i{display:grid;place-items:center;width:23px;height:23px;background:#4637f0;color:white;border-radius:50%;font-style:normal}
+  .domain .desc{max-width:76%}
+  footer{display:flex;justify-content:space-between;border-top:1px solid #ded5fa;padding-top:8px;color:#514773;font-size:10px}
+  .sheet{grid-template-rows:216px 235px 166px 218px 1fr;gap:13px}
+  .hero{padding:27px 24px}
+  h1{font-size:36px}
+  .application{min-height:117px;position:relative}
+  .panel{padding:19px 18px}
+  .heading{margin-bottom:13px}
+  .swatch i{height:43px}
+  .address{margin:9px 0 9px}
+  .domain .desc{max-width:100%}
+  .domain .desc + .desc{margin-top:7px}
+  .domain a{color:#3929c4;font-weight:710}
+  .check{display:inline-block;margin-left:8px;font-size:10px;color:#275741;font-weight:750}
+  .mini{position:absolute;display:grid;place-items:center;width:19px;height:14px;border-radius:4px;border:1px solid #a58ee9;background:#fff;color:#7963dc;font:9px/1 system-ui;rotate:-12deg}
+  .mini.mint{border-color:#86bca5;background:#e4f5ed;color:#397d65;rotate:13deg}
+  .domain .mini{right:18px;top:17px}
+  .domain .mini.mint{right:54px;top:24px}
+  .domain .motif{right:27px;top:auto;bottom:13px;font-size:13px;color:#397d65}
+  footer{align-self:end}
+  @media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main class="sheet">
+  <header class="hero">
+    <img class="brand" src="tu-landing-branding/logos/tu-landing-enfasis.svg" alt="tu landing.">
+    <h1>Entrega de propuestas de <strong>logo, paleta y dominio</strong></h1>
+    <p>Tu Landing · Anexo final del proyecto</p>
+    <i class="orbit" aria-hidden="true"></i><i class="orbit mint" aria-hidden="true"></i><span class="window back" aria-hidden="true"></span><span class="window" aria-hidden="true">•••</span><span class="window phone" aria-hidden="true"></span><span class="motif" aria-hidden="true">✦</span>
+  </header>
+  <section class="panel">
+    <div class="heading"><span class="icon" aria-hidden="true">◇</span><h2>Logo final</h2></div>
+    <div class="logos">
+      <figure class="application"><img src="tu-landing-branding/logos/tu-landing-enfasis.svg" alt="Logo principal Tu Landing"><figcaption>Firma principal · fondo claro</figcaption></figure>
+      <figure class="application dark"><img src="tu-landing-branding/logos/tu-landing-invertido.svg" alt="Logo invertido Tu Landing"><figcaption>Firma invertida · fondo oscuro</figcaption></figure>
+    </div>
+    <p class="desc">La firma combina el monograma «tl.» con el nombre completo de Tu Landing. Usa la versión invertida sobre fondos oscuros.</p>
+  </section>
+  <section class="panel colors">
+    <div class="heading"><span class="icon" aria-hidden="true">◐</span><h2>Paleta aplicada</h2></div>
+    <div class="swatches">
+      <div class="swatch" style="--fill:#4637F0"><i></i><b>Ultramar</b><span>#4637F0</span><small>Acciones</small></div>
+      <div class="swatch" style="--fill:#192348"><i></i><b>Tinta</b><span>#192348</span><small>Texto y títulos</small></div>
+      <div class="swatch" style="--fill:#397D65"><i></i><b>Verde</b><span>#397D65</span><small>Acentos</small></div>
+      <div class="swatch" style="--fill:#E4F5ED"><i></i><b>Menta</b><span>#E4F5ED</span><small>Fondos de apoyo</small></div>
+      <div class="swatch" style="--fill:#F9F8FF"><i></i><b>Lavanda</b><span>#F9F8FF</span><small>Secciones</small></div>
+      <div class="swatch" style="--fill:#FFFFFF"><i></i><b>Blanco</b><span>#FFFFFF</span><small>Tarjetas</small></div>
+    </div>
+  </section>
+  <section class="panel domain">
+    <div class="heading"><span class="icon" aria-hidden="true">↗</span><h2>Dominio recomendado</h2></div>
+    <i class="mini" aria-hidden="true">•••</i><i class="mini mint" aria-hidden="true">↗</i><span class="motif" aria-hidden="true">✦</span>
+    <div class="address"><span aria-hidden="true">⌕</span><b>tulanding.mx</b><i aria-hidden="true">↗</i></div>
+    <p class="desc">Buscamos un dominio que fuera fácil de recordar, encajara con la marca y tuviera un costo razonable de registro y renovación. Elegimos <b>tulanding.mx</b> porque conserva el nombre completo y la extensión se alinea con el mercado mexicano.</p>
+    <p class="desc"><b>Disponibilidad verificada en Namecheap el 5 de diciembre de 2026.</b> Puedes registrarlo en <a href="https://www.namecheap.com/domains/registration/results/?domain=tulanding.mx">Namecheap</a> o con otro proveedor que ofrezca dominios .mx. Revisa la disponibilidad y el precio de renovación antes de comprar.</p>
+  </section>
+  <footer><span>Tu Landing</span><span>Logo, paleta y dominio · Anexo final</span></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mi proyecto | Tu Landing</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="landing.css">
+  <script src="proyectos-demo.js" defer></script>
+  <script src="mi-proyecto.js" defer></script>
+</head>
+<body class="home project-access-page">
+  <div class="project-access-art" aria-hidden="true">
+    <span></span><span></span><span></span><span></span><span></span><span></span>
+    <span></span><span></span><span></span><span></span><span></span><span></span>
+    <span></span><span></span><span></span><span></span><span></span><span></span>
+  </div>
+  <main class="email-preview project-access-content">
+    <a class="project-access-back" href="landing.html"><span aria-hidden="true">←</span> Regresar a Tu Landing</a>
+    <article class="panel email-card">
+      <a class="brand" href="landing.html" aria-label="Tu Landing, inicio"><span class="brand-mark" aria-hidden="true"><span class="mark-letters">tl</span><span class="mark-dot">.</span></span><span class="brand-word brand-emphasis">tu <b>landing</b><i>.</i></span></a>
+      <h1>Mi proyecto</h1>
+      <p>Pega la liga de tu proyecto o de la propuesta que recibiste por correo para abrir el seguimiento de tu pedido.</p>
+      <form id="open-project">
+        <label class="field">Liga de acceso<input type="url" name="accessLink" required autocomplete="off" spellcheck="false" aria-describedby="project-access-status"></label>
+        <button type="submit">Abrir mi proyecto</button>
+        <p id="project-access-status" role="status"></p>
+      </form>
+      <p>¿No encuentras tu liga? <a href="mailto:equipo@tulanding.mx?subject=Solicitar%20liga%20de%20mi%20proyecto">Escríbenos desde el correo de tu pedido</a> e incluye tu folio si lo tienes.</p>
+      <p class="help">Vista de prueba. Las ligas de ejemplo funcionan en el navegador donde se creó el pedido.</p>
+    </article>
+  </main>
+</body>
+</html>

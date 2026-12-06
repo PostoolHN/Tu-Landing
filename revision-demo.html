@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Revisa tu propuesta | tu landing.</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="landing.css">
+<script src="proyectos-demo.js" defer></script>
+<script src="revision-demo.js" defer></script>
+</head>
+<body class="home">
+<header class="top"><a href="landing.html" class="brand" aria-label="Tu Landing, inicio"><span class="brand-mark" aria-hidden="true"><span class="mark-letters">tl</span><span class="mark-dot">.</span></span><span class="brand-word brand-emphasis">tu <b>landing</b><i>.</i></span></a><span class="top-label">Revisión de propuesta</span></header>
+<main class="review-workspace">
+  <div class="intro project-stage-intro">
+    <div class="preparation-motifs" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <span id="project-stage-label" class="client-preparation-status" hidden></span>
+    <h1>Revisa tu propuesta</h1>
+    <p>Consultoría Horizonte · Proyecto de ejemplo</p>
+  </div>
+  <section id="client-preparation" class="panel client-preparation" hidden>
+    <div class="preparation-motifs" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <span class="client-preparation-icon" aria-hidden="true"><span></span></span>
+    <div><span class="client-preparation-status">En preparación</span><h2>Tu propuesta se está preparando</h2>
+    <p>El equipo de <span class="brand-word brand-emphasis brand-inline">tu <b>landing</b><i>.</i></span> está trabajando en tu proyecto. Te avisaremos por correo cuando tu propuesta esté lista para revisar.</p></div>
+  </section>
+  <div class="panel review-layout" id="client-review-panel">
+    <section class="review-preview-card" aria-labelledby="proposal-title">
+      <a class="review-preview-link" href="propuesta-horizonte.html" aria-label="Ver página completa de Horizonte Consultoría">
+        <div class="review-thumbnail" aria-hidden="true">
+          <div class="review-thumbnail-bar"><span></span><span></span><span></span></div>
+          <div class="diagnostic-hero">
+            <span class="preview-name">Horizonte Consultoría</span>
+            <strong id="review-thumbnail-headline">Mejora los procesos de tu empresa.</strong>
+            <span class="review-thumbnail-caption">Diagnóstico de operaciones</span>
+          </div>
+        </div>
+        <div class="review-preview-info">
+          <h2 id="proposal-title">Propuesta inicial</h2>
+          <p>Revisa la portada, el diagnóstico y la sección de contacto tal como los verían tus visitantes.</p>
+          <span class="review-preview-label">Ver página completa <span aria-hidden="true">↗</span></span>
+        </div>
+        <span class="review-project-art" aria-hidden="true"><span></span><span></span><span></span></span>
+      </a>
+    </section>
+    <section class="review-feedback" aria-labelledby="feedback-title">
+      <h2 id="feedback-title">Revisión de la página</h2>
+      <p id="review-message" role="status" tabindex="-1"></p>
+      <section id="proposal-material-notice" class="proposal-material-notice" hidden>
+        <strong></strong><p data-pending-reason></p><p data-pending-policy></p>
+        <p>Esta carga no consume ajustes de tu pedido.</p>
+        <a>Subir el archivo pendiente →</a>
+      </section>
+      <details id="review-final-help" hidden>
+        <summary>Reportar un ajuste pendiente</summary>
+        <p class="help">Indica cuál de los ajustes que ya enviaste quedó pendiente. El aviso se guarda con la referencia de tu pedido.</p>
+        <form id="review-issue-form">
+          <label class="field">Ajuste pendiente<textarea name="issue" rows="3" maxlength="1000" required></textarea></label>
+          <button type="submit" class="secondary">Enviar aviso a Tu Landing</button>
+        </form>
+        <p id="review-issue-status" role="status"></p>
+      </details>
+      <p id="client-workflow-deadline" class="help" hidden></p>
+      <p id="client-privacy-activation" class="help" hidden>El formulario y la agenda que recopilan datos se entregarán inactivos mientras falte el aviso de privacidad.</p>
+      <details id="client-start-guide" class="proposal-material-notice" hidden>
+        <summary>Guía de inicio de tu proyecto</summary>
+        <p id="client-start-guide-intro"></p>
+        <ol>
+          <li><strong>Preparación.</strong> Trabajamos con la información y los materiales de tu pedido. Si necesitamos un archivo adicional, te enviaremos una liga.</li>
+          <li><strong>Revisión.</strong> Cuando esté lista tu propuesta, te avisaremos por correo. Tendrás 5 días hábiles para revisar cada versión antes de que avance por vencimiento.</li>
+          <li><strong>Entrega.</strong> <span id="client-start-guide-delivery"></span></li>
+          <li><strong>Soporte.</strong> Tendrás 7 días hábiles desde la entrega confirmada. La liga y la fecha de cierre aparecerán en el correo de entrega, al que también podrás entrar desde esta ficha.</li>
+        </ol>
+      </details>
+      <p id="client-delivery-link" hidden>Tu proyecto ya fue entregado. <a>Ver entrega y soporte ↗</a></p>
+      <div id="shopify-resume">
+        <button type="button" id="resume-shopify-transfer" hidden>Solicitar reenvío de la invitación</button>
+        <p id="shopify-resume-result" role="status"></p>
+      </div>
+      <p id="review-feedback-text" class="review-feedback-text" hidden></p>
+      <div id="review-actions">
+        <div class="review-decisions">
+          <div>
+            <h3>¿Todo listo?</h3>
+            <p>Confirma la propuesta para pasar a la entrega.</p>
+            <button type="button" id="review-approve">Aprobar propuesta</button>
+          </div>
+          <div id="review-adjust-option">
+            <h3>¿Quieres cambiar algo?</h3>
+            <p>Reúne tus comentarios en tu ronda de ajustes incluida.</p>
+            <button type="button" class="secondary" id="review-toggle" aria-controls="review-form" aria-expanded="false">Preparar mis ajustes</button>
+          </div>
+        </div>
+        <form id="review-form" hidden>
+          <h3>Solicita tus ajustes</h3>
+          <p><span id="review-round-label">Puedes enviar hasta cinco ajustes en tu ronda incluida.</span> Agrega una ficha por cambio e indica dónde está, qué quieres modificar y cómo te gustaría que quedara.</p>
+          <div id="review-changes"></div>
+          <button type="button" id="review-add" class="secondary" aria-describedby="review-change-count">+ Agregar otro ajuste</button>
+          <p class="help" id="review-change-count" role="status"></p>
+          <label class="field">Comentarios generales (opcional)<textarea name="comentarios" rows="3" maxlength="4000" placeholder="Por ejemplo, quiero que toda la página tenga un tono más cercano."></textarea></label>
+          <button type="submit">Enviar mi ronda de ajustes</button>
+        </form>
+        <template id="review-change-template">
+          <fieldset class="review-change">
+            <legend>Ajuste</legend>
+            <label class="field">Sección<select name="seccion" required>
+              <option value="">Elige una sección</option>
+              <option>Portada</option><option>Diagnóstico</option><option>Contacto</option><option>Toda la página</option><option>Otra sección</option>
+            </select></label>
+            <label class="field">¿Qué quieres cambiar?<select name="tipo" required>
+              <option value="">Elige un tipo de cambio</option>
+              <option>Texto o información</option><option>Fotos o gráficos</option><option>Colores o tipografía</option><option>Distribución o espaciado</option><option>Botón, enlace o contacto</option><option>Otro cambio</option>
+            </select></label>
+            <label class="field">Describe el ajuste<textarea name="detalle" rows="3" required maxlength="1500" placeholder="Por ejemplo, sustituir el título actual por…"></textarea></label>
+            <button type="button" class="secondary review-remove">Quitar ajuste</button>
+          </fieldset>
+        </template>
+      </div>
+      <section id="delivery-preference" class="proposal-material-notice" hidden>
+        <h3>Adelanta cómo quieres recibir tu landing</h3>
+        <p>Al aprobar, continuarás con los pasos de la opción guardada. Puedes cambiarla antes de que empiece la publicación.</p>
+        <label class="field">Preferencia de publicación<select id="delivery-preference-choice"><option value="">Lo decidiré después</option><option value="self">Yo la publico con el ZIP</option><option value="assisted">Quiero que Tu Landing la publique</option></select></label>
+        <p id="delivery-preference-status" role="status"></p>
+      </section>
+      <button type="button" id="review-revised" hidden>Simular versión revisada</button>
+      <div id="review-handoff" hidden>
+        <p class="review-next" id="publication-summary" role="status"></p>
+        <div id="delivery-choice" hidden>
+          <h3>¿Quién publicará tu landing?</h3>
+          <button type="button" class="secondary" data-delivery-route="self">Yo la publico con el ZIP</button>
+          <button type="button" class="secondary" data-delivery-route="assisted">Quiero que <span class="brand-word brand-emphasis brand-inline">tu <b>landing</b><i>.</i></span> la publique</button>
+        </div>
+        <form id="publication-form">
+          <h3>Datos para publicar</h3>
+          <label class="field">¿Ya tienes dominio?
+            <select name="domainStatus" required>
+              <option value="">Elige una opción</option>
+              <option value="owned">Sí, ya tengo dominio</option>
+              <option value="pending">Todavía estoy eligiendo mi dominio</option>
+            </select>
+          </label>
+          <div id="publication-domain-fields" hidden>
+            <label class="field">¿En qué dominio quieres publicar?<input name="domain" placeholder="ejemplo.mx" maxlength="253" disabled></label>
+            <label class="field">¿Dónde administras el DNS de tu dominio?
+              <select name="provider" disabled>
+                <option value="">Elige una opción</option>
+                <option>Cloudflare</option><option>GoDaddy</option><option>Hostinger</option>
+                <option>Namecheap</option><option>Otro proveedor</option><option>No sé</option>
+              </select>
+            </label>
+            <label class="field" id="publication-other-provider" hidden>Nombre del proveedor
+              <input name="otherProvider" maxlength="100" disabled>
+            </label>
+            <label class="field">¿Cómo prefieres conectar el dominio?
+              <select name="connection" disabled>
+                <option value="">Elige una opción</option>
+                <option value="self">Yo puedo actualizar los registros DNS con sus instrucciones</option>
+                <option value="delegate">Necesito ayuda para dar acceso al equipo</option>
+              </select>
+            </label>
+            <section class="publication-guide" id="publication-self-guide" hidden>
+              <h4>Conecta tu dominio desde tu cuenta</h4>
+              <ol>
+                <li>Entra al panel donde administras el DNS, selecciona tu dominio y busca <strong>DNS</strong> o <strong>Zona DNS</strong>.</li>
+                <li>Cuando Tu Landing prepare la publicación, consulta aquí los registros de tu proyecto. Cada registro indicará el tipo, nombre y valor que debes usar. Conserva los registros de correo y modifica solo los que indiquemos.</li>
+                <li>Guarda los cambios en tu proveedor. Tu Landing verificará que el dominio apunte al sitio y que la página abra con HTTPS.</li>
+              </ol>
+              <p class="help">Los registros específicos se mostrarán cuando el servidor de publicación los genere. Esta vista previa aún no tiene esos valores.</p>
+            </section>
+            <section class="publication-guide" id="publication-delegate-guide" hidden>
+              <h4>Da acceso al equipo de Tu Landing</h4>
+              <ol>
+                <li>Entra a tu proveedor y busca una opción como <strong>Usuarios</strong>, <strong>Colaboradores</strong> o <strong>Acceso delegado</strong>.</li>
+                <li>Cuando aparezca aquí el correo de Tu Landing para tu proyecto, invítalo con permiso para editar el DNS de ese dominio, si tu proveedor permite limitarlo. Usa la invitación del proveedor y conserva tu contraseña y tus códigos de acceso.</li>
+                <li>El equipo conectará el dominio y comprobará que la página abra con HTTPS. Después podrás retirar el acceso delegado.</li>
+              </ol>
+              <p class="help">Si tu proveedor carece de acceso delegado, puedes aplicar los registros con la opción anterior. Si elegiste «No sé», guarda tu dominio para que podamos identificar dónde se administra el DNS.</p>
+            </section>
+          </div>
+          <label class="field" id="publication-provisional" hidden>¿Cómo quieres recibir la página mientras eliges dominio?
+            <select name="visibility" disabled>
+              <option value="private">Enlace privado para personas autorizadas</option>
+              <option value="public">Enlace público provisional de Tu Landing</option>
+            </select>
+          </label>
+          <button type="submit">Guardar datos de publicación</button>
+        </form>
+        <a id="publication-preview" href="propuesta-horizonte.html" hidden>Ver ejemplo de entrega provisional ↗</a>
+        <ol id="publication-domain-steps">
+          <li><strong>Validamos el dominio.</strong> Revisamos la dirección y los permisos registrados en tu pedido.</li>
+          <li><strong>Publicamos y verificamos.</strong> Conectamos el dominio y comprobamos que la página y sus enlaces funcionen.</li>
+          <li><strong>Te enviamos la entrega.</strong> Recibes el enlace publicado y los accesos acordados en tu pedido.</li>
+        </ol>
+        <ol id="publication-provisional-steps" hidden>
+          <li><strong>Preparamos el enlace provisional.</strong> Puedes recibir la landing antes de elegir dominio. El enlace estará disponible durante 30 días naturales desde la entrega.</li>
+          <li><strong>Te enviamos el enlace.</strong> El acceso se configura según la opción que elegiste.</li>
+          <li><strong>Conectas tu dominio cuando lo tengas.</strong> Regresa aquí para registrar la dirección y continuar.</li>
+        </ol>
+      </div>
+      <p class="help">Demostración local. Las acciones quedan guardadas en esta pestaña.</p>
+      <button type="button" class="secondary" id="review-reset" hidden>Volver al correo y reiniciar</button>
+    </section>
+  </div>
+</main>
+</body>
+</html>

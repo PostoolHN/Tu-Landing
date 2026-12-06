@@ -1,0 +1,12 @@
+/.local-preview-data/
+/tmp/
+/output/
+/solicitud-impi-tu-landing/
+/.aws/
+/.codex/
+/.env
+/.env.*
+*.sqlite
+*.sqlite-*
+*.pem
+*.key

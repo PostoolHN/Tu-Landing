@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Confirmamos tu pago | tu landing.</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="landing.css">
+<script src="proyectos-demo.js" defer></script>
+</head>
+<body class="home" data-order-preview="pago">
+<main class="email-preview">
+  <p class="help">Vista previa del correo</p>
+  <p id="payment-email-recipient" class="help" hidden>Correo generado en la bandeja de prueba para <span></span>.</p>
+  <p class="email-subject">Asunto <strong>Confirmamos tu pago</strong></p>
+  <article class="panel email-card">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="mark-letters">tl</span><span class="mark-dot">.</span></span><span class="brand-word brand-emphasis">tu <b>landing</b><i>.</i></span></div>
+    <p class="help">Para <span data-order-client>Consultoría Horizonte</span></p>
+    <h1>Confirmamos tu pago</h1>
+    <p>Hola, equipo de <span data-order-client>Consultoría Horizonte</span>.</p>
+    <p id="shopify-intro">Recibimos tu pago y comenzamos a preparar tu landing. Te enviaremos un correo cuando la primera propuesta esté lista.</p>
+    <dl class="email-options">
+      <div><dt>Pedido</dt><dd data-order-reference>TL-1042 · Landing Esencial</dd></div>
+      <div><dt>Total pagado</dt><dd data-order-total>$3,478.84 MXN (IVA incluido)</dd></div>
+      <div id="payment-date" hidden><dt>Fecha del pago</dt><dd></dd></div>
+      <div><dt>Primera propuesta</dt><dd data-order-window>De 4 a 5 días hábiles desde la confirmación del pago. La ronda de ajustes incluida se realiza después.</dd></div>
+    </dl>
+    <p><a id="payment-customer-project" hidden>Ver mi proyecto ↗</a></p>
+    <p>Si necesitas factura, abre el enlace y captura tus datos fiscales. Una vez emitida, podrás descargar el XML y el PDF desde el mismo lugar.</p>
+    <a class="preview-action" href="facturar-pedido.html">Facturar mi pedido <span aria-hidden="true">→</span></a>
+    <footer class="email-signoff">Equipo de <span class="brand-word brand-emphasis brand-inline">tu <b>landing</b><i>.</i></span></footer>
+  </article>
+</main>
+</body>
+</html>

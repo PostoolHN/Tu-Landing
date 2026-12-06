@@ -1,0 +1,465 @@
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const { mkdtemp, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { once } = require('node:events');
+const { test } = require('node:test');
+const { DatabaseSync } = require('node:sqlite');
+const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
+
+test('El aviso de prueba apunta solo al buzón de prueba y usa una clave estable', async () => {
+  assert.equal(testMailConfig({ TULANDING_TEST_MAIL_TO: 'qa@example.com' }), null);
+  const config = testMailConfig({
+    TULANDING_RESEND_API_KEY: 'simulada', TULANDING_TEST_MAIL_FROM: 'QA <onboarding@resend.dev>',
+    TULANDING_TEST_MAIL_TO: 'qa@example.com', TULANDING_TEST_MAIL_PREVIEW_ORIGIN: 'http://127.0.0.1:8766',
+  });
+  const entry = { template: 'entrega', subject: 'Entrega final de tu landing', recipient: 'cliente@example.com',
+    delivery: { id: 'prueba-unica', to: config.to } };
+  const fakeTransport = async (url, request) => {
+    assert.equal(url, 'https://api.resend.com/emails');
+    assert.equal(request.headers['Idempotency-Key'], 'tulanding-test/prueba-unica');
+    const content = JSON.parse(request.body);
+    assert.deepEqual(content.to, ['qa@example.com']);
+    assert.match(content.subject, /\[Prueba Tu Landing\] TL-L0001/);
+    assert.match(content.text, /correo-entrega\.html\?folio=TL-L0001/);
+    assert.doesNotMatch(request.body, /cliente@example\.com/);
+    return Response.json({ id: 'aceptado-qa' });
+  };
+  assert.equal(await sendTestEmail(config, 'TL-L0001', entry, fakeTransport), 'aceptado-qa');
+  await assert.rejects(() => sendTestEmail(config, 'TL-L0001', entry, async () => new Response(null, { status: 403 })),
+    { retryable: false });
+});
+
+test('Regresión de pedidos en un servidor local aislado', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'tulanding-qa-'));
+  const password = randomUUID();
+  const server = spawn(process.execPath, [join(__dirname, 'servidor-local.cjs')], {
+    env: { ...process.env, TULANDING_DATA: data, TULANDING_PORT: '0', TULANDING_ADMIN_PASSWORD: password,
+      TULANDING_DEADLINE_INTERVAL_MS: '40', TULANDING_RESEND_API_KEY: '', TULANDING_PREVIEW_ORIGIN: '' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const exited = once(server, 'exit');
+  t.after(async () => {
+    server.kill();
+    await exited;
+    await rm(join(data, 'orders.sqlite'), { force: true });
+  });
+  let startup = '';
+  const origin = await new Promise((resolve, reject) => {
+    server.stdout.setEncoding('utf8').on('data', chunk => {
+      startup += chunk;
+      const url = startup.match(/http:\/\/127\.0\.0\.1:\d+(?=\s)/);
+      if (url) resolve(url[0]);
+    });
+    exited.then(() => reject(new Error('El servidor local no inició.')));
+  });
+  const authorization = 'Basic ' + Buffer.from('admin:' + password).toString('base64');
+  async function request(path, { admin = false, body, status = 200 } = {}) {
+    const headers = admin ? { Authorization: authorization } : {};
+    if (body) headers['Content-Type'] = 'application/json';
+    const response = await fetch(origin + path, { headers, method: body ? 'POST' : 'GET', body: JSON.stringify(body) });
+    assert.equal(response.status, status, path);
+    return response;
+  }
+  const materials = [{ name: 'material-qa.txt', label: 'Contenido', content: Buffer.from('Contenido QA').toString('base64') }];
+  const fixture = (plan, client) => ({ paymentKey: randomUUID(), plan, client, email: 'qa@example.com', files: materials });
+  const first = '<h1>Primera versión QA</h1>';
+  const second = '<h1>Versión revisada QA</h1>';
+  assert.deepEqual(await (await request('/healthz')).json(), { status: 'ok' });
+  const adminPath = order => '/api/admin/workflow?folio=' + order.folio;
+  const clientPath = (order, suffix = '') => '/api/project/workflow' + suffix + '?access=' + order.customerAccessKey;
+  async function adminAction(order, action, details = {}, status = 200) {
+    return (await request(adminPath(order), { admin: true, body: { action, ...details }, status })).json();
+  }
+  async function clientAction(order, action, details = {}, status = 200, ticket) {
+    const path = clientPath(order) + (ticket ? '&carga=' + encodeURIComponent(ticket) : '');
+    return (await request(path, { body: { action, ...details }, status })).json();
+  }
+  async function publish(order, html) {
+    const draft = await adminAction(order, 'draft', { html });
+    return adminAction(order, 'publish', { version: draft.draft });
+  }
+  function editRecord(order, edit) {
+    const db = new DatabaseSync(join(data, 'orders.sqlite'));
+    try {
+      db.exec('PRAGMA busy_timeout = 1500; BEGIN IMMEDIATE');
+      const id = Number(order.folio.slice(4));
+      const row = db.prepare('SELECT payload FROM orders WHERE id = ?').get(id);
+      const payload = JSON.parse(row.payload);
+      edit(payload);
+      db.prepare('UPDATE orders SET payload = ? WHERE id = ?').run(JSON.stringify(payload), id);
+      db.exec('COMMIT');
+    } finally { db.close(); }
+  }
+  function expire(order, field) {
+    editRecord(order, payload => {
+      if (field === 'shopify') payload.shopifyTransfer.expiresAt = '2000-01-01T00:00:00Z';
+      else payload.supportUntil = '2000-01-01T00:00:00Z';
+    });
+  }
+
+  async function waitForSaved(order, predicate) {
+    const db = new DatabaseSync(join(data, 'orders.sqlite'), { readOnly: true });
+    try {
+      db.exec('PRAGMA busy_timeout = 1500');
+      const read = db.prepare('SELECT payload FROM orders WHERE id = ?');
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        const record = JSON.parse(read.get(Number(order.folio.slice(4))).payload);
+        if (predicate(record)) return record;
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
+      assert.fail('El vencimiento no cambió el pedido en SQLite sin peticiones HTTP.');
+    } finally { db.close(); }
+  }
+
+  function businessDaysAgo(days) {
+    const date = new Date();
+    const weekday = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', weekday: 'short' });
+    while (['Sat', 'Sun'].includes(weekday.format(date))) date.setUTCDate(date.getUTCDate() - 1);
+    for (let remaining = days; remaining > 0;) {
+      date.setUTCDate(date.getUTCDate() - 1);
+      if (!['Sat', 'Sun'].includes(weekday.format(date))) remaining -= 1;
+    }
+    return new Date(date.getTime() - 2000).toISOString();
+  }
+
+  await t.test('Esencial manual espera confirmación, cierra la liga y conserva el plazo al reintentar', async () => {
+    const order = await (await request('/api/admin/manual-orders', { admin: true, status: 201,
+      body: { ...fixture('Esencial', 'Esencial manual QA'), files: [], paidAt: '2026-12-01T18:00:00Z', totalCents: 347884 } })).json();
+    const start = await (await request(adminPath(order), { admin: true })).json();
+    assert.equal(start.firstProposalDueAt, null);
+    assert.equal(start.awaitingManualMaterials, true);
+    await adminAction(order, 'confirm-files', {}, 409);
+    const draft = await adminAction(order, 'draft', { html: first });
+    await adminAction(order, 'publish', { version: draft.draft }, 409);
+    const { uploadTicket } = await adminAction(order, 'request-files');
+    assert.ok(uploadTicket);
+    assert.equal((await adminAction(order, 'request-files')).uploadTicket, uploadTicket);
+    await clientAction(order, 'files', { files: materials }, 409);
+    await clientAction(order, 'files', { files: [] }, 400, uploadTicket);
+    const uploaded = await clientAction(order, 'files', { files: materials }, 200, uploadTicket);
+    assert.equal(uploaded.uploadOpen, false);
+    await clientAction(order, 'files', { files: materials }, 409, uploadTicket);
+    assert.equal((await (await request(adminPath(order), { admin: true })).json()).firstProposalDueAt, null);
+    const confirmed = await adminAction(order, 'confirm-files');
+    assert.ok(Date.parse(confirmed.firstProposalDueAt) > Date.parse(confirmed.materialsRegisteredAt));
+    assert.equal(confirmed.awaitingManualMaterials, false);
+    assert.equal((await adminAction(order, 'confirm-files')).firstProposalDueAt, confirmed.firstProposalDueAt);
+    const replacement = await adminAction(order, 'request-files', { description: 'Adjunta el logo corregido.' });
+    assert.notEqual(replacement.uploadTicket, uploadTicket);
+    const requestView = await (await request(clientPath(order) + '&carga=' + replacement.uploadTicket)).json();
+    assert.equal(requestView.uploadRequest.description, 'Adjunta el logo corregido.');
+    assert.equal((await (await request(clientPath(order) + '&carga=' + uploadTicket)).json()).uploadRequest, undefined);
+    await clientAction(order, 'files', { files: materials }, 409, uploadTicket);
+    const newer = await clientAction(order, 'files', { files: [{ ...materials[0], name: 'reemplazo.txt' }] }, 200, replacement.uploadTicket);
+    assert.equal(newer.uploadOpen, false);
+    const current = await (await request(adminPath(order), { admin: true })).json();
+    assert.equal(current.files.length, 2);
+    assert.equal(current.firstProposalDueAt, confirmed.firstProposalDueAt);
+  });
+
+  await t.test('Tres importes, reintento idempotente y control de acceso por folio', async () => {
+    const amounts = [
+      ['Esencial', '$3,478.84', '2026-12-11'],
+      ['Completa', '$4,638.84', '2026-12-15'],
+      ['Shopify Inicial', '$5,798.84', '2026-12-24'],
+    ];
+    for (const [plan, total, date] of amounts) {
+      const body = fixture(plan, plan + ' QA');
+      const order = await (await request('/api/demo/payments', { body, status: 201 })).json();
+      assert.equal(order.total, total);
+      assert.equal((await (await request('/api/demo/payments', { body })).json()).folio, order.folio);
+      await request('/api/demo/payments', { body: { ...body, client: 'Otro cliente' }, status: 409 });
+      await request(adminPath(order), { status: 401 });
+      await request('/api/project/workflow?access=invalid', { status: 404 });
+      await request(clientPath(order, '/preview'), { status: 404 });
+      editRecord(order, record => { record.paidAt = '2026-12-04T18:00:00Z'; });
+      const { firstProposalDueAt } = await (await request(adminPath(order), { admin: true })).json();
+      assert.equal(firstProposalDueAt, date + 'T18:00:00.000Z');
+    }
+  });
+
+  await t.test('Entrega de landing con concepto de logo conserva PDF y logo en descargas y ZIP', async () => {
+    const order = await (await request('/api/demo/payments', { body: {
+      ...fixture('Completa', 'Proyecto con logo QA'),
+      quoteDetails: [['Propuestas solicitadas', 'Un concepto visual para tu logo']],
+    }, status: 201 })).json();
+    const pdf = Buffer.from('%PDF-1.4\n% Documento QA\n%%EOF');
+    const logo = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>');
+    const checklist = { version: 1, route: 'self', contentChecked: true, handoffChecked: true };
+    await publish(order, first);
+    await clientAction(order, 'approve', { version: 1 });
+    await clientAction(order, 'delivery-route', { route: 'self' });
+    await adminAction(order, 'confirm-quality', checklist, 409);
+    const saved = await adminAction(order, 'final-delivery-files', { version: 1,
+      pdf: { name: 'Entrega.pdf', content: pdf.toString('base64') },
+      logos: [{ name: 'Logo.svg', content: logo.toString('base64') }] });
+    assert.deepEqual(saved.finalDeliveryFiles.map(file => file.name), ['Entrega.pdf', 'Logo.svg']);
+    const getFile = index => clientPath(order, '/delivery-file') + '&index=' + index;
+    await request(getFile(0), { status: 404 });
+    const beforeDelivery = await (await request(clientPath(order))).json();
+    assert.deepEqual(beforeDelivery.finalDeliveryFiles, []);
+    await adminAction(order, 'confirm-quality', checklist);
+    await adminAction(order, 'confirm-delivery', { version: 1 });
+    const client = await (await request(clientPath(order))).json();
+    assert.equal(client.finalDeliveryFiles.length, 2);
+    assert.deepEqual(Buffer.from(await (await request(getFile(0))).arrayBuffer()), pdf);
+    assert.deepEqual(Buffer.from(await (await request(getFile(1))).arrayBuffer()), logo);
+    const zip = Buffer.from(await (await request(clientPath(order, '/zip'))).arrayBuffer());
+    assert.ok(zip.includes(Buffer.from('Documentacion/Entrega.pdf')) && zip.includes(pdf));
+    assert.ok(zip.includes(Buffer.from('Logo/Logo.svg')) && zip.includes(logo));
+  });
+
+  await t.test('Completa aísla borradores, conserva entrega anticipada y genera ZIP de versión 2', async () => {
+    const create = async client => (await request('/api/demo/payments', { body: fixture('Completa', client), status: 201 })).json();
+    const a = await create('Proyecto A');
+    const b = await create('Proyecto B');
+    await publish(a, first);
+    await request(clientPath(b, '/preview'), { status: 404 });
+    await clientAction(a, 'delivery-route', { route: 'self' });
+    await clientAction(a, 'adjustments', { version: 1, notes: 'Usar el título revisado.' });
+    await clientAction(a, 'approve', { version: 1 }, 409);
+    const draft = await adminAction(a, 'draft', { html: second });
+    assert.equal(await (await request(clientPath(a, '/preview'))).text(), first);
+    await adminAction(a, 'publish', { version: draft.draft });
+    assert.equal(await (await request(clientPath(a, '/preview'))).text(), second);
+    const approved = await clientAction(a, 'approve', { version: 2 });
+    assert.equal(approved.route, 'self');
+    await adminAction(a, 'confirm-delivery', { version: 2 }, 409);
+    await request(clientPath(a, '/zip'), { status: 404 });
+    await adminAction(a, 'confirm-quality', { version: 2, route: 'self', contentChecked: true, handoffChecked: true });
+    await adminAction(a, 'confirm-delivery', { version: 2 });
+    const guide = await (await request(clientPath(a, '/guide'))).text();
+    assert.match(guide, /Versión aprobada 2/);
+    const zip = Buffer.from(await (await request(clientPath(a, '/zip'))).arrayBuffer());
+    assert.equal(zip.readUInt32LE(0), 0x04034b50);
+    assert.ok(zip.includes(Buffer.from(second)));
+    assert.ok(zip.includes(Buffer.from(guide)));
+    await clientAction(a, 'support-files', { files: materials, notes: 'Archivo de soporte QA' });
+    const workflow = await (await request(adminPath(a), { admin: true })).json();
+    const [{ id }] = workflow.supportSubmissions;
+    await adminAction(a, 'support-access', { id });
+    await adminAction(a, 'close-support', { id, incorporated: true, accessRemoved: false }, 409);
+    expire(a, 'support');
+    await clientAction(a, 'support-files', { files: materials, notes: '' }, 409);
+    const closed = await adminAction(a, 'close-support', { id, incorporated: true, accessRemoved: true });
+    assert.ok(closed.supportSubmissions[0].closedAt);
+    assert.ok(closed.supportSubmissions[0].accessRemovedAt);
+    assert.deepEqual((await (await request(clientPath(b))).json()).supportSubmissions, []);
+    const independent = '<h1>Catálogo de Proyecto B</h1>';
+    await publish(b, independent);
+    const viewB = await (await request(clientPath(b))).json();
+    assert.equal(viewB.client, 'Proyecto B');
+    assert.equal(await (await request(clientPath(b, '/preview'))).text(), independent);
+    assert.equal(await (await request(clientPath(a, '/preview'))).text(), second);
+    await clientAction(b, 'approve', { version: 1 });
+    await clientAction(b, 'delivery-route', { route: 'self' });
+    await adminAction(b, 'confirm-quality', { version: 1, route: 'self', contentChecked: true, handoffChecked: true });
+    await adminAction(b, 'confirm-delivery', { version: 1 });
+    const guideB = await (await request(clientPath(b, '/guide'))).text();
+    assert.ok(guideB.includes(b.folio));
+    assert.ok(guideB.includes('Versión aprobada 1'));
+    assert.ok(!guideB.includes(a.folio));
+    const zipB = Buffer.from(await (await request(clientPath(b, '/zip'))).arrayBuffer());
+    assert.ok(zipB.includes(Buffer.from(independent)));
+    assert.ok(!zipB.includes(Buffer.from(second)));
+  });
+
+  await t.test('Shopify pausa por vencimiento, registra reenvío y entrega tras aceptación', async () => {
+    const order = await (await request('/api/demo/payments', {
+      body: fixture('Shopify Inicial', 'Shopify QA'), status: 201,
+    })).json();
+    await publish(order, first);
+    await clientAction(order, 'approve', { version: 1 });
+    assert.equal((await adminAction(order, 'shopify-invite')).shopify.status, 'pending');
+    expire(order, 'shopify');
+    const paused = await (await request(clientPath(order))).json();
+    assert.equal(paused.shopify.status, 'expired');
+    await waitForSaved(order, r => Object.keys(r.deadlineNotices || {}).some(k => k.startsWith('shopify:')));
+    assert.equal(paused.supportOpen, false);
+    assert.ok((await clientAction(order, 'shopify-resume')).shopify.requestedAt);
+    assert.equal((await adminAction(order, 'shopify-invite')).shopify.status, 'pending');
+    await adminAction(order, 'shopify-accept', { verified: true });
+    await adminAction(order, 'confirm-quality', { version: 1, route: 'shopify', contentChecked: true, handoffChecked: true });
+    const delivered = await adminAction(order, 'shopify-deliver', { verified: true });
+    assert.equal(delivered.stage, 'delivered');
+    assert.equal(delivered.supportOpen, true);
+  });
+
+  await t.test('Publicación asistida exige dominio, revisión y HTTPS del mismo dominio', async () => {
+    const order = await (await request('/api/demo/payments', {
+      body: fixture('Esencial', 'Publicación asistida QA'), status: 201,
+    })).json();
+    await publish(order, first);
+    await clientAction(order, 'approve', { version: 1 });
+    await clientAction(order, 'delivery-route', { route: 'assisted' });
+    await clientAction(order, 'publication-domain', { domain: 'https://ejemplo.example' }, 400);
+    await clientAction(order, 'publication-domain', { domain: 'ejemplo.example' });
+    await adminAction(order, 'confirm-publication', { version: 1, url: 'https://ejemplo.example', verified: true }, 409);
+    await adminAction(order, 'confirm-quality', { version: 1, route: 'assisted', contentChecked: true, handoffChecked: true });
+    await adminAction(order, 'confirm-publication', { version: 1, url: 'https://otro.example', verified: true }, 400);
+    const delivered = await adminAction(order, 'confirm-publication', { version: 1, url: 'https://ejemplo.example', verified: true });
+    assert.equal(delivered.stage, 'delivered');
+    assert.equal((await (await request(clientPath(order))).json()).publicationUrl, 'https://ejemplo.example/');
+  });
+
+  await t.test('El servidor persiste recordatorios y vencimientos sin peticiones del navegador', async () => {
+    const order = await (await request('/api/demo/payments', {
+      body: fixture('Completa', 'Vencimientos QA'), status: 201,
+    })).json();
+    await publish(order, first);
+    editRecord(order, record => { record.published.sentAt = businessDaysAgo(3); });
+    const reminded = await waitForSaved(order, r => Object.keys(r.deadlineNotices || {}).some(k => k.startsWith('review:')));
+    assert.equal(reminded.stage, 'review');
+    const reviewNotices = Object.keys(reminded.deadlineNotices).filter(k => k.startsWith('review:'));
+    await clientAction(order, 'adjustments', { version: 1, notes: 'Ajuste simulado que detiene la aprobación.' });
+    editRecord(order, record => { record.published.sentAt = businessDaysAgo(6); });
+    await new Promise(resolve => setTimeout(resolve, 120));
+    const paused = await waitForSaved(order, r => r.adjustments?.length === 1);
+    assert.equal(paused.stage, 'review');
+    assert.deepEqual(Object.keys(paused.deadlineNotices).filter(k => k.startsWith('review:')), reviewNotices);
+    await publish(order, second);
+    const restarted = await (await request(clientPath(order))).json();
+    assert.ok(Date.parse(restarted.reviewDueAt) > Date.now());
+    editRecord(order, record => { record.published.sentAt = businessDaysAgo(5); });
+    const approved = await waitForSaved(order, r => r.stage === 'approved');
+    assert.equal(approved.approvalMethod, 'expired');
+    assert.equal(approved.published.number, 2);
+    assert.equal(approved.route, '');
+    await request(clientPath(order, '/zip'), { status: 404 });
+    editRecord(order, record => { record.approvedAt = businessDaysAgo(5); });
+    await waitForSaved(order, r => Object.keys(r.deadlineNotices || {}).some(k => k.startsWith('delivery:')));
+    editRecord(order, record => { record.approvedAt = businessDaysAgo(7); });
+    const blocked = await waitForSaved(order, r => Object.keys(r.deadlineNotices || {}).some(k => k.startsWith('delivery-blocked:')));
+    assert.equal(blocked.stage, 'approved');
+    await adminAction(order, 'confirm-quality', { version: 2, route: '', contentChecked: true, handoffChecked: true, fallbackReady: true });
+    const delivered = await waitForSaved(order, r => r.stage === 'delivered');
+    assert.equal(delivered.route, 'self');
+    assert.ok(delivered.deliveryFallbackAt);
+    assert.ok(Date.parse(delivered.supportUntil) > Date.parse(delivered.deliveredAt));
+    assert.match(await (await request(clientPath(order, '/guide'))).text(), /Versión aprobada 2/);
+    await clientAction(order, 'support-files', { files: materials, notes: 'Recibido antes del cierre de soporte.' });
+    expire(order, 'support');
+    const closed = await waitForSaved(order, r => Object.keys(r.deadlineNotices || {}).some(k => k.startsWith('support:')));
+    assert.equal(closed.supportSubmissions.length, 1);
+    await clientAction(order, 'support-files', { files: materials, notes: '' }, 409);
+  });
+
+  await t.test('Un reporte técnico suspende la revisión y la corrección reinicia el plazo', async () => {
+    const order = await (await request('/api/demo/payments', {
+      body: fixture('Esencial', 'Reporte QA'), status: 201,
+    })).json();
+    await publish(order, first);
+    await clientAction(order, 'report-issue', { version: 1, notes: 'Todavía hay una ronda disponible.' }, 409);
+    await clientAction(order, 'adjustments', { version: 1, notes: 'Usar el título revisado.' });
+    await publish(order, second);
+    const reported = await clientAction(order, 'report-issue', { version: 2, notes: 'El enlace de contacto no abre.' });
+    assert.equal(reported.reviewIssuePending, true);
+    assert.equal(reported.reviewDueAt, undefined);
+    await clientAction(order, 'approve', { version: 2 }, 409);
+    editRecord(order, record => { record.published.sentAt = businessDaysAgo(6); });
+    await new Promise(resolve => setTimeout(resolve, 120));
+    assert.equal((await waitForSaved(order, r => Boolean(r.reviewIssue))).stage, 'review');
+    await publish(order, '<h1>Versión corregida QA</h1>');
+    const corrected = await (await request(clientPath(order))).json();
+    assert.equal(corrected.published, 3);
+    assert.equal(corrected.reviewIssuePending, false);
+    assert.equal(corrected.canRequestChanges, false);
+    assert.ok(Date.parse(corrected.reviewDueAt) > Date.now());
+    await clientAction(order, 'approve', { version: 3 });
+  });
+
+  await t.test('Editar un pedido anterior conserva su desglose y total cobrados', async () => {
+    const cases = [
+      ['Esencial', { baseCents: 249900, taxCents: 39984, totalCents: 289884 }],
+      ['Completa', { baseCents: 299900, taxCents: 47984, totalCents: 347884 }],
+      ['Shopify Inicial', { baseCents: 479900, taxCents: 76784, totalCents: 556684 }],
+      ['Esencial', undefined],
+    ];
+    for (const [plan, historicalPricing] of cases) {
+      const body = fixture(plan, 'Pedido anterior');
+      const order = await (await request('/api/demo/payments', { body, status: 201 })).json();
+      editRecord(order, record => {
+        record.paidAt = '2025-09-02T18:00:00Z';
+        record.pricing = historicalPricing;
+        record.totalCents = historicalPricing?.totalCents ?? 123456;
+      });
+      const editPath = '/api/admin/orders/details?folio=' + order.folio;
+      await request(editPath, { body: { client: 'Edición sin autorización' }, status: 401 });
+      await request(editPath, { admin: true, body: { client: 'Pedido actualizado', totalCents: 100 }, status: 400 });
+      const edited = await (await request(editPath, {
+        admin: true, body: { client: 'Pedido anterior actualizado', internalNote: 'Solo para administración.' },
+      })).json();
+      const persisted = await (await request('/api/admin/orders', { admin: true })).json();
+      const current = persisted.find(item => item.folio === order.folio);
+      assert.equal(current.client, 'Pedido anterior actualizado');
+      assert.deepEqual(edited.pricing, historicalPricing);
+      assert.deepEqual(current.pricing, historicalPricing);
+      assert.equal(current.total, '$' + ((historicalPricing?.totalCents ?? 123456) / 100).toLocaleString('en-US', {
+        minimumFractionDigits: 2, maximumFractionDigits: 2,
+      }));
+      assert.equal(current.paidAt, '2025-09-02T18:00:00Z');
+      assert.equal(current.internalNote, 'Solo para administración.');
+      const customer = await (await request(clientPath(order))).json();
+      assert.equal(customer.internalNote, undefined);
+      await request('/api/project/billing?access=invalid', { status: 404 });
+      const invoice = await (await request('/api/project/billing?access=' + order.customerAccessKey)).json();
+      assert.deepEqual(invoice, { folio: order.folio, client: current.client, plan, total: current.total });
+      const repeated = await (await request('/api/demo/payments', { body })).json();
+      assert.equal(repeated.internalNote, undefined);
+    }
+    const external = await (await request('/api/admin/manual-orders', {
+      admin: true, status: 201, body: { ...fixture('Completa', 'Pago externo anterior'),
+        paidAt: '2025-08-15T13:15:00.000Z', totalCents: 376800, paymentReference: 'QA-3768' },
+    })).json();
+    const updated = await (await request('/api/admin/orders/details?folio=' + external.folio, {
+      admin: true, body: { client: 'Pago externo actualizado', internalNote: 'Sin desglose histórico' },
+    })).json();
+    assert.equal(updated.total, '$3,768.00');
+    assert.equal(updated.pricing, undefined);
+    assert.equal(updated.paymentReference, 'QA-3768');
+    assert.equal(updated.paidAt, external.paidAt);
+    await request('/api/project/billing?access=' + external.customerAccessKey, { status: 404 });
+  });
+
+  await t.test('La bandeja de prueba genera avisos por acción sin duplicar el pago ni avisar al guardar borradores', async () => {
+    const body = { paymentKey: randomUUID() };
+    await request('/api/admin/demo-orders', { body, status: 401 });
+    const order = await (await request('/api/admin/demo-orders', { admin: true, body, status: 201 })).json();
+    const retry = await (await request('/api/admin/demo-orders', { admin: true, body })).json();
+    assert.equal(retry.folio, order.folio);
+    const orderView = async () => (await request(adminPath(order), { admin: true })).json();
+    const outbox = async () => (await orderView()).testEmails;
+    const receipt = await orderView();
+    assert.equal(receipt.quoteDetails.find(([name]) => name === 'Secciones')[1], '3');
+    assert.equal(receipt.sectionCopy.length, 3);
+    assert.deepEqual(receipt.files.map(file => file.name), ['logo-brujula-qa.svg', 'notas-del-cliente-qa.txt']);
+    const fileLink = '/api/admin/workflow/file?folio=' + order.folio + '&index=1';
+    await request(fileLink, { status: 401 });
+    assert.match(await (await request(fileLink, { admin: true })).text(), /Estudio Brújula/);
+    const initial = await outbox();
+    assert.deepEqual(initial.map(email => email.template), ['pago']);
+    assert.equal(initial[0].recipient, 'brujula@example.com');
+    const privateView = await (await request(clientPath(order))).json();
+    assert.equal(privateView.testEmails, undefined);
+    assert.equal(privateView.quoteDetails, undefined);
+    const draft = await adminAction(order, 'draft', { html: first });
+    assert.equal((await outbox()).length, 1);
+    await adminAction(order, 'publish', { version: draft.draft });
+    await clientAction(order, 'adjustments', { version: draft.draft, notes: 'Ajuste de prueba.' });
+    const revised = await publish(order, second);
+    await clientAction(order, 'approve', { version: revised.published });
+    await clientAction(order, 'delivery-route', { route: 'self' });
+    await adminAction(order, 'confirm-quality', { version: revised.published, route: 'self', contentChecked: true, handoffChecked: true });
+    await adminAction(order, 'confirm-delivery', { version: revised.published });
+    await clientAction(order, 'support-files', { files: materials, notes: 'Soporte QA' });
+    const support = (await (await request(adminPath(order), { admin: true })).json()).supportSubmissions[0];
+    await adminAction(order, 'close-support', { id: support.id, incorporated: true });
+    const entries = await outbox();
+    assert.deepEqual(entries.map(email => email.template), ['pago', 'propuesta', 'ajustes', 'final', 'aprobacion', 'entrega', 'material-incorporado']);
+    assert.deepEqual(entries.at(-1).params, { envio: 1 });
+    assert.equal(new Set(entries.map(email => email.key)).size, entries.length);
+  });
+});

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es-MX">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuestas para Facebook | tu landing.</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: clamp(16px, 4vw, 56px); background: #f8f7fc; color: #192348; font: 16px system-ui, sans-serif; }
+  main { max-width: 1450px; margin: auto; }
+  .proposals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 325px), 1fr)); gap: 24px; }
+  h1 { margin: 0 0 24px; }
+  h2 { font-size: 1.1rem; }
+  .ad { container-type: inline-size; aspect-ratio: 4 / 5; border-radius: 18px; overflow: hidden; }
+  .creative { height: 100%; padding: 7cqw; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 3cqw; background: #f0eeff; font-size: 4.2cqw; }
+  .logo { width: 41cqw; height: auto; display: block; }
+  .headline { margin: 0; max-width: 15ch; font-weight: 800; font-size: 10cqw; letter-spacing: -.045em; line-height: 1.03; }
+  .headline strong { color: #4637f0; }
+  .offer { background: white; border: 1px solid #d9d3ff; padding: 4cqw; width: 100%; border-radius: 3cqw; }
+  .offer p { margin: 0; }
+  .price { font-size: 8cqw; font-weight: 800; }
+  .price small { font-size: 4cqw; white-space: nowrap; }
+  .cta { background: #3929c4; border-radius: 2cqw; color: white; padding: 2cqw 3.5cqw; font-weight: 750; text-decoration: none; }
+  .example { background: white; }
+  .example .headline { font-size: 8.5cqw; }
+  .example figure { margin: 0; width: 100%; }
+  .example figcaption { margin-bottom: 1.5cqw; font-size: 3.6cqw; }
+  .browser { background: #f0eeff; border: 2cqw solid #192348; padding: 4cqw; border-radius: 3cqw; }
+  .browser p { margin: 2cqw 0; font-size: 6cqw; font-weight: 800; line-height: 1.08; }
+  .browser small { color: #3929c4; font-weight: 750; }
+  .steps { background: #f0eeff; }
+  .steps .headline { font-size: 9cqw; }
+  .steps ol { display: grid; gap: 1.8cqw; margin: 0; padding: 0; list-style: none; width: 100%; counter-reset: step; }
+  .steps li { display: flex; align-items: center; gap: 2.5cqw; padding: 2.2cqw 3cqw; background: white; border-radius: 2cqw; font-weight: 650; counter-increment: step; }
+  .steps li::before { content: counter(step); color: #3929c4; font-weight: 800; }
+  .caption { line-height: 1.5; }
+</style>
+<main>
+  <h1>Propuestas de anuncios para Facebook</h1>
+  <div class="proposals">
+    <section>
+      <h2>Oferta Esencial</h2>
+      <div class="ad"><div class="creative">
+        <img class="logo" src="logo-tu-landing.svg" alt="tu landing.">
+        <p class="headline">Tu landing <strong>profesional</strong></p>
+        <div class="offer">
+          <p>Desde</p>
+          <p class="price">$2,999 <small>MXN + IVA</small></p>
+          <p>Primera propuesta en 4 a 5 días hábiles tras confirmar el pago.</p>
+        </div>
+        <a class="cta" href="index.html?paquete=esencial">Cotiza tu landing</a>
+      </div></div>
+      <p class="caption">Presenta tus servicios con una landing diseñada a tu medida. El paquete Esencial incluye hasta cinco secciones, adaptadas a celular y computadora, y una ronda de ajustes. Cotiza tu landing.</p>
+    </section>
+    <section>
+      <h2>Ejemplo de consultoría</h2>
+      <div class="ad"><div class="creative example">
+        <img class="logo" src="logo-tu-landing.svg" alt="tu landing.">
+        <p class="headline">Presenta tus servicios en <strong>una sola página</strong></p>
+        <figure>
+          <figcaption>Ejemplo de landing para consultoría</figcaption>
+          <div class="browser">
+            <small>Horizonte Consultoría</small>
+            <p>Mejora los procesos de tu empresa.</p>
+            <small>Agenda un diagnóstico</small>
+          </div>
+        </figure>
+        <a class="cta" href="index.html">Cotiza tu landing</a>
+      </div></div>
+      <p class="caption">Dale a las personas que llegan desde tu anuncio de Facebook un lugar para conocer tus servicios y saber cómo contactarte. Cotiza una landing diseñada para tu negocio.</p>
+    </section>
+    <section>
+      <h2>Cómo funciona</h2>
+      <div class="ad"><div class="creative steps">
+        <img class="logo" src="logo-tu-landing.svg" alt="tu landing.">
+        <p class="headline">Tu landing <strong>paso a paso</strong></p>
+        <ol>
+          <li>Configura y cotiza</li>
+          <li>Adjunta tu material y contenido</li>
+          <li>Confirma tu pedido</li>
+          <li>Revisa y aprueba tu página</li>
+        </ol>
+        <a class="cta" href="index.html">Cotiza tu landing</a>
+      </div></div>
+      <p class="caption">Elige tus secciones y conoce el precio en el cotizador. Después de confirmar tu pedido, recibe tu propuesta por correo y usa la ronda de ajustes incluida si la necesitas.</p>
+    </section>
+  </div>
+</main>
+</html>

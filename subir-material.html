@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adjunta tu archivo | tu landing.</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="landing.css?v=material-sin-fondo">
+<script src="proyectos-demo.js" defer></script>
+<script src="subir-material.js" defer></script>
+</head>
+<body class="home email-message-page">
+<main class="email-preview">
+  <article class="panel email-card">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="mark-letters">tl</span><span class="mark-dot">.</span></span><span class="brand-word brand-emphasis">tu <b>landing</b><i>.</i></span></div>
+    <h1 id="material-upload-title">Adjunta el archivo solicitado</h1>
+    <p id="material-order"></p>
+    <p id="material-reason"></p>
+    <form id="material-upload" hidden>
+      <label class="field"><span id="material-file-label">Archivo de reemplazo</span><input name="replacement" type="file" aria-describedby="material-formats" required></label>
+      <div id="material-formats" class="proposal-material-notice">
+        <strong>Formatos aceptados</strong>
+        <p>SVG, PNG, JPG, JPEG, WebP, PDF, DOC, DOCX, TXT, XLSX, CSV y ZIP.</p>
+        <p>Para obtener mejores resultados, envía el <strong>logo en SVG o PNG transparente</strong>, las <strong>fotos originales en JPG, PNG o WebP</strong> y los <strong>textos en DOCX o TXT</strong>. Si compartes un PDF, procura que el texto se pueda seleccionar. Para catálogos o tablas, usa <strong>XLSX o CSV</strong>.</p>
+      </div>
+      <label class="field" id="material-notes-field" hidden>Indicaciones para tu proyecto (opcional)<textarea name="notes" rows="4" maxlength="4000" disabled></textarea></label>
+      <button type="submit">Enviar archivo</button>
+    </form>
+    <p id="material-upload-status" role="status"></p>
+    <p><a id="material-return-review" hidden>Volver a la revisión de mi propuesta →</a></p>
+    <p class="help">Vista de prueba. Usa archivos de ejemplo. Se guardan en este navegador.</p>
+  </article>
+</main>
+</body>
+</html>

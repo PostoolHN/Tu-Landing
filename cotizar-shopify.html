@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cotiza tu tienda Shopify | tu landing.</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<script src="formulario.js" defer></script>
+<script src="catalogo-shopify.js" defer></script>
+<script src="plantilla-shopify.js" defer></script>
+<script src="proyectos-demo.js" defer></script>
+<script src="shopify-quote.js" defer></script>
+<script src="facturacion-demo.js" defer></script>
+</head>
+<body class="landing-quote shopify-quote">
+<header class="top"><a href="landing.html" class="brand" aria-label="Tu Landing, inicio"><span class="brand-mark" aria-hidden="true"><span class="mark-letters">tl</span><span class="mark-dot">.</span></span><span class="brand-word brand-emphasis">tu <b>landing</b><i>.</i></span></a><a href="index.html">Cotizar una landing</a></header>
+<main>
+  <div class="intro shop-intro">
+    <div class="shop-intro-copy">
+      <h1>Tu tienda Shopify paso a paso</h1>
+      <p>Cuéntanos qué vendes y cómo quieres operar tu tienda. La configuramos y te transferimos la propiedad cuando esté lista.</p>
+    </div>
+    <div class="shop-intro-art" aria-hidden="true">
+      <div class="shop-art-window">
+        <div class="shop-art-browser"><span></span><span></span><span></span></div>
+        <div class="shop-art-awning"></div>
+        <div class="shop-art-products">
+          <span class="shop-art-item"></span>
+          <span class="shop-art-item"></span>
+        </div>
+      </div>
+      <span class="shop-art-bag"></span>
+      <span class="shop-art-spark">✦</span>
+      <span class="shop-art-tag"></span>
+      <span class="shop-art-dots"></span>
+    </div>
+  </div>
+  <p id="shop-demo-note" class="quote-demo-note" hidden><strong>Modo de prueba.</strong> Abre cualquier paso con datos de ejemplo.</p>
+  <section class="shop-catalog-downloads" aria-labelledby="shop-catalog-downloads-title">
+    <h2 id="shop-catalog-downloads-title">Prepara tu catálogo</h2>
+    <p>Consulta el ejemplo y descarga el Excel. Al abrirlo verás cómo llenarlo. En Catálogo puedes usar ese formato general o elegir tus variantes para descargar un Excel con sus columnas.</p>
+    <div class="shop-download-links">
+      <button class="secondary" type="button" data-shop-template="general" aria-describedby="shop-template-intro-status">Descargar Excel</button>
+      <p class="help" id="shop-template-intro-status" data-shop-template-status role="status"></p>
+    </div>
+    <details class="summary-detail shop-catalog-example">
+      <summary>Ver ejemplo de productos por categoría</summary>
+      <table>
+        <thead><tr><th scope="col">Producto</th><th scope="col">Colección</th><th scope="col">Precio MXN</th></tr></thead>
+        <tbody>
+          <tr><td>Armazón Centro</td><td>Armazones</td><td>$890</td></tr>
+          <tr><td>Estuche Horizonte</td><td>Accesorios</td><td>$190</td></tr>
+        </tbody>
+      </table>
+    </details>
+  </section>
+  <nav aria-label="Pasos de la cotización"><ol id="shop-steps"><li aria-current="step">Objetivo</li><li>Catálogo</li><li>Operación</li><li>Tu negocio</li><li>Resumen</li></ol></nav>
+  <div class="layout">
+    <form class="panel" id="shop-quote">
+      <fieldset>
+        <legend tabindex="-1">¿Qué quieres vender?</legend>
+        <fieldset class="shop-option-group"><legend>Tipo de tienda</legend><div data-shop-options="categoria" class="choices"></div></fieldset>
+        <label class="field">¿Qué productos quieres vender? (Opcional)<textarea name="giro" rows="3" maxlength="500" placeholder="Por ejemplo, armazones oftálmicos y accesorios."></textarea></label>
+        <p class="help">Shopify Inicial es para crear una tienda nueva. Las migraciones y los rediseños quedan fuera del paquete.</p>
+        <details class="summary-detail" id="shop-access-guide">
+          <summary>Qué necesitamos para configurar tu tienda</summary>
+          <ul>
+            <li><strong>Propiedad y accesos.</strong> Enviaremos la invitación de transferencia al correo del futuro titular. Ese correo identifica a quien recibirá la tienda. Puedes completar este formulario sin compartir contraseñas ni códigos de acceso.</li>
+            <li><strong>Catálogo.</strong> Prepara los primeros 10 productos y hasta 3 colecciones. Incluye nombres, precios, descripciones, fotos, variantes, inventario, SKU y medidas o peso cuando apliquen.</li>
+            <li><strong>Marca y dominio.</strong> Logo, colores, textos, fotos y referencias. Si ya tienes dominio, indica quién lo administra para coordinar el cambio de DNS. Si compras uno nuevo, puedes registrarlo a tu nombre y conectarlo a Shopify.</li>
+            <li><strong>Operación.</strong> Moneda, mercados, métodos de cobro, origen del envío, zonas, tarifas y opciones de entrega. La persona propietaria completa las verificaciones de la pasarela.</li>
+            <li><strong>Contenido de la tienda.</strong> Correo público, datos de atención, políticas de envío y devoluciones, y aviso de privacidad.</li>
+          </ul>
+        </details>
+      </fieldset>
+      <fieldset hidden disabled>
+        <legend tabindex="-1">Tu catálogo</legend>
+        <fieldset class="shop-option-group"><legend>¿Qué tipo de productos son?</legend><div data-shop-options="tipo" class="choices"></div></fieldset>
+        <div class="shop-catalog-quantities">
+          <label class="field">Productos que quieres que configuremos<input type="number" name="productosPrevistos" required min="1" max="100000" step="1"></label>
+          <label class="field">Categorías o colecciones que quieres configurar<input type="number" name="coleccionesPrevistas" required min="1" max="100000" step="1"></label>
+        </div>
+        <p class="help">Shopify Inicial incluye hasta 10 productos distintos y 3 colecciones. Escribe la categoría de cada producto en la columna «Colección» del Excel. Usa el mismo nombre para los productos de una misma categoría.</p>
+        <fieldset class="shop-option-group">
+          <legend>¿Cómo quieres preparar tu Excel?</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="templateMode" value="general" checked><span>Usar el formato general de Excel</span></label>
+            <label class="choice"><input type="radio" name="templateMode" value="custom"><span>Elegir mis variantes</span></label>
+          </div>
+        </fieldset>
+        <div class="shop-custom-template" id="shop-general-template">
+          <p class="help">Llena el Excel según las instrucciones. Si usas variantes, puedes nombrar sus columnas en el formato.</p>
+          <button type="button" class="secondary" data-shop-template="general" aria-describedby="shop-general-status">Descargar Excel general</button>
+          <p class="help" id="shop-general-status" data-shop-template-status role="status"></p>
+        </div>
+        <fieldset id="shop-custom-variants" class="shop-option-group" hidden disabled>
+          <legend>¿Qué variantes manejas?</legend>
+          <p class="help">Marca todas las que uses en tu catálogo. Tu Excel tendrá una columna por opción. Shopify admite hasta tres opciones por producto.</p>
+          <div class="choices" data-shop-options="variantes"></div>
+          <div id="shop-other-variants"></div>
+          <button type="button" class="secondary shop-add-variant" id="shop-add-variant">+ Añadir otra variante</button>
+          <div class="shop-custom-template">
+            <button type="button" class="secondary" data-shop-template="custom" aria-describedby="shop-template-status">Descargar Excel con mis variantes</button>
+            <p class="help" id="shop-template-status" data-shop-template-status role="status"></p>
+          </div>
+        </fieldset>
+        <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Sube tu Excel ya lleno</span><input type="file" name="catalogo" accept=".xlsx" required aria-describedby="catalog-status"></label>
+        <p class="help">Completa el nombre, el precio y la colección de cada producto. Escribe una combinación por fila: por ejemplo, Negro en Color y Mediana en Talla. Si un producto no usa alguna opción, deja vacía esa columna en todas las filas de ese producto.</p>
+        <p id="catalog-status" class="catalog-status" role="status"></p>
+        <button type="button" class="secondary" id="download-shopify-csv" hidden>Descargar CSV para Shopify</button>
+        <p class="help" id="shop-csv-demo-note" hidden>CSV interno de prueba. Para importarlo, abre Productos → Importar en Shopify y selecciona el archivo generado. Haz las correcciones en el Excel y vuelve a generar el CSV.</p>
+      </fieldset>
+      <fieldset hidden disabled>
+        <legend tabindex="-1">Pagos, envíos y mercados</legend>
+        <fieldset class="shop-option-group"><legend>¿Dónde vas a vender?</legend><div data-shop-options="mercado" class="choices"></div></fieldset>
+        <fieldset class="shop-option-group">
+          <legend>¿Qué formas de pago quieres ofrecer?</legend>
+          <p class="help">Puedes elegir varias. La activación y las comisiones dependen del proveedor.</p>
+          <div data-shop-options="pagos" class="choices"></div>
+          <p id="shop-operation-error" class="form-guidance" role="alert" hidden></p>
+          <label class="field" id="shop-other-payment" hidden>¿Qué otro medio de pago?<input name="pagoOtro" maxlength="120" disabled></label>
+        </fieldset>
+        <fieldset class="shop-option-group">
+          <legend>¿Cómo entregarás tus productos?</legend>
+          <div data-shop-options="envios" class="choices"></div>
+          <p id="shop-international-help" class="help" hidden>Si eliges vender fuera de México, puedes indicar envío internacional o combinarlo con envíos a todo México.</p>
+        </fieldset>
+        <label class="field">¿Tienes preferencia por una plataforma o proveedor de envíos? (Opcional)<input name="proveedorEnvios" maxlength="160" placeholder="Nombre de la plataforma, paquetería o proveedor"></label>
+        <fieldset class="shop-option-group">
+          <legend>¿Quieres agregar una integración?</legend>
+          <p class="help">Incluimos la configuración de una app que pueda instalarse en Shopify sin desarrollo a medida. Las suscripciones y cargos de uso de la app los paga el cliente.</p>
+          <div data-shop-options="extra" class="choices"></div>
+          <div id="shop-integration-details" hidden>
+            <label class="field">¿Qué app quieres integrar?<input name="integracionNombre" maxlength="120" disabled required></label>
+            <label class="field">¿Qué necesitas que haga?<textarea name="integracionDetalle" rows="3" maxlength="600" disabled required></textarea></label>
+          </div>
+        </fieldset>
+        <label class="field">Detalles adicionales de pagos o envíos (opcional)<textarea name="operacionDetalle" rows="3" maxlength="600"></textarea></label>
+      </fieldset>
+      <fieldset hidden disabled>
+        <legend tabindex="-1">Cuéntanos sobre tu negocio</legend>
+        <label class="field">Nombre de la marca<input name="marca" required maxlength="120"></label>
+        <label class="field">Correo para hablar sobre este pedido<input name="correo" type="email" required maxlength="160"></label>
+        <label class="field">Correo de la futura persona propietaria en Shopify<input name="correoPropietario" type="email" required maxlength="160"></label>
+        <p class="help">Pueden ser el mismo correo. Al segundo se enviará la invitación de transferencia de la tienda.</p>
+        <fieldset class="shop-option-group"><legend>¿Qué estilo buscas?</legend><div data-shop-options="estilo" class="choices"></div></fieldset>
+        <div id="shop-brand-fields"></div>
+        <p class="help">Si te falta el dominio, el logo o los colores, podemos orientarte con ideas. Completa la información y adjunta tus materiales antes del pago.</p>
+        <label class="field">Idea general e indicaciones<small class="quote-idea-hint">Explícanos con tus palabras de qué trata tu proyecto y qué quieres destacar. Si ya tienes un estilo en mente, cuéntanos cómo te imaginas tu tienda.</small><textarea name="materiales" rows="4" maxlength="1600" required placeholder="Por ejemplo, quiero una tienda clara, con fotos grandes y colecciones visibles desde la portada."></textarea></label>
+        <label class="field">Página de referencia (opcional)<small class="quote-idea-hint">Escribe el enlace o el nombre de una página que te guste.</small><input name="referencia" type="text" maxlength="500" placeholder="Por ejemplo, https://ejemplo.mx"></label>
+        <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Adjunta fotos, textos y políticas de tu tienda (opcional)</span><small>Si tienes un manual de marca, también puedes adjuntarlo aquí en PDF.</small><input type="file" name="archivos" accept="image/*,.pdf,.docx,.txt,.zip" multiple></label>
+        <p class="help">Adjunta los materiales de tu tienda. La transferencia se coordina con la persona propietaria mediante su propio correo.</p>
+      </fieldset>
+      <fieldset hidden disabled>
+        <legend tabindex="-1">Resumen del pedido</legend>
+        <div id="shop-summary"></div>
+        <p class="help">Revisa el alcance y los materiales de tu pedido. Esta vista previa conserva los datos en tu navegador.</p>
+      </fieldset>
+      <div class="actions"><button type="button" class="secondary" id="shop-back" hidden>Atrás</button><button type="submit" id="shop-next">Continuar</button></div>
+    </form>
+    <aside class="estimate" aria-label="Cotización">
+      <p class="eyebrow">SHOPIFY INICIAL</p>
+      <div id="shop-price" aria-live="polite"><p class="price">$4,999 <small>MXN</small></p><p><small>Subtotal antes de IVA</small></p><p>Pago único de implementación.</p><p><strong>Primera propuesta en 7 a 14 días hábiles</strong> a partir de la confirmación del pago, según el catálogo y la configuración.</p></div>
+      <div id="shop-checkout-actions" class="checkout-actions" hidden>
+        <p class="help">Tienes 5 días hábiles para revisar cada versión. Si no respondes, el pedido pasa a transferencia por vencimiento. Acepta la invitación de Shopify dentro de 7 días naturales. Si vence, la entrega queda en pausa y puedes pedir el reenvío con tu folio. El soporte empieza cuando se confirma la transferencia.</p>
+        <label class="checkout-terms"><input type="checkbox" name="acceptTerms" form="shop-quote" required disabled><span>He leído y acepto los <a href="legal.html#terminos" target="_blank" rel="noopener">Términos y condiciones</a>, incluida la política de cancelaciones y reembolsos.</span></label>
+        <button type="submit" form="shop-quote">Continuar al pago</button>
+        <p>Vista previa del pago, sin cargos.</p>
+      </div>
+      <section class="quote-benefits" aria-labelledby="shop-benefits-title">
+        <h2 id="shop-benefits-title">Lo que incluye tu tienda</h2>
+        <div class="quote-plan-benefits">
+          <h3><span class="plan-icon plan-icon-shop" aria-hidden="true"></span> Shopify Inicial</h3>
+          <ul class="quote-benefits-list">
+            <li>Tema gratuito adaptado a tu marca</li>
+            <li>Hasta 10 productos y 3 colecciones configurados</li>
+            <li>Configuración de una integración compatible, si la necesitas</li>
+            <li>Dos rondas de ajustes de hasta cinco cambios cada una</li>
+            <li>Entrega de accesos y guía para ampliar el catálogo</li>
+          </ul>
+        </div>
+        <a class="quote-scope-link" href="legal.html#condiciones-shopify" target="_blank" rel="noopener" aria-label="Consultar alcance y exclusiones (abre en otra pestaña)"><span aria-hidden="true">↗</span> Alcance y exclusiones</a>
+      </section>
+    </aside>
+  </div>
+  <dialog id="checkout-preview" aria-labelledby="checkout-title">
+    <h2 id="checkout-title">Pago de tu tienda Shopify</h2>
+    <p><strong>Shopify Inicial · $5,798.84 MXN (IVA incluido)</strong></p>
+    <p>El plazo de 7 a 14 días hábiles para la primera propuesta comienza al confirmarse el pago. La revisión y la transferencia se realizan después. El cliente paga el plan de Shopify, el dominio y los servicios de terceros que contrate.</p>
+    <p>Esta es una vista previa. El pago se habilitará aquí cuando conectemos la pasarela.</p>
+    <p class="help"><a href="legal.html#cancelaciones" target="_blank" rel="noopener">Consultar cancelaciones y reembolsos</a></p>
+    <form method="dialog"><button class="secondary" autofocus>Volver al resumen</button></form>
+  </dialog>
+  <template id="shop-promise-template">
+    <section class="quote-promise">
+      <h3>La entrega de tu tienda</h3>
+      <p>Recibes tu tienda configurada, la invitación para transferirla a tu cuenta y una guía con la plantilla de Excel para ampliar tu catálogo. También podemos entregarte una copia del CSV de la carga inicial. El plan, el dominio y los cargos de terceros quedan a cargo del cliente.</p>
+    </section>
+  </template>
+</main>
+</body>
+</html>

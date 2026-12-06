@@ -1,0 +1,548 @@
+const adminView = location.pathname === '/seguimiento-local';
+const params = new URLSearchParams(location.search);
+const key = adminView ? 'folio' : 'access';
+const query = new URLSearchParams([[key, params.get(key) || '']]);
+if (!adminView && params.has('carga')) query.set('carga', params.get('carga'));
+const endpoint = adminView ? '/api/admin/workflow' : '/api/project/workflow';
+const byId = id => document.getElementById(id);
+const statusLine = byId('status');
+const confirmDialog = byId('workflow-confirm');
+byId('project-access-back').hidden = adminView;
+document.body.classList.toggle('admin-workspace-page', adminView);
+if (!adminView) {
+  document.body.classList.add('client-workspace-page');
+  byId('client-review-buttons').append(byId('published'), byId('approve'));
+  byId('client-adjustments').append(byId('adjust-form'));
+  byId('client-review-actions').append(byId('issue-panel'), byId('issue-pending'));
+  byId('published-row').hidden = true;
+}
+let workflow;
+let working = false;
+let pendingConfirmation;
+const editedForms = new Set();
+
+function confirmWorkflow(message, payload, success) {
+  if (confirmDialog.open || working) return;
+  pendingConfirmation = { opener: document.activeElement, payload, success };
+  byId('workflow-confirm-message').textContent = message;
+  confirmDialog.returnValue = '';
+  confirmDialog.showModal();
+}
+
+confirmDialog.addEventListener('close', () => {
+  const confirmation = pendingConfirmation;
+  pendingConfirmation = undefined;
+  if (!confirmation) return;
+  if (confirmation.opener?.isConnected) confirmation.opener.focus();
+  if (confirmDialog.returnValue === 'confirm') perform(() => confirmation.payload, confirmation.success);
+});
+
+confirmDialog.addEventListener('keydown', event => {
+  if (event.key !== 'Tab') return;
+  const [cancel, confirm] = confirmDialog.querySelectorAll('button');
+  const edge = event.shiftKey ? cancel : confirm;
+  if (document.activeElement === edge) {
+    event.preventDefault();
+    (event.shiftKey ? confirm : cancel).focus();
+  }
+});
+
+function workflowUrl(suffix = '', extra = {}) {
+  const search = new URLSearchParams(query);
+  for (const [name, value] of Object.entries(extra)) search.set(name, value);
+  return endpoint + suffix + '?' + search;
+}
+
+function render(data) {
+  workflow = data;
+  byId('heading').textContent = adminView ? 'Ventana de trabajo' : 'Mi proyecto';
+  byId('order').textContent = data.folio + ' · ' + data.client + ' · ' + data.plan;
+  byId('workflow').hidden = false;
+  const delivered = data.stage === 'delivered';
+  const approved = delivered || data.stage === 'approved';
+  const awaitingMaterials = data.awaitingManualMaterials === true;
+  byId('version').textContent = data.published
+    ? (data.approvalMethod === 'expired' ? 'Propuesta aprobada por vencimiento · Versión '
+      : approved ? 'Propuesta aprobada · Versión '
+      : data.published > 1 ? 'Propuesta revisada publicada · Versión ' : 'Primera propuesta publicada · Versión ') + data.published
+    : awaitingMaterials ? 'Esperando materiales completos' : 'Primera propuesta en preparación';
+  byId('preparation-guidance').hidden = adminView || Boolean(data.published);
+  byId('client-start-guide').hidden = adminView || !data.published;
+  byId('client-guide-delivery').textContent = data.plan === 'Shopify Inicial'
+    ? 'Entrega. Después de aprobar, acepta la invitación de transferencia de Shopify para recibir la tienda.'
+    : 'Entrega. Elige si prefieres recibir el ZIP con la guía o pedir que Tu Landing publique la página en tu dominio.';
+  const deadline = data.reviewDueAt || data.deliveryDueAt;
+  byId('workflow-deadline').hidden = !deadline;
+  if (deadline) {
+    const label = data.reviewDueAt ? 'Fecha límite para responder a la versión ' + data.published + ': ' : 'Plazo para completar la entrega: ';
+    byId('workflow-deadline').textContent = label + new Intl.DateTimeFormat('es-MX', {
+      timeZone: 'America/Mexico_City', dateStyle: 'long', timeStyle: 'short',
+    }).format(new Date(deadline));
+  }
+  byId('first-proposal-deadline').hidden = !adminView || Boolean(data.published);
+  byId('first-proposal-due').textContent = data.firstProposalDueAt
+    ? new Intl.DateTimeFormat('es-MX', {
+      timeZone: 'America/Mexico_City', dateStyle: 'full', timeStyle: 'short',
+    }).format(new Date(data.firstProposalDueAt))
+    : data.firstProposalDueAt === null ? 'Pendiente de confirmar los materiales completos.'
+      : 'Fecha límite no disponible.';
+  const deliveryStatus = byId('delivery-status');
+  deliveryStatus.hidden = !approved;
+  deliveryStatus.textContent = delivered
+    ? (data.deliveryFallbackAt ? 'Entrega por ZIP y guía confirmada por vencimiento · ' : 'Entrega confirmada · ')
+      + new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(data.deliveredAt))
+    : {
+    self: adminView ? 'El cliente eligió recibir el ZIP con su guía de publicación.' : 'Recibirás el ZIP con la guía para publicar tu landing.',
+    assisted: data.publicationDomain ? 'Dominio para publicar · ' + data.publicationDomain
+      : adminView ? 'El cliente eligió publicación asistida. Falta que indique su dominio.' : 'Indícanos el dominio donde quieres publicar.',
+    shopify: 'Siguiente paso: preparar la transferencia de propiedad en Shopify.',
+  }[data.route] || 'La propuesta fue aprobada. Está por elegirse la forma de entrega.';
+  const deliveryForm = byId('delivery-route');
+  deliveryForm.hidden = adminView || (!approved && !data.published) || delivered || data.plan === 'Shopify Inicial';
+  byId('delivery-downloads').hidden = adminView || !delivered || data.route !== 'self';
+  if (!adminView && delivered && data.route === 'self') {
+    byId('delivery-zip').href = workflowUrl('/zip');
+    byId('delivery-guide').href = workflowUrl('/guide');
+  }
+  const finalFiles = data.finalDeliveryFiles || [];
+  byId('final-delivery-downloads').hidden = adminView || !delivered || !finalFiles.length;
+  byId('final-delivery-download-list').replaceChildren(...finalFiles.map(({ name, index }) => {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = workflowUrl('/delivery-file', { index });
+    link.textContent = 'Descargar ' + name;
+    item.append(link);
+    return item;
+  }));
+  deliveryForm.elements.route.value = data.route || '';
+  const domainForm = byId('publication-domain');
+  domainForm.hidden = adminView || delivered || !approved || data.route !== 'assisted';
+  domainForm.elements.domain.value = data.publicationDomain || '';
+  byId('publication-link-row').hidden = !delivered || !data.publicationUrl;
+  if (delivered && data.publicationUrl) byId('publication-link').href = data.publicationUrl;
+  byId('approve').hidden = adminView || !data.canApprove;
+  byId('published').hidden = !data.published;
+  byId('published').href = workflowUrl('/preview');
+  byId('client-review-actions').hidden = adminView || !data.published;
+  byId('client-adjustments').hidden = adminView || !data.canRequestChanges;
+  const fileItems = data.files.map(({ name, index }) => {
+    const item = document.createElement('li');
+    if (adminView) {
+      const link = document.createElement('a');
+      link.dataset.workflowFocus = 'file:' + index;
+      link.textContent = name;
+      link.href = workflowUrl('/file', { index });
+      item.append(link);
+    } else item.textContent = name;
+    return item;
+  });
+  byId('files').replaceChildren(...fileItems);
+  byId('files-heading').hidden = !fileItems.length;
+  renderSupport(data);
+  renderShopify(data);
+  byId('upload-form').hidden = adminView || !data.uploadOpen;
+  byId('upload-closed').hidden = adminView || !params.has('carga') || data.uploadOpen;
+  byId('upload-request-description').textContent = data.uploadRequest?.description || '';
+  byId('upload-request-description').hidden = !data.uploadRequest?.description;
+  byId('adjust-form').hidden = adminView || !data.canRequestChanges;
+  byId('issue-panel').hidden = adminView || !data.canReportIssue;
+  byId('issue-pending').hidden = adminView || !data.reviewIssuePending;
+  if (!adminView) return;
+  byId('work-version').hidden = false;
+  byId('work-version-note').textContent = approved
+    ? 'La propuesta ya fue aprobada. Usa las acciones de entrega y soporte de esta ventana.'
+    : 'Sube un solo HTML con los recursos integrados. «Guardar borrador» lo deja privado hasta que pulses «Enviar propuesta».';
+  byId('saved-draft-version').hidden = !data.draft;
+  byId('saved-draft-version').textContent = data.draft ? 'Borrador privado guardado · Versión ' + data.draft : '';
+  byId('admin-actions').hidden = false;
+  renderReceivedQuote(data);
+  renderTestEmails(data);
+  const nextAction = adminNextAction(data);
+  byId('admin-next-action').hidden = !nextAction;
+  byId('admin-next-action').querySelector('span').textContent = nextAction;
+  byId('deadline-notices').hidden = !data.deadlineNotices?.length;
+  byId('deadline-notice-list').replaceChildren(...(data.deadlineNotices || []).map(notice => {
+    const item = document.createElement('li');
+    item.textContent = notice.label;
+    return item;
+  }));
+  byId('final-delivery-files').hidden = data.stage !== 'approved' || data.plan === 'Shopify Inicial';
+  byId('final-logo-field').hidden = data.plan !== 'Completa' && !data.finalDeliveryRequirements?.logo;
+  byId('final-delivery-saved').replaceChildren(...finalFiles.map(({ name }) => {
+    const item = document.createElement('li');
+    item.textContent = name;
+    return item;
+  }));
+  byId('delivery-quality').hidden = data.stage !== 'approved';
+  byId('fallback-quality').hidden = ['shopify', 'self'].includes(data.route);
+  byId('delivery-quality-status').textContent = data.deliveryQuality ? 'Control de calidad guardado para esta entrega.' : '';
+  byId('confirm-delivery').disabled = !data.deliveryQuality;
+  byId('shopify-deliver').disabled = !data.deliveryQuality;
+  byId('assisted-handoff').querySelector('button').disabled = !data.deliveryQuality;
+  byId('zip-handoff').hidden = data.stage !== 'approved' || data.route !== 'self';
+  byId('assisted-handoff').hidden = data.stage !== 'approved' || data.route !== 'assisted' || !data.publicationDomain;
+  byId('back-to-order').href = '/admin.html?' + new URLSearchParams({ folio: data.folio }) + '#paid-order';
+  byId('client-link').href = '/proyecto-local?' + new URLSearchParams({ access: data.access });
+  byId('proposal-email-row').hidden = !data.published;
+  const lastProposalEmail = data.testEmails?.findLast(email => email.key === 'proposal:' + data.published);
+  const proposalMail = lastProposalEmail ? 'correo-' + lastProposalEmail.template + '.html'
+    : data.reviewIssue?.resolvedVersion === data.published ? 'correo-correccion.html'
+    : data.published > 1 ? 'correo-final.html' : 'correo-propuesta.html';
+  byId('proposal-email').href = '/' + proposalMail + '?' + new URLSearchParams({ folio: data.folio });
+  byId('delivery-email-row').hidden = !delivered;
+  byId('delivery-email').href = '/correo-entrega.html?' + new URLSearchParams({ folio: data.folio });
+  byId('request-files-form').hidden = approved || data.uploadOpen;
+  byId('request-files-heading').hidden = approved && !data.uploadOpen;
+  byId('request-files').disabled = data.uploadOpen;
+  byId('request-files').textContent = data.uploadOpen ? 'Liga de carga habilitada' : 'Habilitar liga de carga';
+  byId('material-request-actions').hidden = !data.uploadOpen;
+  if (data.uploadOpen) {
+    const uploadLink = new URLSearchParams({ access: data.access });
+    if (data.uploadTicket) uploadLink.set('carga', data.uploadTicket);
+    byId('material-request-link').href = '/proyecto-local?' + uploadLink + '#upload-form';
+    const emailLink = new URLSearchParams({ folio: data.folio });
+    if (data.uploadTicket) emailLink.set('carga', data.uploadTicket);
+    byId('material-request-email').href = '/correo-material.html?' + emailLink;
+  }
+  byId('confirm-files').hidden = approved || !awaitingMaterials || !data.files.length;
+  byId('confirmed-materials').hidden = !data.materialsRegisteredAt;
+  byId('draft-form').hidden = approved;
+  byId('adjustments').textContent = data.adjustment
+    ? 'Versión ' + data.adjustment.version + '\n' + data.adjustment.notes : 'Aún no hay ajustes recibidos.';
+  byId('issue-for-admin').hidden = !data.reviewIssue;
+  if (data.reviewIssue) byId('issue-for-admin').textContent =
+    (data.reviewIssuePending ? 'Reporte pendiente ' : 'Reporte corregido ') + '· Versión ' + data.reviewIssue.version + ' · ' + data.reviewIssue.notes;
+  byId('draft-preview').hidden = !data.draft;
+  byId('draft-preview').href = workflowUrl('/preview', { draft: 1 });
+  byId('publish').hidden = approved || !data.draft;
+  byId('publish').textContent = data.published ? 'Enviar versión revisada' : 'Enviar propuesta';
+}
+
+function renderReceivedQuote(data) {
+  byId('received-quote').hidden = false;
+  const copy = (data.sectionCopy || []).filter(row => Array.isArray(row) && row[1]);
+  const sectionLabels = new Set(copy.map(([label]) => label));
+  const details = (data.quoteDetails || []).filter(row => Array.isArray(row) &&
+    row[1] && typeof row[0] === 'string' && !row[0].startsWith('Adjuntos · ') && !sectionLabels.has(row[0]));
+  const rows = [
+    ['Paquete', data.plan],
+    ['Total pagado', data.payment?.total && data.payment.total + ' MXN'],
+    ...details,
+  ];
+  function renderRows(id, entries) {
+    byId(id).replaceChildren(...entries.filter(([, value]) => value).flatMap(([label, value]) => {
+      const title = document.createElement('dt');
+      const detail = document.createElement('dd');
+      title.textContent = label;
+      detail.textContent = value;
+      return [title, detail];
+    }));
+  }
+  renderRows('received-quote-fields', rows);
+  byId('received-copy-heading').hidden = !copy.length;
+  renderRows('received-copy-fields', copy);
+}
+
+function renderTestEmails(data) {
+  const emails = data.testEmails || [];
+  byId('test-email-outbox').hidden = !emails.length;
+  byId('test-email-mode').textContent = data.testMailTo
+    ? 'Los avisos nuevos de prueba se envían únicamente a ' + data.testMailTo + '.'
+    : 'Los avisos se guardan en esta bandeja. El envío por correo está desactivado.';
+  byId('test-email-list').replaceChildren(...[...emails].reverse().map(email => {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    const metadata = document.createElement('p');
+    link.href = '/correo-' + email.template + '.html?' + new URLSearchParams({ folio: data.folio, ...email.params });
+    link.textContent = email.subject;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.dataset.workflowFocus = 'test-email:' + email.key;
+    metadata.className = 'help';
+    const date = new Intl.DateTimeFormat('es-MX', {
+      timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short',
+    }).format(new Date(email.at));
+    const destination = email.delivery?.to;
+    const deliveryStatus = { pending: 'Pendiente de envío', accepted: 'Aceptado por el proveedor', failed: 'No se pudo enviar' };
+    metadata.textContent = destination ? destination + ' · ' + deliveryStatus[email.delivery.status] + ' · ' + date
+      : 'Destinatario simulado: ' + email.recipient + ' · ' + date;
+    if (email.delivery?.status === 'failed' && email.delivery.error) metadata.textContent += ' · ' + email.delivery.error;
+    item.append(link, metadata);
+    return item;
+  }));
+}
+
+function adminNextAction(data) {
+  if (data.stage === 'delivered') {
+    return data.supportSubmissions.some(item => !item.closedAt) ? 'Revisa el documento de soporte y cierra el ajuste cuando esté incorporado.' : '';
+  }
+  if (data.shopify) {
+    return {
+      'not-sent': 'Prepara la transferencia y registra la invitación enviada.',
+      pending: 'Espera a que el cliente acepte la invitación.',
+      expired: data.shopify.requestedAt ? 'Reenvía la invitación y regístrala en Seguimiento.' : 'La transferencia está en pausa hasta que el cliente solicite el reenvío.',
+      accepted: data.deliveryQuality ? 'Confirma la entrega de Shopify.' : 'Guarda el control de calidad para confirmar la entrega.',
+    }[data.shopify.status];
+  }
+  if (data.stage === 'approved') {
+    if (!data.route) return 'Espera a que el cliente elija la entrega. Puedes preparar el ZIP y la guía para el vencimiento.';
+    if (data.route === 'assisted' && !data.publicationDomain) return 'Espera a que el cliente registre su dominio.';
+    if (!data.deliveryQuality) return 'Guarda el control de calidad para confirmar la entrega.';
+    return data.route === 'self' ? 'Confirma la entrega y habilita las descargas.' : 'Verifica la publicación y confirma la entrega.';
+  }
+  if (data.awaitingManualMaterials) {
+    if (data.files.length) return 'Revisa los archivos y confirma si los materiales están completos para iniciar el plazo.';
+    return data.uploadOpen ? 'Espera a que el cliente suba sus materiales.' : 'Habilita la liga de carga para solicitar los materiales al cliente.';
+  }
+  if (data.draft) return data.published ? 'Revisa el borrador y usa «Enviar versión revisada».' : 'Revisa el borrador y usa «Enviar propuesta».';
+  if (data.reviewIssuePending || (data.adjustment && data.adjustment.version === data.published)) {
+    return 'Prepara la corrección y guárdala como borrador.';
+  }
+  return data.published ? 'Espera la aprobación o los comentarios del cliente.' : 'Prepara y guarda el borrador de la primera propuesta.';
+}
+
+function renderShopify({ shopify, stage }) {
+  byId('shopify-handoff').hidden = !shopify;
+  if (!shopify) return;
+  const done = stage === 'delivered';
+  byId('shopify-status').textContent = done ? 'Transferencia y entrega confirmadas.' : {
+    'not-sent': 'Está pendiente enviar la invitación de transferencia desde Shopify.',
+    pending: 'Invitación enviada. Está pendiente que el cliente la acepte en Shopify.',
+    expired: shopify.requestedAt ? 'Se recibió la solicitud de reenvío.' : 'La invitación venció. La transferencia está en pausa.',
+    accepted: 'La aceptación quedó verificada. Falta confirmar la entrega.',
+  }[shopify.status];
+  byId('shopify-dashboard-row').hidden = !adminView || done;
+  byId('shopify-invite').hidden = !adminView || done || !['not-sent', 'expired'].includes(shopify.status);
+  byId('shopify-invite').textContent = shopify.status === 'expired' ? 'Registrar nueva invitación' : 'Registrar invitación enviada';
+  byId('shopify-resume').hidden = adminView || done || shopify.status !== 'expired' || Boolean(shopify.requestedAt);
+  byId('shopify-accept').hidden = !adminView || done || !['pending', 'expired'].includes(shopify.status);
+  byId('shopify-deliver').hidden = !adminView || done || shopify.status !== 'accepted';
+  byId('shopify-guide-row').hidden = !done;
+}
+
+function renderSupport(data) {
+  byId('delivery-support').hidden = !data.supportUntil;
+  byId('support-upload').hidden = adminView || !data.supportOpen;
+  if (!data.supportUntil) return;
+  const deadline = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(data.supportUntil));
+  byId('support-status').textContent = data.supportOpen ? 'Carga de contenido disponible hasta el ' + deadline
+    : 'El plazo para subir contenido terminó el ' + deadline + '. Los envíos recibidos siguen disponibles.';
+  byId('support-submissions').replaceChildren(...data.supportSubmissions.map((submission, index) => {
+    const item = document.createElement('li');
+    const names = submission.files.map(index => data.files.find(file => file.index === index)?.name).filter(Boolean);
+    const description = document.createElement('p');
+    description.textContent = (submission.closedAt ? 'Incorporado' : 'Recibido · Pendiente de incorporar') + ' · ' + names.join(', ');
+    item.append(description);
+    if (submission.notes) {
+      const notes = document.createElement('p');
+      notes.textContent = submission.notes;
+      item.append(notes);
+    }
+    if (adminView && submission.closedAt) {
+      const preview = document.createElement('a');
+      preview.href = '/correo-material-incorporado.html?' + new URLSearchParams({ folio: data.folio, envio: index + 1 });
+      preview.textContent = 'Ver correo de cierre de prueba ↗';
+      preview.target = '_blank';
+      preview.rel = 'noopener';
+      preview.dataset.workflowFocus = 'support-email:' + submission.id;
+      item.append(preview);
+    }
+    if (adminView && !submission.closedAt) {
+      if (!submission.accessRequestedAt) {
+        const requestAccess = document.createElement('button');
+        requestAccess.type = 'button';
+        requestAccess.className = 'secondary';
+        requestAccess.textContent = 'Registrar solicitud de acceso temporal';
+        requestAccess.dataset.workflowFocus = 'support-access:' + submission.id;
+        requestAccess.onclick = () => perform(() => ({ action: 'support-access', id: submission.id }), 'Solicitud registrada. Comparte la petición por el canal acordado.');
+        item.append(requestAccess);
+      } else {
+        const access = document.createElement('p');
+        access.textContent = 'Acceso temporal solicitado. Confirma su retiro al cerrar.';
+        item.append(access);
+        const preview = document.createElement('a');
+        preview.href = '/correo-acceso-soporte.html?' + new URLSearchParams({ folio: data.folio, envio: index + 1 });
+        preview.textContent = 'Ver correo de acceso temporal de prueba ↗';
+        preview.target = '_blank';
+        preview.rel = 'noopener';
+        preview.dataset.workflowFocus = 'support-access-email:' + submission.id;
+        item.append(preview);
+      }
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary';
+      button.textContent = 'Cerrar ajuste';
+      button.dataset.workflowFocus = 'support-close:' + submission.id;
+      button.onclick = () => {
+        const message = submission.accessRequestedAt
+          ? '¿Confirmas que incorporaste los documentos y que ya se retiró el acceso temporal?'
+          : '¿Confirmas que incorporaste los documentos de este envío?';
+        confirmWorkflow(message, { action: 'close-support', id: submission.id, incorporated: true,
+          accessRemoved: Boolean(submission.accessRequestedAt) }, 'Ajuste cerrado.');
+      };
+      item.append(button);
+    }
+    return item;
+  }));
+}
+
+async function perform(makePayload, success, quiet = false, feedback = statusLine) {
+  if (working) return false;
+  working = true;
+  if (!quiet) feedback.textContent = 'Consultando el servidor…';
+  try {
+    const payload = makePayload ? await makePayload() : null;
+    const response = await fetch(workflowUrl(), payload ? {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    } : {});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    if (adminView && !data.published && !Object.hasOwn(data, 'firstProposalDueAt')) {
+      // Keep the local preview usable while an older server process is still running.
+      if (workflow && payload?.action !== 'confirm-files') {
+        data.firstProposalDueAt = workflow.firstProposalDueAt;
+        data.awaitingManualMaterials = workflow.awaitingManualMaterials;
+        data.materialsRegisteredAt = workflow.materialsRegisteredAt;
+      } else {
+        try {
+          const orders = await localOrderRequest('/api/admin/orders');
+          const order = orders.find(item => item.folio === data.folio);
+          if (order) {
+            data.firstProposalDueAt = firstProposalSchedule(order)?.dueAt ?? null;
+            data.awaitingManualMaterials = requiresManualMaterials(order) && !order.materialsRegisteredAt;
+            data.materialsRegisteredAt = order.materialsRegisteredAt;
+          }
+        } catch {
+          // The rest of Seguimiento is usable even if the date cannot be loaded.
+        }
+      }
+    }
+    const active = document.activeElement;
+    if (!quiet || (!confirmDialog.open && !editedForms.size && JSON.stringify(data) !== JSON.stringify(workflow))) {
+      render(data);
+      if (!quiet) feedback.textContent = success;
+      restoreWorkflowFocus(active, quiet ? byId('version') : feedback, payload?.action);
+    }
+    return true;
+  } catch (error) {
+    if (!quiet) feedback.textContent = error.message || 'No se pudo completar la acción.';
+    return false;
+  } finally {
+    working = false;
+  }
+}
+
+function restoreWorkflowFocus(previous, fallback, action) {
+  if (!previous || previous === document.body) return;
+  const usable = element => element?.isConnected && !element.disabled && element.getClientRects().length > 0;
+  if (usable(previous)) return;
+  const key = previous.dataset.workflowFocus;
+  const replacement = key && [...document.querySelectorAll('[data-workflow-focus]')]
+    .find(element => element.dataset.workflowFocus === key && usable(element));
+  const deliveryChoice = action === 'approve' && byId('delivery-route').elements.route;
+  (replacement || (usable(deliveryChoice) && deliveryChoice) || fallback).focus();
+}
+
+function encode(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve({ name: file.name, content: reader.result.split(',')[1] });
+    reader.readAsDataURL(file);
+  });
+}
+
+function bindForm(id, makePayload, message, feedback) {
+  byId(id).addEventListener('submit', async event => {
+    event.preventDefault();
+    if (await perform(() => makePayload(event.target), message, false, feedback)) {
+      event.target.reset();
+      editedForms.delete(event.target);
+    }
+  });
+}
+
+byId('refresh').onclick = () => {
+  if (!editedForms.size) perform(null, 'Seguimiento actualizado.');
+  else statusLine.textContent = 'Guarda o limpia los cambios del formulario antes de actualizar.';
+};
+document.addEventListener('input', event => {
+  if (event.target.form) editedForms.add(event.target.form);
+});
+document.addEventListener('reset', event => editedForms.delete(event.target));
+window.setInterval(() => {
+  if (!document.hidden && !confirmDialog.open && !editedForms.size) perform(null, '', true);
+}, 5000);
+byId('shopify-invite').onclick = () => perform(() => ({ action: 'shopify-invite' }), 'Invitación registrada en Seguimiento.');
+byId('shopify-resume').onclick = () => perform(() => ({ action: 'shopify-resume' }), 'Solicitud de reenvío registrada.');
+byId('shopify-accept').onclick = () => {
+  confirmWorkflow('¿Comprobaste en Shopify que el cliente aceptó la transferencia?',
+    { action: 'shopify-accept', verified: true }, 'Aceptación registrada.');
+};
+byId('shopify-deliver').onclick = () => {
+  confirmWorkflow('¿El cliente ya tiene acceso de propietario y verificaste los permisos temporales?',
+    { action: 'shopify-deliver', verified: true }, 'Entrega de Shopify confirmada.');
+};
+bindForm('request-files-form', form => ({ action: 'request-files', description: form.elements.description.value }),
+  'Liga de carga habilitada. Ya puedes revisar el correo de prueba.');
+byId('confirm-files').onclick = () => perform(() => ({ action: 'confirm-files' }), 'Materiales completos registrados.');
+byId('publish').onclick = () => perform(() => ({ action: 'publish', version: workflow.draft }), 'Versión habilitada en Mi proyecto.');
+byId('confirm-delivery').onclick = () => {
+  confirmWorkflow('¿Habilitar el ZIP y la guía de la versión aprobada en Mi proyecto?',
+    { action: 'confirm-delivery', version: workflow.published }, 'Entrega confirmada. El cliente ya puede descargar sus archivos.');
+};
+byId('approve').onclick = () => {
+  confirmWorkflow('¿Aprobar la versión ' + workflow.published + ' de tu propuesta?',
+    { action: 'approve', version: workflow.published }, 'Propuesta aprobada.');
+};
+byId('delivery-route').onsubmit = event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  perform(() => ({ action: 'delivery-route', route: form.elements.route.value }), 'Forma de entrega guardada.')
+    .then(saved => { if (saved) editedForms.delete(form); });
+};
+const draftFeedback = byId('draft-feedback');
+const draftInput = byId('draft-form').elements.draft;
+draftInput.addEventListener('change', () => {
+  const file = draftInput.files[0];
+  draftFeedback.textContent = !file ? 'Selecciona un HTML de hasta 1 MiB.'
+    : file.size > 1024 * 1024 ? 'El archivo supera 1 MiB. Selecciona un HTML más ligero.'
+    : file.name + ' seleccionado. Pulsa «Guardar borrador» para generar la liga privada.';
+});
+bindForm('draft-form', async form => {
+  const file = form.elements.draft.files[0];
+  const pastedHtml = form.elements.draftHtml.value.trim();
+  if (Boolean(file) === Boolean(pastedHtml)) {
+    throw new Error('Adjunta un archivo HTML o pega el contenido del borrador.');
+  }
+  if (file && !/\.html?$/i.test(file.name)) throw new Error('Selecciona un archivo HTML (.html o .htm).');
+  if (file?.size > 1024 * 1024) throw new Error('El archivo supera 1 MiB. Selecciona un HTML más ligero.');
+  return { action: 'draft', html: file ? await file.text() : pastedHtml };
+}, 'Borrador guardado. Abre «Revisar borrador privado» debajo de este formulario.', draftFeedback);
+bindForm('upload-form', async form => ({ action: 'files', files: await Promise.all([...form.elements.attachments.files].map(encode)) }), 'Archivos recibidos por Tu Landing.');
+bindForm('support-upload', async form => ({ action: 'support-files', notes: form.elements.notes.value,
+  files: await Promise.all([...form.elements.attachments.files].map(encode)) }), 'Contenido recibido en soporte.');
+bindForm('adjust-form', form => ({ action: 'adjustments', version: workflow.published, notes: form.elements.notes.value }), 'Ajustes recibidos por Tu Landing.');
+bindForm('issue-form', form => ({ action: 'report-issue', version: workflow.published, notes: form.elements.notes.value }), 'Reporte recibido por Tu Landing.');
+byId('publication-domain').onsubmit = event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  perform(() => ({ action: 'publication-domain', domain: form.elements.domain.value }), 'Dominio guardado en Seguimiento.')
+    .then(saved => { if (saved) editedForms.delete(form); });
+};
+bindForm('final-delivery-files', async form => {
+  const pdf = form.elements.pdf.files[0];
+  const logos = [...form.elements.logos.files];
+  if (!pdf && !logos.length) throw new Error('Selecciona un archivo para guardar.');
+  if (logos.length > 3 || [pdf, ...logos].some(file => file?.size > 3 * 1024 * 1024)) {
+    throw new Error('Adjunta hasta tres archivos del logo, con un máximo de 3 MiB por archivo.');
+  }
+  return { action: 'final-delivery-files', version: workflow.published,
+    pdf: pdf ? await encode(pdf) : undefined, logos: await Promise.all(logos.map(encode)) };
+}, 'Archivos guardados. Revisa la entrega y completa el control de calidad.', byId('final-delivery-feedback'));
+bindForm('delivery-quality', form => ({ action: 'confirm-quality', version: workflow.published, route: workflow.route,
+  contentChecked: form.elements.contentChecked.checked, handoffChecked: form.elements.handoffChecked.checked,
+  fallbackReady: !byId('fallback-quality').hidden && form.elements.fallbackReady.checked }), 'Control de calidad guardado.');
+bindForm('assisted-handoff', form => ({ action: 'confirm-publication', version: workflow.published,
+  url: form.elements.url.value, verified: form.elements.verified.checked }), 'Publicación y entrega confirmadas.');
+perform(null, '');

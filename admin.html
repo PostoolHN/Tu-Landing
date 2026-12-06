@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyectos | tu landing.</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="landing.css">
+<link rel="stylesheet" href="admin.css">
+<script src="entrega-zip.js" defer></script>
+<script src="proyectos-demo.js" defer></script>
+<script src="admin.js" defer></script>
+</head>
+<body class="home">
+<header class="top"><a href="landing.html" class="brand"><span class="brand-mark" aria-hidden="true"><span class="mark-letters">tl</span><span class="mark-dot">.</span></span><span class="brand-word brand-emphasis">tu <b>landing</b><i>.</i></span></a><span>Administración</span></header>
+<main class="admin">
+  <div class="admin-heading"><div><h1>Operación de proyectos</h1><p>Consulta tus pedidos y atiende la siguiente acción de cada proyecto.</p></div><div class="admin-heading-actions"><button id="new-project" class="secondary" type="button">Nuevo proyecto manual</button></div></div>
+  <form id="workflow-demo" class="admin-demo-controls">
+    <label class="field">Modo de prueba<select name="scenario">
+      <option value="payment">Esencial · Pagado en el cotizador</option><option value="preparation">Esencial manual · Material pendiente</option>
+      <option value="review">03 · Ajustes recibidos</option><option value="delivery">Esencial · Antes de entregar por ZIP</option>
+      <option value="support">05 · Material recibido en soporte</option>
+      <option value="dns-expiry">Entrega · Vencimiento por dominio pendiente</option>
+      <option value="review-expiry">Revisión · Aprobación por vencimiento</option>
+      <option value="shopify-paused">Shopify · Invitación vencida</option>
+      <option value="shopify-resume">Shopify · Cliente pidió reenvío</option>
+      <option value="shopify-proposal">Shopify · Antes de enviar propuesta</option>
+      <option value="shopify-handoff">Shopify · Antes de confirmar entrega</option>
+      <option value="connected">Conexión con Codex · Un solo pedido</option>
+    </select></label>
+    <button id="sample-project" type="submit">Crear pedido de prueba</button>
+  </form>
+  <p class="help">Vista de prueba local. Usa datos ficticios. Los cambios se guardan en este navegador.</p>
+  <p id="connected-demo-banner" class="admin-deadline" hidden>Simulación de conexión con Codex · Se muestra únicamente este pedido. <a href="admin.html">Volver a todos los pedidos</a></p>
+  <div class="admin-layout">
+    <details class="panel admin-orders" id="admin-orders" open>
+      <summary id="project-list-title">Pedidos <span id="project-list-count"></span></summary>
+      <div class="admin-order-filters">
+      <label class="field">Buscar por folio o cliente<input id="project-search" type="search"></label>
+      <label class="field">Filtrar pedidos<select id="project-filter"><option value="">Todas las etapas</option><option value="new">En preparación</option><option value="review">En revisión</option><option value="materials">Esperando materiales</option><option value="reports">Reportes pendientes</option><option value="approved">Publicación y entrega</option><option value="delivered">Entregados</option></select></label>
+      </div>
+      <ul id="project-list"></ul>
+    </details>
+    <section class="panel admin-project" aria-labelledby="project-title">
+      <div class="admin-project-header">
+        <div><p id="project-folio" class="admin-folio" hidden></p><h2 id="project-title" tabindex="-1">Nuevo proyecto</h2></div>
+        <span id="project-payment" class="admin-payment" hidden>Pago de prueba confirmado</span>
+      </div>
+      <p><a href="#project-list-title">Volver a la lista de pedidos</a></p>
+      <div id="project-workspace" class="project-workspace" hidden>
+        <div><strong>Enlace de trabajo</strong><p id="project-work-url"></p><p id="project-work-note"></p></div>
+        <a id="project-work-link" target="_blank" rel="noopener">Abrir propuesta de trabajo ↗</a>
+      </div>
+      <form id="proposal-url-form" class="admin-checks" hidden>
+        <label class="field">URL de la versión de trabajo<input type="url" name="proposalUrl" required placeholder="https://vista-previa.ejemplo.mx/propuesta"></label>
+        <p class="help" id="proposal-url-status" role="status"></p>
+        <button type="submit" class="secondary">Vincular a este folio</button>
+      </form>
+      <nav id="project-views" class="admin-section-links admin-project-views" aria-label="Vista del proyecto" hidden>
+          <a href="#paid-order" id="order-view-link">Pedido</a><a href="#post-proposal-followup" id="post-proposal-link">Seguimiento</a><a href="#quality-control" id="quality-view-link">Control de calidad</a>
+      </nav>
+      <p id="server-followup-entry" hidden><a target="_blank" rel="noopener">Abrir ventana de trabajo ↗</a></p>
+      <section id="paid-order" hidden>
+        <nav class="admin-section-links" aria-label="Datos del pedido">
+          <a href="#order-quote">Cotización</a><a href="#order-communications">Correos</a><a href="#order-activity-title">Actividad</a>
+        </nav>
+        <ol class="admin-timeline" aria-label="Etapas del pedido"><li>Pago</li><li>Preparación</li><li>Revisión</li><li>Entrega</li></ol>
+        <div class="admin-overview">
+        <dl id="paid-order-meta" class="admin-meta"></dl>
+        <section id="first-proposal-deadline" class="admin-deadline" aria-labelledby="first-proposal-deadline-title" hidden>
+          <h3 id="first-proposal-deadline-title">Fecha límite de la primera propuesta</h3>
+          <strong id="first-proposal-due"></strong>
+          <p id="first-proposal-window"></p>
+          <p id="first-proposal-progress"></p>
+          <button type="button" id="register-complete-materials" class="secondary" hidden>Confirmar materiales completos e iniciar plazo</button>
+          <p class="help">Hora de Ciudad de México. Este cálculo excluye sábados y domingos.</p>
+        </section>
+        </div>
+        <details id="order-edit">
+          <summary>Editar datos del pedido</summary>
+          <form id="order-edit-form" class="admin-checks">
+            <label class="field">Nombre del cliente<input name="client" maxlength="200" required></label>
+            <label class="field">Nota interna (opcional)<textarea name="internalNote" rows="3" maxlength="1000"></textarea></label>
+            <button type="submit" class="secondary">Guardar datos del pedido</button>
+            <p id="order-edit-status" role="status"></p>
+          </form>
+        </details>
+      </section>
+      <section id="project-next-panel" class="admin-next" aria-labelledby="project-next-title">
+        <h3 id="project-next-title">Siguiente acción</h3>
+        <p id="project-owner" class="admin-owner" hidden></p>
+        <p id="project-next"></p>
+        <div class="admin-actions"><button type="button" id="send-proposal" hidden>Enviar al cliente</button><a id="client-review" hidden>Ver correo de prueba ↗</a></div>
+        <p id="project-report-link" hidden><a href="#paid-order-issue">Abrir reporte del cliente ↓</a></p>
+        <p id="project-material-followup" hidden><a href="#material-request-controls"></a></p>
+      </section>
+      <div id="paid-order-details" hidden>
+        <details id="admin-shopify" hidden><summary>Vinculación y guía de Shopify</summary>
+          <ol>
+            <li>Crea una <strong>tienda para transferir a clientes</strong> desde el Dev Dashboard de tu cuenta Partner.</li>
+            <li>Guarda la URL de la tienda en el pedido. Revisa el catálogo, las colecciones, los materiales y el correo del futuro propietario.</li>
+            <li>Prepara la tienda y verifica la vista previa protegida. Después de la aprobación, envía la transferencia desde Shopify y confirma que el cliente la aceptó.</li>
+            <li>Verifica el dominio, el plan y los permisos de colaborador antes de cerrar.</li>
+          </ol>
+          <p><a href="https://shopify.dev/docs/apps/build/stores/client-transfer-stores" target="_blank" rel="noopener">Guía oficial de tiendas para transferir ↗</a></p>
+          <form id="shopify-store-form"><label class="field">URL de la tienda Shopify<input name="storeUrl" type="url" placeholder="https://mi-tienda.myshopify.com" required></label><button type="submit" class="secondary">Vincular tienda al pedido</button></form>
+          <p><a id="shopify-store-link" hidden>Abrir tienda vinculada ↗</a></p>
+        </details>
+        <details><summary>Guía rápida para preparar una propuesta</summary>
+          <ol>
+            <li>Dile a Codex el folio o el nombre del pedido para empezar con los datos de la cotización.</li>
+            <li>Revisa la landing en computadora y celular. Publica la versión aprobada por ti en un alojamiento conectado a Tu Landing.</li>
+            <li>Abre <strong>Ver propuesta</strong> para comprobar la página asignada al folio. El enlace de trabajo se genera automáticamente.</li>
+            <li>Pulsa <strong>Enviar al cliente</strong> cuando quieras habilitar su revisión. En esta demo se habilita un correo de prueba.</li>
+          </ol>
+        </details>
+        <details id="order-quote" open><summary>Datos de la cotización</summary><dl id="paid-order-data" class="admin-meta"></dl></details>
+        <section class="admin-materials" id="project-materials" aria-labelledby="materials-title">
+          <div class="admin-materials-heading"><h3 id="materials-title">Materiales del cliente</h3><span id="project-material-count"></span></div>
+          <p class="help" id="project-material-note"></p>
+          <ul id="project-material-files" class="admin-material-grid"></ul>
+          <section id="general-material-controls" class="proposal-material-notice" hidden>
+            <strong>Liga para subir contenido</strong>
+            <p id="general-material-status" role="status"></p>
+            <div class="admin-actions"><button type="button" id="request-general-materials">Preparar correo de carga general</button><a id="general-material-email" hidden>Ver correo ↗</a><a id="general-material-link" hidden>Abrir liga de carga ↗</a></div>
+            <button type="button" id="mark-general-material-email-sent" class="secondary" hidden>Marcar correo enviado (prueba)</button>
+          </section>
+          <a id="project-copy-download" hidden>Descargar información y textos del pedido ↓</a>
+          <details id="material-request-controls">
+            <summary>Pedir un archivo específico</summary>
+            <form id="material-request-form">
+              <label class="field">Archivo que necesitas<select name="target"><option value="">Un archivo que no aparece en el pedido</option></select></label>
+              <label class="field">Nombre o descripción del archivo<input name="description" maxlength="140" placeholder="Por ejemplo, fotos de la sección Servicios"></label>
+              <label class="field">¿Qué falló?<textarea name="reason" rows="3" maxlength="1000" required placeholder="Por ejemplo, el PDF no abre. Envíanos una copia nueva."></textarea></label>
+              <button type="submit">Preparar correo de solicitud</button>
+            </form>
+            <p id="material-request-status" role="status"></p>
+            <a id="material-request-email" hidden>Ver correo para el cliente ↗</a>
+            <button type="button" id="cancel-material-request" class="secondary" hidden>Cancelar solicitud</button>
+          </details>
+          <details id="project-copy" hidden><summary>Textos para la página</summary><dl id="project-copy-list" class="admin-meta"></dl></details>
+        </section>
+        <details id="paid-order-feedback" hidden><summary>Ver ajustes del cliente</summary><p class="review-feedback-text"></p></details>
+        <details id="paid-order-issue" hidden><summary>Reporte sobre la propuesta final</summary><p class="review-feedback-text"></p><button type="button" class="secondary" id="resolve-review-issue">Confirmar corrección y preparar correo</button><a id="review-issue-email" hidden>Ver correo de corrección ↗</a></details>
+        <section id="order-communications" class="admin-communications" aria-labelledby="order-communications-title">
+          <h3 id="order-communications-title">Correos y avisos del pedido</h3>
+          <p class="help">Vistas previas del recorrido. Los estados se actualizan con el pedido.</p>
+          <ul id="order-notices"></ul>
+        </section>
+        <section class="admin-communications admin-activity" aria-labelledby="order-activity-title">
+          <h3 id="order-activity-title">Actividad del pedido</h3>
+          <ol id="order-activity"></ol>
+        </section>
+        <details class="admin-communications" id="order-cancellation">
+          <summary>Registrar cancelación recibida por correo</summary>
+          <form id="order-cancellation-form">
+            <label class="field">Fecha y hora en que recibiste el correo (Ciudad de México)
+              <input name="receivedAt" type="datetime-local" step="1" required>
+            </label>
+            <label class="field">Motivo o referencia del correo (opcional)
+              <textarea name="reason" rows="2" maxlength="1000"></textarea>
+            </label>
+            <button type="submit">Registrar y consultar devolución</button>
+          </form>
+          <p id="order-cancellation-result" role="status"></p>
+          <p class="help">El cálculo aplica a cancelaciones voluntarias. Si hay una reclamación, revisa el caso antes de procesar la devolución. Este registro no mueve dinero.</p>
+        </details>
+      </div>
+      <form id="project-form">
+        <div class="admin-fields">
+          <label class="field">Cliente<input name="client" required maxlength="120"></label>
+          <label class="field">Paquete<select name="plan"><option>Esencial</option><option>Completa</option><option>Shopify Inicial</option></select></label>
+          <label class="field">Forma de entrega<select name="route"><option value="">Por definir</option><option value="self">El cliente publica con el ZIP</option><option value="assisted">Tu Landing publica</option><option value="shopify">Transferencia de tienda Shopify</option></select></label>
+          <label class="field">Etapa<select name="stage"><option value="new">En preparación</option><option value="review">En revisión del cliente</option><option value="approved">Propuesta aprobada</option></select></label>
+          <label class="field">URL final para el cliente (publicación asistida)<input name="url" type="url" placeholder="https://ejemplo.mx"></label>
+        </div>
+        <fieldset id="manual-intake" class="admin-checks">
+          <legend>Proyecto con pago externo</legend>
+          <div class="admin-fields">
+            <label class="field">Correo del cliente<input name="externalEmail" type="email" maxlength="160" required></label>
+            <label class="field">Total cobrado (MXN)<input name="externalTotal" type="number" min="0.01" max="99999999" step="0.01" required></label>
+            <label class="field">Fecha y hora del pago (Ciudad de México)<input name="externalPaidAt" type="datetime-local" required></label>
+            <label class="field">Referencia del pago (opcional)<input name="externalReference" maxlength="120"></label>
+          </div>
+          <label class="field">Qué acordaste con el cliente<textarea name="externalScope" rows="3" maxlength="4000" required></textarea></label>
+          <details class="manual-project-brief" open>
+            <summary>Información para preparar la propuesta</summary>
+            <p class="help">Completa lo que ya tengas acordado. Puedes adjuntar el documento original en Materiales.</p>
+            <div class="admin-fields">
+              <label class="field">Giro o actividad<input name="externalSector" maxlength="160"></label>
+              <label class="field">Público al que se dirige<input name="externalAudience" maxlength="160"></label>
+              <label class="field">Objetivo de la página o tienda<input name="externalGoal" maxlength="200" placeholder="Por ejemplo, presentar servicios y recibir consultas"></label>
+              <label class="field">Dominio previsto<input name="externalDomain" maxlength="253"></label>
+              <label class="field">Estilo, colores y referencias<textarea name="externalStyle" rows="2" maxlength="1000" placeholder="Incluye enlaces si ya los tienes"></textarea></label>
+              <label class="field">Contacto público y enlaces<textarea name="externalContact" rows="2" maxlength="1000" placeholder="WhatsApp, correo, agenda o redes"></textarea></label>
+              <label class="field" id="external-shopify-owner" hidden>Correo del futuro propietario en Shopify<input name="externalShopifyOwner" type="email" maxlength="160" disabled></label>
+            </div>
+            <label class="field">Secciones y contenido<textarea name="externalContent" rows="4" maxlength="6000" placeholder="Escribe las secciones y lo que quieres publicar en cada una"></textarea></label>
+          </details>
+          <p class="help">Después de guardar, podrás preparar un correo para que el cliente suba sus materiales directamente.</p>
+          <p class="help"><a href="correo-pago-directo.html" target="_blank" rel="noopener">Ver modelo de correo para solicitar el pago ↗</a></p>
+        </fieldset>
+        <fieldset class="admin-checks" id="delivery-checks">
+          <legend>Confirmaciones para la entrega</legend>
+          <p class="help" id="delivery-handoff-guide"></p>
+          <label class="field" id="delivery-archive-field" hidden>ZIP con los archivos de la versión aprobada<input name="deliveryArchive" type="file" accept=".zip,application/zip"></label>
+          <p class="help" id="delivery-archive-status" hidden></p>
+          <label><input name="packageReady" type="checkbox"> <span id="delivery-package-label"></span></label>
+          <label id="publication-check"><input name="published" type="checkbox"> Abrí la URL de entrega y verifiqué que carga el sitio</label>
+          <label id="access-check"><input name="accessUsed" type="checkbox"> Usé una invitación temporal al dominio, alojamiento o tienda del cliente</label>
+          <label id="access-confirmation"><input name="accessRemoved" type="checkbox"> Verifiqué que se retiraron los permisos temporales que utilicé</label>
+          <label id="privacy-delivery-check" hidden><input name="privacyControlsSafe" type="checkbox"> Verifiqué que el formulario y la agenda que recopilan datos quedan inactivos si aún falta el aviso</label>
+          <label><input name="delivered" type="checkbox"> Confirmar la entrega y abrir el periodo de soporte</label>
+          <p class="help">Guardar con la entrega confirmada habilita las descargas y prepara el correo de prueba. El envío automático de correo requiere conectar el servicio de correo.</p>
+        </fieldset>
+        <div class="admin-actions"><button type="submit">Guardar proyecto</button><a id="delivery-preview" href="correo-entrega.html" hidden>Ver correo de ejemplo ↗</a></div>
+      </form>
+      <section class="admin-communications" id="quality-control" aria-labelledby="quality-control-title" hidden>
+        <h3 id="quality-control-title">Control de calidad</h3>
+        <p id="quality-waiting" class="help" hidden></p>
+        <form id="project-quality" class="quality-review" aria-labelledby="quality-title" hidden>
+          <header>
+            <div><h4 id="quality-title"></h4><p id="quality-phase"></p></div>
+            <output id="quality-progress"></output>
+          </header>
+          <p id="quality-prerequisite" class="quality-prerequisite" hidden></p>
+          <div id="quality-items"></div>
+          <label class="field">Notas internas <textarea name="notes" rows="3" maxlength="1000"></textarea></label>
+          <div class="admin-actions">
+            <button type="submit" class="secondary">Guardar revisión</button>
+            <p id="quality-status" role="status"></p>
+          </div>
+        </form>
+        <details id="quality-history" class="followup-overview" hidden>
+          <summary>Revisiones de calidad guardadas</summary>
+          <ul id="quality-history-entries"></ul>
+        </details>
+      </section>
+      <section class="admin-communications" id="post-proposal-followup" aria-labelledby="post-proposal-title" hidden>
+        <h3 id="post-proposal-title">Seguimiento del proyecto</h3>
+        <div id="server-guide-tools" hidden>
+          <button id="refresh-server-guide" type="button" class="secondary">Actualizar etapa</button>
+          <p id="server-guide-status" class="help" role="status"></p>
+        </div>
+        <p id="followup-cancellation" class="help" role="status" hidden></p>
+        <section class="followup-focus" aria-labelledby="followup-current">
+          <header><h4 id="followup-current"></h4><p id="followup-deadline"></p></header>
+          <div class="followup-focus-grid">
+            <div><h5>Qué te toca hacer</h5><p id="followup-next"></p><a id="followup-action" hidden></a>
+              <a id="followup-quality-link" href="#quality-control" hidden>Revisar control de calidad</a>
+            </div>
+            <div><h5>Estado del pedido</h5><p id="followup-customer"></p><a id="followup-evidence" hidden></a></div>
+          </div>
+        </section>
+        <details class="followup-overview">
+          <summary>Ver mis pasos como administrador</summary>
+        <div class="post-proposal-table-wrap" role="region" aria-labelledby="post-proposal-title" tabindex="0">
+          <table class="post-proposal-table" aria-labelledby="post-proposal-title">
+            <thead><tr><th scope="col">Etapa</th><th scope="col">Acción del administrador</th></tr></thead>
+            <tbody id="post-proposal-steps"></tbody>
+          </table>
+        </div>
+        </details>
+        <div class="admin-followup-stage" id="followup-preparation" aria-labelledby="followup-preparation-title">
+          <h4 id="followup-preparation-title">02 · Preparación y envío</h4>
+          <p class="help">Revisa los materiales y la versión de trabajo antes de preparar el aviso al cliente.</p>
+          <p id="privacy-preparation-note" class="help" hidden>Falta el aviso de privacidad. Prepara el formulario y la agenda que recopilan datos en modo inactivo. Podrán habilitarse cuando el cliente incorpore su aviso.</p>
+          <p id="shopify-link-required" class="help" hidden>Para habilitar el envío, <a href="#admin-shopify">vincula la tienda de Shopify en Pedido</a> o guarda una vista de prueba local si estás simulando el pedido.</p>
+          <div class="shopify-transfer-card" id="first-design-workflow">
+            <h5>Primera propuesta con Codex</h5>
+            <p id="first-design-status"></p>
+            <p>Carpeta prevista por folio <code id="first-design-folder"></code></p>
+            <p id="first-design-command"></p>
+            <button type="button" id="copy-first-design-command" class="secondary">Copiar indicación para Codex</button>
+            <p id="copy-first-design-status" class="help" role="status"></p>
+            <details id="connected-codex-preview" open hidden>
+              <summary>Así aparecería el encargo en Codex</summary>
+              <dl id="connected-codex-details" class="admin-meta"></dl>
+              <p>El primer diseño queda en tu vista de trabajo. Tú decides cuándo enviarlo al cliente.</p>
+              <a id="connected-codex-work">Abrir el primer diseño de ejemplo ↗</a>
+              <p><a id="connected-customer-view">Ver qué ve el cliente mientras preparas la propuesta ↗</a></p>
+            </details>
+          </div>
+          <div id="followup-preparation-controls"></div>
+        </div>
+        <div class="admin-followup-stage" id="followup-review" aria-labelledby="followup-review-title" hidden>
+          <h4 id="followup-review-title">03 · Revisión y ajustes</h4>
+          <p class="help">Aplica los cambios recibidos y envía la versión actualizada. Mientras atiendes un ajuste o reporte, el plazo de respuesta queda detenido.</p>
+          <p id="followup-review-deadline" role="status" hidden></p>
+          <button type="button" id="advance-review-demo" class="secondary" hidden>Simular vencimiento de revisión</button>
+          <div id="followup-review-controls"></div>
+        </div>
+        <div class="admin-followup-stage" id="followup-delivery" aria-labelledby="followup-delivery-title" hidden>
+          <h4 id="followup-delivery-title">04 · Publicación y entrega</h4>
+          <p class="help">Prepara el ZIP y la guía desde la aprobación. Para Shopify, envía la invitación de transferencia y verifica que el cliente la aceptó.</p>
+          <div id="shopify-transfer-tracking" class="shopify-transfer-card" hidden>
+            <h5>Transferencia de Shopify</h5>
+            <p id="shopify-transfer-status" role="status"></p>
+            <p id="shopify-transfer-history" hidden></p>
+            <p><a id="shopify-pause-email" hidden>Ver correo de pausa ↗</a></p>
+            <div class="admin-actions"><a href="https://dev.shopify.com/dashboard" target="_blank" rel="noopener">Abrir Dev Dashboard ↗</a><button type="button" id="record-shopify-invite">Registrar invitación enviada</button><a id="shopify-demo-invite" hidden>Ver invitación del cliente (prueba) ↗</a></div>
+          </div>
+          <section id="delivery-deadline-panel" class="admin-deadline" hidden>
+            <h4>Plazo de publicación</h4>
+            <p id="delivery-deadline-status" role="status"></p>
+            <div class="admin-actions">
+              <a id="delivery-automatic-email" hidden>Ver correo de entrega por ZIP ↗</a>
+              <button type="button" id="advance-delivery-demo" class="secondary" hidden></button>
+            </div>
+          </section>
+        </div>
+          <details id="support-material-details" class="admin-support-card" hidden>
+            <summary>Materiales recibidos durante soporte</summary>
+            <dl id="support-material-list" class="admin-meta"></dl>
+            <p><a id="support-delivery-email">Ver correo de entrega del cliente ↗</a></p>
+            <details id="support-access">
+              <summary>Pedir acceso temporal</summary>
+              <form id="support-access-form">
+                <label class="field">Envío que requiere acceso<select name="submission" required></select></label>
+                <label class="field">Cuenta o servicio<input name="service" maxlength="100" required placeholder="Por ejemplo, Shopify o tu hosting"></label>
+                <label class="field">Permiso necesario<input name="permission" maxlength="200" required placeholder="Por ejemplo, editar la página de privacidad"></label>
+                <label class="field">Correo de Tu Landing para la invitación<input name="collaborator" type="email" maxlength="160" required></label>
+                <button type="submit">Preparar correo de acceso</button>
+              </form>
+              <p id="support-access-status" role="status"></p>
+              <div class="admin-actions"><a id="support-access-email" hidden>Ver correo de acceso ↗</a></div>
+            </details>
+          </details>
+      </section>
+      <p id="project-result" role="status"></p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

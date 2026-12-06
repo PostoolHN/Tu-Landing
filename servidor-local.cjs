@@ -1,0 +1,820 @@
+const { createServer } = require('node:http');
+const { randomBytes, createHash, timingSafeEqual } = require('node:crypto');
+const { readFile } = require('node:fs/promises');
+const { mkdirSync } = require('node:fs');
+const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
+const { crc32 } = require('node:zlib');
+const { buildDeliveryGuide, deliveryGuideFilename } = require('./entrega-zip.js');
+const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
+const testMail = testMailConfig(process.env);
+
+const root = __dirname;
+const previewOriginValue = process.env.TULANDING_PREVIEW_ORIGIN ||
+  (process.env.RENDER === 'true' ? process.env.RENDER_EXTERNAL_URL : null);
+const previewOrigin = previewOriginValue ? new URL(previewOriginValue) : null;
+if (process.env.RENDER === 'true' && !previewOrigin) {
+  throw new Error('Configura TULANDING_PREVIEW_ORIGIN para iniciar la vista privada en Render.');
+}
+if (previewOrigin && (previewOrigin.protocol !== 'https:' || previewOrigin.href !== previewOrigin.origin + '/' ||
+    !process.env.TULANDING_DATA || !process.env.TULANDING_ADMIN_PASSWORD?.trim() ||
+    !process.env.TULANDING_PREVIEW_PASSWORD?.trim() ||
+    process.env.TULANDING_PREVIEW_PASSWORD === process.env.TULANDING_ADMIN_PASSWORD)) {
+  throw new Error('La vista alojada requiere un origen HTTPS, un directorio de datos y contraseñas distintas para pruebas y administración.');
+}
+const port = Number(process.env.TULANDING_PORT || (previewOrigin && process.env.PORT) || 8766);
+const listenHost = previewOrigin ? '0.0.0.0' : '127.0.0.1';
+const directory = process.env.TULANDING_DATA || path.join(root, '.local-preview-data');
+mkdirSync(directory, { recursive: true });
+const db = new DatabaseSync(path.join(directory, 'orders.sqlite'));
+db.exec('PRAGMA busy_timeout = 1500');
+db.exec(`CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY, payment_key TEXT UNIQUE NOT NULL,
+  fingerprint TEXT NOT NULL, access_key TEXT UNIQUE NOT NULL, payload TEXT NOT NULL
+)`);
+const password = process.env.TULANDING_ADMIN_PASSWORD || randomBytes(18).toString('base64url');
+const auth = Buffer.from('Basic ' + Buffer.from('admin:' + password).toString('base64'));
+const previewAuth = previewOrigin
+  ? Buffer.from('Basic ' + Buffer.from('pruebas:' + process.env.TULANDING_PREVIEW_PASSWORD).toString('base64')) : null;
+const prices = { Esencial: 299900, Completa: 399900, 'Shopify Inicial': 499900 };
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.csv': 'text/csv' };
+
+function matchesAuthorization(request, expected) {
+  const supplied = Buffer.from(request.headers.authorization || '');
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+}
+
+function isAdmin(request) {
+  return matchesAuthorization(request, auth);
+}
+
+function permitsRequestOrigin(request) {
+  const expectedOrigin = previewOrigin?.origin || 'http://' + request.headers.host;
+  return request.headers.origin ? request.headers.origin === expectedOrigin : !previewOrigin;
+}
+
+function json(response, status, content) {
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  response.end(JSON.stringify(content));
+}
+
+async function body(request) {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of request) {
+    length += chunk.length;
+    if (length > 30 * 1024 * 1024) throw Object.assign(new Error('La carga supera el límite local de prueba.'), { status: 413 });
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw Object.assign(new Error('Solicitud inválida.'), { status: 400 }); }
+}
+
+function queueTestEmail(record, key, template, subject, { at = new Date().toISOString(), params = {} } = {}) {
+  const outbox = record.testEmailOutbox ||= {};
+  if (outbox[key]) return;
+  const delivery = testMail ? {
+    id: randomBytes(16).toString('hex'), to: testMail.to, status: 'pending', attempts: 0,
+  } : undefined;
+  outbox[key] = { key, template, subject, recipient: record.email, at, params, delivery };
+}
+
+let sendingTestEmails = false;
+async function dispatchTestEmails() {
+  if (!testMail || sendingTestEmails) return;
+  sendingTestEmails = true;
+  try {
+    const pending = db.prepare(`
+      SELECT orders.id AS order_id, mail.value AS entry
+      FROM orders, json_each(orders.payload, '$.testEmailOutbox') AS mail
+      WHERE json_extract(mail.value, '$.delivery.status') = 'pending'
+        AND json_extract(mail.value, '$.delivery.to') = ?
+        AND (json_extract(mail.value, '$.delivery.nextAttemptAt') IS NULL
+          OR json_extract(mail.value, '$.delivery.nextAttemptAt') <= ?)
+      LIMIT 10`).all(testMail.to, new Date().toISOString());
+    const load = db.prepare('SELECT payload FROM orders WHERE id = ?');
+    const save = db.prepare('UPDATE orders SET payload = ? WHERE id = ?');
+    for (const row of pending) {
+      const email = JSON.parse(row.entry);
+      const folio = 'TL-L' + String(row.order_id).padStart(4, '0');
+      const delivery = { ...email.delivery, attempts: email.delivery.attempts + 1 };
+      try {
+        if (Date.now() - Date.parse(email.at) >= 20 * 60 * 60 * 1000) {
+          throw Object.assign(new Error('Venció la ventana de envío seguro de este aviso.'), { retryable: false });
+        }
+        delivery.providerId = await sendTestEmail(testMail, folio, email);
+        delivery.status = 'accepted';
+        delivery.acceptedAt = new Date().toISOString();
+        delete delivery.error;
+        delete delivery.nextAttemptAt;
+      } catch (error) {
+        delivery.error = error.retryable === undefined ? 'No se pudo conectar con el proveedor.' : error.message;
+        if (delivery.attempts >= 3 || error.retryable === false) delivery.status = 'failed';
+        else delivery.nextAttemptAt = new Date(Date.now() + 60000 * delivery.attempts).toISOString();
+      }
+      const current = JSON.parse(load.get(row.order_id).payload);
+      const entry = current.testEmailOutbox?.[email.key];
+      if (entry?.delivery?.id === delivery.id && entry.delivery.status === 'pending') {
+        entry.delivery = delivery;
+        save.run(JSON.stringify(current), row.order_id);
+      }
+    }
+  } finally {
+    sendingTestEmails = false;
+  }
+}
+
+function createOrder(input, manual) {
+  const { paymentKey, client, email, plan } = input;
+  if (typeof paymentKey !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(paymentKey) ||
+      typeof client !== 'string' || !client.trim() || client.length > 200 ||
+      typeof email !== 'string' || email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !Object.hasOwn(prices, plan)) throw Object.assign(new Error('Revisa nombre, correo y paquete.'), { status: 400 });
+  const files = input.files || [];
+  if (!Array.isArray(files) || files.length > 50 || files.some(file =>
+    !file || typeof file.name !== 'string' || !file.name || file.name.length > 255 ||
+    typeof file.content !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(file.content))) {
+    throw Object.assign(new Error('Revisa los archivos del pedido.'), { status: 400 });
+  }
+  const key = (manual ? 'manual:' : 'demo:') + paymentKey;
+  const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+  const previous = db.prepare('SELECT * FROM orders WHERE payment_key = ?').get(key);
+  if (previous) {
+    if (previous.fingerprint !== fingerprint) throw Object.assign(new Error('El identificador ya corresponde a otro pedido.'), { status: 409 });
+    return { row: previous, created: false };
+  }
+  const baseCents = prices[plan];
+  const taxCents = Math.round(baseCents * .16);
+  const registeredAt = new Date().toISOString();
+  const paidAt = manual ? input.paidAt : registeredAt;
+  if (typeof paidAt !== 'string' || !Number.isFinite(Date.parse(paidAt)) ||
+    (manual && (!Number.isSafeInteger(input.totalCents) || input.totalCents < 1))) {
+    throw Object.assign(new Error('Revisa el importe y la fecha del pago externo.'), { status: 400 });
+  }
+  const payload = {
+    client: client.trim(), email, plan, registeredAt, paidAt, stage: 'new', route: '', url: '',
+    proposalWindow: plan === 'Esencial' ? (manual ? '4 a 5 días hábiles desde la confirmación de materiales' : '4 a 5 días hábiles desde el pago')
+      : plan === 'Completa' ? '6 a 7 días hábiles desde el pago' : '7 a 14 días hábiles desde el pago',
+    ...(manual ? { paymentSource: 'external', paymentReference: String(input.paymentReference || ''), totalCents: input.totalCents }
+      : { paidDemo: true, termsAcceptedAt: input.termsAcceptedAt, pricing: { baseCents, taxCents, totalCents: baseCents + taxCents }, totalCents: baseCents + taxCents }),
+    quoteDetails: Array.isArray(input.quoteDetails) ? input.quoteDetails : [],
+    sectionCopy: Array.isArray(input.sectionCopy) ? input.sectionCopy : [],
+    files,
+  };
+  queueTestEmail(payload, 'payment', 'pago', manual ? 'Registramos tu pago' : 'Confirmamos tu pago', { at: registeredAt });
+  const accessKey = randomBytes(24).toString('base64url');
+  const insert = db.prepare('INSERT INTO orders(payment_key, fingerprint, access_key, payload) VALUES (?, ?, ?, ?)')
+    .run(key, fingerprint, accessKey, JSON.stringify(payload));
+  return { row: db.prepare('SELECT * FROM orders WHERE id = ?').get(insert.lastInsertRowid), created: true };
+}
+
+function project(row, includeFiles = false) {
+  const { files, totalCents, draft, published, adjustments, internalNote, testEmailOutbox, finalDelivery, ...details } = JSON.parse(row.payload);
+  return {
+    ...details, folio: 'TL-L' + String(row.id).padStart(4, '0'),
+    total: new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(totalCents / 100),
+    customerAccessKey: row.access_key,
+    materials: files.map(({name, label}) => ({name, label})),
+    ...(includeFiles ? { files, internalNote } : {}),
+  };
+}
+
+function editOrderDetails(row, input) {
+  const allowed = new Set(['client', 'internalNote']);
+  const client = typeof input?.client === 'string' ? input.client.trim() : '';
+  const internalNote = typeof input?.internalNote === 'string' ? input.internalNote.trim() : '';
+  if (!client || client.length > 200 || internalNote.length > 1000 ||
+      (input.internalNote !== undefined && typeof input.internalNote !== 'string') ||
+      Object.keys(input).some(key => !allowed.has(key))) {
+    throw Object.assign(new Error('Solo puedes editar el nombre y la nota interna del pedido.'), { status: 400 });
+  }
+  const record = JSON.parse(row.payload);
+  record.client = client;
+  record.internalNote = internalNote;
+  const payload = JSON.stringify(record);
+  db.prepare('UPDATE orders SET payload = ? WHERE id = ?').run(payload, row.id);
+  return { ...project({ ...row, payload }), internalNote };
+}
+
+function lookupWorkflow(url, admin) {
+  if (admin) {
+    const folio = /^TL-L(\d+)$/.exec(url.searchParams.get('folio') || '');
+    return folio && db.prepare('SELECT * FROM orders WHERE id = ?').get(Number(folio[1]));
+  }
+  return db.prepare('SELECT * FROM orders WHERE access_key = ?').get(url.searchParams.get('access') || '');
+}
+
+function canUploadMaterials(record, ticket) {
+  return record.uploadOpen && (record.uploadTicket ? record.uploadTicket === ticket : !ticket);
+}
+
+function finalDeliveryRequirements(record) {
+  const proposals = record.quoteDetails?.find(entry => Array.isArray(entry) && entry[0] === 'Propuestas solicitadas')?.[1];
+  return { pdf: record.plan !== 'Shopify Inicial' && typeof proposals === 'string',
+    logo: typeof proposals === 'string' && /\blogo\b/i.test(proposals) };
+}
+
+function finalDeliveryFiles(record) {
+  return [record.finalDelivery?.pdf, ...(record.finalDelivery?.logos || [])].filter(Boolean);
+}
+
+function workflowView(row, admin, uploadTicket = '') {
+  const record = JSON.parse(row.payload);
+  const { files, client, plan, stage, route, published, draft, adjustments, uploadOpen, approvedAt, deliveredAt, publicationDomain, publicationUrl, supportSubmissions = [] } = record;
+  const { folio } = project(row);
+  const supportUntil = record.supportUntil || (deliveredAt && supportDeadline(new Date(deliveredAt)));
+  const canApprove = Boolean(published && stage === 'review' &&
+    !adjustments?.some(item => item.version === published.number) && !reviewIssueOpen(record));
+  const canRequestChanges = canApprove && (adjustments?.length || 0) < (plan === 'Shopify Inicial' ? 2 : 1);
+  const links = admin ? { access: row.access_key, draft: draft?.number, adjustment: adjustments?.at(-1),
+    uploadTicket: uploadOpen ? record.uploadTicket : undefined,
+    firstProposalDueAt: firstProposalDueAt(record),
+    awaitingManualMaterials: record.paymentSource === 'external' && plan === 'Esencial' && !record.materialsRegisteredAt,
+    materialsRegisteredAt: record.materialsRegisteredAt,
+    payment: { total: project(row).total, paymentSource: record.paymentSource, proposalWindow: record.proposalWindow, paidAt: record.paidAt },
+    quoteDetails: record.quoteDetails,
+    sectionCopy: record.sectionCopy,
+    deliveryQuality: record.deliveryQuality?.version === published?.number && record.deliveryQuality?.route === route,
+    deadlineNotices: Object.values(record.deadlineNotices || {}),
+    testEmails: Object.values(record.testEmailOutbox || {}),
+    testMailTo: testMail?.to,
+    reviewIssue: record.reviewIssue }
+    : {};
+  return { folio, client, plan, stage, route, approvedAt, deliveredAt, publicationDomain, publicationUrl, published: published?.number,
+    uploadOpen: Boolean(admin ? uploadOpen : canUploadMaterials(record, uploadTicket)),
+    uploadRequest: (admin ? uploadOpen : canUploadMaterials(record, uploadTicket)) ? record.uploadRequest : undefined,
+    approvalMethod: record.approvalMethod, deliveryFallbackAt: record.deliveryFallbackAt,
+    proposalSentAt: record.proposalSentAt, reviewRoundsUsed: adjustments?.length || 0,
+    reviewDueAt: reviewSchedule(record)?.dueAt, deliveryDueAt: deliverySchedule(record)?.dueAt,
+    canApprove, canRequestChanges, canReportIssue: canApprove && !canRequestChanges,
+    reviewIssuePending: reviewIssueOpen(record),
+    supportUntil, supportOpen: supportAvailable(stage, supportUntil), supportSubmissions, shopify: shopifyTransfer(record),
+    finalDeliveryRequirements: admin ? finalDeliveryRequirements(record) : undefined,
+    finalDeliveryFiles: admin || stage === 'delivered'
+      ? finalDeliveryFiles(record).map(({ name }, index) => ({ name, index })) : [],
+    files: files.map(({ name, label }, index) => ({ index, name, label })), ...links };
+}
+
+const supportWeekday = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', weekday: 'short' });
+
+function addBusinessDays(start, remaining) {
+  const deadline = new Date(start);
+  for (; remaining > 0;) {
+    deadline.setUTCDate(deadline.getUTCDate() + 1);
+    if (!['Sat', 'Sun'].includes(supportWeekday.format(deadline))) remaining -= 1;
+  }
+  return deadline.toISOString();
+}
+
+function supportDeadline(delivered) {
+  return addBusinessDays(delivered, 7);
+}
+
+function firstProposalDueAt(record) {
+  const maximumDays = { Esencial: 5, Completa: 7, 'Shopify Inicial': 14 }[record.plan];
+  const payment = Date.parse(record.paidAt);
+  const start = record.plan === 'Esencial' && record.paymentSource === 'external'
+    ? Math.max(payment, Date.parse(record.materialsRegisteredAt))
+    : payment;
+  return maximumDays && Number.isFinite(start) ? addBusinessDays(start, maximumDays) : null;
+}
+
+function startDelivery(record, delivered = new Date()) {
+  record.stage = 'delivered';
+  record.deliveredAt = delivered.toISOString();
+  record.supportUntil = supportDeadline(delivered);
+  queueTestEmail(record, 'delivery', 'entrega',
+    record.plan === 'Shopify Inicial' ? 'Entrega final de tu tienda Shopify' : 'Entrega final de tu landing',
+    { at: record.deliveredAt });
+}
+
+function reviewIssueOpen(record) {
+  return Boolean(record.reviewIssue && !record.reviewIssue.resolvedAt);
+}
+
+function reviewSchedule(record) {
+  const sentAt = Date.parse(record.published?.sentAt);
+  if (record.stage !== 'review' || !Number.isFinite(sentAt) ||
+      record.adjustments?.some(item => item.version === record.published.number) ||
+      reviewIssueOpen(record)) return null;
+  const start = Math.max(sentAt, Date.parse(record.reviewIssue?.resolvedAt) || 0);
+  return { reminderAt: addBusinessDays(start, 3), dueAt: addBusinessDays(start, 5) };
+}
+
+function deliverySchedule(record) {
+  const approvedAt = Date.parse(record.approvedAt);
+  if (record.stage !== 'approved' || record.plan === 'Shopify Inicial' || !Number.isFinite(approvedAt)) return null;
+  return { reminderAt: addBusinessDays(approvedAt, 5), dueAt: addBusinessDays(approvedAt, 7) };
+}
+
+function approveVersion(record, method, at = new Date()) {
+  record.stage = 'approved';
+  record.approvedAt = at.toISOString();
+  record.approvalMethod = method;
+  if (record.plan === 'Shopify Inicial') record.route = 'shopify';
+  record.uploadOpen = false;
+  delete record.draft;
+  queueTestEmail(record, 'approval:' + record.published.number, 'aprobacion', 'Confirmamos la aprobación de tu propuesta', { at: record.approvedAt });
+}
+
+function processOrderDeadlines(record, now) {
+  if (record.cancellation) return false;
+  let changed = false;
+  const reached = value => now.getTime() >= Date.parse(value);
+  function notice(key, label) {
+    const notices = record.deadlineNotices ||= {};
+    if (notices[key]) return;
+    notices[key] = { label, at: now.toISOString() };
+    changed = true;
+  }
+  const review = reviewSchedule(record);
+  if (review && reached(review.dueAt)) {
+    approveVersion(record, 'expired', now);
+    notice('approval:' + record.published.number, 'Propuesta aprobada por vencimiento · Aviso de entrega pendiente');
+  } else if (review && reached(review.reminderAt)) {
+    notice('review:' + review.dueAt, 'Recordatorio de revisión pendiente');
+    if (changed) queueTestEmail(record, 'review:' + review.dueAt, 'recordatorio', 'Tu propuesta está pendiente de revisión', { at: now.toISOString() });
+  }
+  const delivery = deliverySchedule(record);
+  if (delivery && reached(delivery.dueAt)) {
+    const ready = record.published && record.deliveryQuality?.version === record.published.number &&
+      record.deliveryQuality.route === record.route &&
+      (record.route === 'self' || record.deliveryQuality.fallbackReady) &&
+      (!record.accessUsed || record.accessRemoved);
+    if (ready) {
+      record.route = 'self';
+      record.deliveryFallbackAt = now.toISOString();
+      startDelivery(record, now);
+      notice('fallback:' + delivery.dueAt, 'Entrega por ZIP y guía confirmada por vencimiento · Aviso pendiente');
+    } else notice('delivery-blocked:' + delivery.dueAt, 'Venció el plazo de entrega · Falta verificar el ZIP, la guía o el retiro de accesos');
+  } else if (delivery && reached(delivery.reminderAt)) {
+    notice('delivery:' + delivery.dueAt, 'Recordatorio de entrega pendiente');
+    if (changed) queueTestEmail(record, 'delivery-reminder:' + delivery.dueAt, 'publicacion', 'Falta un paso para publicar tu landing', { at: now.toISOString() });
+  }
+  const transfer = shopifyTransfer(record);
+  if (record.stage === 'approved' && transfer?.status === 'expired') {
+    notice('shopify:' + transfer.expiresAt, 'Invitación de Shopify vencida · Transferencia en pausa · Aviso pendiente');
+    if (changed) queueTestEmail(record, 'shopify-expired:' + transfer.expiresAt, 'shopify-pausa',
+      'La transferencia de tu tienda Shopify quedó en pausa', { at: now.toISOString() });
+  }
+  if (record.stage === 'delivered' && reached(record.supportUntil)) {
+    record.supportClosedAt ||= now.toISOString();
+    notice('support:' + record.supportUntil, 'Cerró el plazo de nuevas cargas de soporte');
+  }
+  return changed;
+}
+
+function runDeadlineSweep() {
+  const orders = db.prepare(`SELECT id, payload FROM orders
+    WHERE json_extract(payload, '$.stage') IN ('review', 'approved')
+       OR (json_extract(payload, '$.stage') = 'delivered' AND json_extract(payload, '$.supportClosedAt') IS NULL)`);
+  const now = new Date();
+  for (const row of orders.all()) settleDeadlines(row, now);
+}
+
+function settleDeadlines(row, now = new Date()) {
+  const record = JSON.parse(row.payload);
+  if (!processOrderDeadlines(record, now)) return row;
+  const payload = JSON.stringify(record);
+  const saved = db.prepare('UPDATE orders SET payload = ? WHERE id = ? AND payload = ?').run(payload, row.id, row.payload);
+  if (!saved.changes) return db.prepare('SELECT * FROM orders WHERE id = ?').get(row.id);
+  return { ...row, payload };
+}
+
+function supportAvailable(stage, until) {
+  return stage === 'delivered' && Date.now() < Date.parse(until);
+}
+
+function shopifyTransfer(record) {
+  if (record.plan !== 'Shopify Inicial' || !['approved', 'delivered'].includes(record.stage)) return null;
+  const shop = record.shopifyTransfer || {};
+  const expired = !shop.acceptedAt && Boolean(shop.expiresAt) && Date.now() >= Date.parse(shop.expiresAt);
+  return { ...shop, status: shop.acceptedAt ? 'accepted' : expired ? 'expired' : shop.sentAt ? 'pending' : 'not-sent' };
+}
+
+function validUpload(files, existing) {
+  return Array.isArray(files) && files.length > 0 && existing.length + files.length <= 50 && files.every(file =>
+    file && typeof file.name === 'string' && file.name.trim() && file.name.length <= 255 &&
+    typeof file.content === 'string' && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.content)
+    && file.content.length > 0);
+}
+
+function deliveryZip(entries) {
+  const local = [];
+  const central = [];
+  let offset = 0;
+  let directorySize = 0;
+  for (const [filename, text] of entries) {
+    const name = Buffer.from(filename);
+    const bytes = Buffer.from(text);
+    const checksum = crc32(bytes);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(0x21, 12);
+    header.writeUInt32LE(checksum, 14);
+    header.writeUInt32LE(bytes.length, 18);
+    header.writeUInt32LE(bytes.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    const directory = Buffer.alloc(46);
+    directory.writeUInt32LE(0x02014b50);
+    directory.writeUInt16LE(20, 4);
+    directory.writeUInt16LE(20, 6);
+    directory.writeUInt16LE(0x21, 14);
+    directory.writeUInt32LE(checksum, 16);
+    directory.writeUInt32LE(bytes.length, 20);
+    directory.writeUInt32LE(bytes.length, 24);
+    directory.writeUInt16LE(name.length, 28);
+    directory.writeUInt32LE(offset, 42);
+    local.push(header, name, bytes);
+    central.push(directory, name);
+    offset += header.length + name.length + bytes.length;
+    directorySize += directory.length + name.length;
+  }
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directorySize, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...local, ...central, end]);
+}
+
+function updateWorkflow(row, input, admin, uploadTicket) {
+  const record = JSON.parse(row.payload);
+  const reject = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
+  const open = ['new', 'review'].includes(record.stage);
+  const qualityConfirmed = record.deliveryQuality?.version === record.published?.number && record.deliveryQuality?.route === record.route;
+  if (admin && ['confirm-delivery', 'confirm-publication', 'shopify-deliver'].includes(input.action) && !qualityConfirmed) {
+    reject('Guarda primero el control de calidad de esta entrega.');
+  }
+  if (admin && input.action === 'final-delivery-files') {
+    if (record.stage !== 'approved' || record.plan === 'Shopify Inicial' || input.version !== record.published?.number) {
+      reject('Los archivos se guardan en una landing aprobada antes de confirmar la entrega.');
+    }
+    function validate(file, extensions) {
+      if (typeof file?.name !== 'string' || !/^[^\\/:*?"<>|\x00-\x1f]{1,120}$/.test(file.name) ||
+          !extensions.test(file.name) || typeof file.content !== 'string' ||
+          !/^[A-Za-z0-9+/]+={0,2}$/.test(file.content) || Buffer.byteLength(file.content, 'base64') > 3 * 1024 * 1024) {
+        reject('Revisa el formato y el límite de 3 MiB por archivo.', 400);
+      }
+      const bytes = Buffer.from(file.content, 'base64');
+      if (!bytes.length || (/\.pdf$/i.test(file.name) && !bytes.subarray(0, 5).equals(Buffer.from('%PDF-')))) {
+        reject('El PDF o el archivo del logo no contiene datos válidos.', 400);
+      }
+      return { name: file.name, content: file.content };
+    }
+    const pdf = input.pdf ? validate(input.pdf, /\.pdf$/i) : record.finalDelivery?.pdf;
+    if (!Array.isArray(input.logos) || input.logos.length > 3) reject('Puedes adjuntar hasta tres archivos del logo.', 400);
+    const logos = input.logos.length ? input.logos.map(file => validate(file, /\.(svg|png|jpe?g|webp)$/i)) : record.finalDelivery?.logos || [];
+    if (!pdf) reject('Adjunta el PDF de entrega.', 400);
+    if (new Set(logos.map(file => file.name.toLowerCase())).size !== logos.length) reject('Usa nombres distintos para los archivos del logo.', 400);
+    record.finalDelivery = { pdf, logos };
+    delete record.deliveryQuality;
+  } else if (admin && input.action === 'confirm-quality') {
+    if (record.stage !== 'approved' || (!record.route && input.fallbackReady !== true) || record.published?.number !== input.version ||
+      input.route !== record.route || input.contentChecked !== true || input.handoffChecked !== true) {
+      reject('Revisa la versión aprobada y los materiales de entrega antes de guardar.');
+    }
+    const requirements = finalDeliveryRequirements(record);
+    if ((requirements.pdf && !record.finalDelivery?.pdf) || (requirements.logo && !record.finalDelivery?.logos?.length)) {
+      reject('Guarda el PDF y, si se solicitó, los archivos del logo antes del control de calidad.');
+    }
+    record.deliveryQuality = { version: input.version, route: input.route, at: new Date().toISOString(),
+      fallbackReady: record.plan !== 'Shopify Inicial' && input.fallbackReady === true };
+  } else if (['shopify-invite', 'shopify-resume', 'shopify-accept', 'shopify-deliver'].includes(input.action)) {
+    const shop = shopifyTransfer(record);
+    if (record.stage !== 'approved' || !shop) reject('La transferencia de Shopify no está disponible.');
+    if (admin && input.action === 'shopify-invite' && ['not-sent', 'expired'].includes(shop.status)) {
+      const now = new Date();
+      const { status, ...previous } = shop;
+      record.shopifyTransfer = { ...previous, sentAt: now.toISOString(),
+        expiresAt: new Date(now.getTime() + 7 * 86400000).toISOString(), requestedAt: null };
+      queueTestEmail(record, 'shopify-invite:' + record.shopifyTransfer.sentAt, 'shopify-invitacion-demo',
+        'Tu tienda está lista para transferirse', { at: record.shopifyTransfer.sentAt });
+    } else if (!admin && input.action === 'shopify-resume' && shop.status === 'expired') {
+      record.shopifyTransfer.requestedAt ||= new Date().toISOString();
+    } else if (admin && input.action === 'shopify-accept' && ['pending', 'expired'].includes(shop.status) && input.verified === true) {
+      record.shopifyTransfer.acceptedAt = new Date().toISOString();
+    } else if (admin && input.action === 'shopify-deliver' && shop.status === 'accepted' && input.verified === true) {
+      startDelivery(record);
+    } else reject('La acción de Shopify no corresponde al estado de la transferencia.');
+  } else if (!admin && input.action === 'support-files') {
+    if (!supportAvailable(record.stage, record.supportUntil || (record.deliveredAt && supportDeadline(new Date(record.deliveredAt))))) {
+      reject('El plazo para subir contenido ya terminó.');
+    }
+    if (!validUpload(input.files, record.files) || typeof input.notes !== 'string' || input.notes.length > 4000) {
+      reject('Revisa los archivos y las indicaciones del envío.', 400);
+    }
+    const firstIndex = record.files.length;
+    record.files.push(...input.files.map(({ name, content }) => ({ name, content, label: 'Contenido de soporte' })));
+    (record.supportSubmissions ||= []).push({ id: randomBytes(12).toString('hex'),
+      files: input.files.map((file, index) => firstIndex + index), notes: input.notes.trim(), receivedAt: new Date().toISOString() });
+  } else if (admin && input.action === 'support-access') {
+    const submission = record.supportSubmissions?.find(item => item.id === input.id);
+    if (record.stage !== 'delivered' || !submission || submission.closedAt || submission.accessRequestedAt) {
+      reject('El envío no admite otra solicitud de acceso.');
+    }
+    submission.accessRequestedAt = new Date().toISOString();
+    queueTestEmail(record, 'support-access:' + submission.id, 'acceso-soporte', 'Invitación temporal para tu ajuste de soporte',
+      { at: submission.accessRequestedAt, params: { envio: record.supportSubmissions.indexOf(submission) + 1 } });
+  } else if (admin && input.action === 'close-support') {
+    const submission = record.supportSubmissions?.find(item => item.id === input.id);
+    if (record.stage !== 'delivered' || !submission || submission.closedAt || input.incorporated !== true) {
+      reject('El envío no está pendiente o falta confirmar que fue incorporado.');
+    }
+    if (submission.accessRequestedAt && input.accessRemoved !== true) reject('Confirma el retiro del acceso temporal antes de cerrar.');
+    submission.closedAt = new Date().toISOString();
+    if (submission.accessRequestedAt) submission.accessRemovedAt = submission.closedAt;
+    queueTestEmail(record, 'support-closed:' + submission.id, 'material-incorporado', 'Ya incorporamos tu contenido pendiente',
+      { at: submission.closedAt, params: { envio: record.supportSubmissions.indexOf(submission) + 1 } });
+  } else if (!admin && input.action === 'publication-domain') {
+    if (record.stage !== 'approved' || record.route !== 'assisted') reject('La publicación asistida no está disponible.');
+    const domain = typeof input.domain === 'string' ? input.domain.trim().toLowerCase() : '';
+    if (domain.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) {
+      reject('Escribe un dominio válido, por ejemplo minegocio.mx.', 400);
+    }
+    record.publicationDomain = domain;
+  } else if (admin && input.action === 'confirm-publication') {
+    if (record.stage !== 'approved' || record.route !== 'assisted' || !record.publicationDomain
+        || record.published?.number !== input.version || input.verified !== true) {
+      reject('Confirma el dominio, la versión aprobada y que la página ya abre.');
+    }
+    const url = typeof input.url === 'string' && URL.canParse(input.url) ? new URL(input.url) : null;
+    const host = url?.hostname.replace(/^www\./, '');
+    if (!url || url.protocol !== 'https:' || url.username || url.password || url.port ||
+        host !== record.publicationDomain.replace(/^www\./, '')) reject('Ingresa una URL HTTPS del dominio solicitado.', 400);
+    record.publicationUrl = url.href;
+    startDelivery(record);
+  } else if (admin && input.action === 'confirm-delivery') {
+    if (record.stage !== 'approved' || record.route !== 'self' || !record.published || record.published.number !== input.version) {
+      reject('La entrega por ZIP requiere una versión aprobada y que el cliente elija publicar por su cuenta.');
+    }
+    startDelivery(record);
+  } else if (!admin && input.action === 'delivery-route') {
+    if (!(record.stage === 'approved' || (open && record.published)) ||
+        record.plan === 'Shopify Inicial' || !['self', 'assisted'].includes(input.route)) {
+      reject('Esta modalidad de entrega no está disponible.');
+    }
+    if (record.route !== input.route) {
+      delete record.publicationDomain;
+      delete record.deliveryQuality;
+    }
+    record.route = input.route;
+  } else if (!open) reject('Este pedido ya no admite cambios de preparación o revisión.');
+  else if (!admin && input.action === 'approve') {
+    if (!workflowView(row, false).canApprove || record.published.number !== input.version) {
+      reject('La versión cambió o tiene ajustes pendientes. Actualiza Mi proyecto antes de aprobar.');
+    }
+    approveVersion(record, 'explicit');
+  } else if (admin && input.action === 'draft') {
+    if (typeof input.html !== 'string' || !input.html.trim() || Buffer.byteLength(input.html) > 1024 * 1024) {
+      reject('Selecciona un archivo HTML de hasta 1 MiB.', 400);
+    }
+    record.versionSequence = (record.versionSequence || 0) + 1;
+    record.draft = { number: record.versionSequence, html: input.html };
+  } else if (admin && input.action === 'publish') {
+    if (!record.draft || record.draft.number !== input.version) reject('El borrador cambió. Recarga y revisa la versión actual.');
+    if (record.paymentSource === 'external' && record.plan === 'Esencial' && !record.materialsRegisteredAt) {
+      reject('Confirma primero los materiales completos.');
+    }
+    const correction = reviewIssueOpen(record);
+    const revised = Boolean(record.published);
+    record.published = { ...record.draft, sentAt: new Date().toISOString() };
+    record.firstProposalSentAt ||= record.published.sentAt;
+    record.proposalSentAt = record.published.sentAt;
+    if (correction) {
+      record.reviewIssue.resolvedAt = record.published.sentAt;
+      record.reviewIssue.resolvedVersion = record.published.number;
+    }
+    delete record.draft;
+    record.stage = 'review';
+    const template = correction ? 'correccion' : revised ? 'final' : 'propuesta';
+    const subject = correction ? 'Ya corregimos tu propuesta final' : revised
+      ? (record.plan === 'Shopify Inicial' && (record.adjustments?.length || 0) < 2
+        ? 'Tu tienda revisada está lista' : 'Tu propuesta final revisada está lista')
+      : 'Tu propuesta de landing ya está lista';
+    queueTestEmail(record, 'proposal:' + record.published.number, template, subject, { at: record.published.sentAt });
+  } else if (admin && input.action === 'request-files') {
+    if (record.uploadOpen && record.uploadTicket) return workflowView(row, admin);
+    const description = typeof input.description === 'string' ? input.description.trim() : '';
+    if (description.length > 500) reject('Describe el archivo solicitado en hasta 500 caracteres.', 400);
+    record.uploadTicket = randomBytes(18).toString('base64url');
+    record.uploadRequest = { description };
+    record.uploadOpen = true;
+    queueTestEmail(record, 'materials:' + record.uploadTicket, 'material',
+      description ? 'Vuelve a adjuntar tu archivo' : 'Sube tus materiales', { params: { carga: record.uploadTicket } });
+  } else if (admin && input.action === 'confirm-files') {
+    if (record.plan !== 'Esencial' || record.paymentSource !== 'external') {
+      reject('Este pedido no requiere confirmación manual de materiales.');
+    }
+    if (!record.files.length) reject('Todavía no se han recibido materiales.');
+    record.materialsRegisteredAt ||= new Date().toISOString();
+  } else if (!admin && input.action === 'files') {
+    if (!canUploadMaterials(record, uploadTicket)) reject('Esta liga de carga ya no está disponible.');
+    const files = input.files;
+    if (!validUpload(files, record.files)) reject('Revisa los archivos seleccionados.', 400);
+    record.files.push(...files.map(({ name, content }) => ({ name, content, label: 'Material enviado por el cliente' })));
+    record.uploadOpen = false;
+  } else if (!admin && input.action === 'adjustments') {
+    if (!workflowView(row, false).canRequestChanges || record.published.number !== input.version) {
+      reject('La revisión cambió o ya se registró tu ronda de ajustes. Recarga Mi proyecto.');
+    }
+    if (typeof input.notes !== 'string' || !input.notes.trim() || input.notes.length > 4000) reject('Escribe los ajustes del proyecto.', 400);
+    (record.adjustments ||= []).push({ version: input.version, notes: input.notes.trim(), at: new Date().toISOString() });
+    queueTestEmail(record, 'adjustments:' + input.version, 'ajustes', 'Recibimos tus ajustes');
+  } else if (!admin && input.action === 'report-issue') {
+    if (!workflowView(row, false).canReportIssue || record.published.number !== input.version) {
+      reject('El reporte no está disponible para esta versión.');
+    }
+    if (typeof input.notes !== 'string' || !input.notes.trim() || input.notes.length > 4000) reject('Describe el problema encontrado.', 400);
+    record.reviewIssue = { version: input.version, notes: input.notes.trim(), at: new Date().toISOString() };
+  } else reject('Acción no disponible.', 400);
+  db.prepare('UPDATE orders SET payload = ? WHERE id = ?').run(JSON.stringify(record), row.id);
+  return workflowView({ ...row, payload: JSON.stringify(record) }, admin, uploadTicket);
+}
+
+const server = createServer(async (request, response) => {
+  try {
+    const port = server.address().port;
+    if (!['127.0.0.1:' + port, 'localhost:' + port].includes(request.headers.host)) {
+      return json(response, 403, { error: 'Usa la dirección local de Tu Landing.' });
+    }
+    const url = new URL(request.url, 'http://localhost');
+    const route = url.pathname;
+    if (request.method === 'GET' && route === '/healthz') {
+      db.prepare('SELECT 1 FROM orders LIMIT 1').get();
+      return json(response, 200, { status: 'ok' });
+    }
+    const admin = route === '/admin.html' || route === '/seguimiento-local' || route.startsWith('/api/admin/');
+    if (admin && !isAdmin(request)) {
+      response.setHeader('WWW-Authenticate', 'Basic realm="Tu Landing local"');
+      return json(response, 401, { error: 'Acceso de administración requerido.' });
+    }
+    if (previewAuth && !isAdmin(request) && !matchesAuthorization(request, previewAuth)) {
+      response.setHeader('WWW-Authenticate', 'Basic realm="Tu Landing pruebas"');
+      return json(response, 401, { error: 'Acceso a la vista de pruebas requerido.' });
+    }
+    if (request.method === 'POST' && ['/api/demo/payments', '/api/admin/manual-orders'].includes(route)) {
+      if (!permitsRequestOrigin(request)) {
+        return json(response, 403, { error: 'Origen no autorizado.' });
+      }
+      if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
+      const { row, created } = createOrder(await body(request), admin);
+      return json(response, created ? 201 : 200, project(row));
+    }
+    if (request.method === 'POST' && route === '/api/admin/demo-orders') {
+      if (!permitsRequestOrigin(request)) {
+        return json(response, 403, { error: 'Origen no autorizado.' });
+      }
+      if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
+      const { paymentKey } = await body(request);
+      const { row, created } = createOrder({
+        paymentKey, client: 'Estudio Brújula QA', email: 'brujula@example.com', plan: 'Esencial',
+        quoteDetails: [['Origen', 'Cotización de ejemplo · Pago simulado desde el administrador'], ['Secciones', '3'],
+          ['Secciones elegidas', 'Portada · Servicios · Proyectos'], ['Objetivo', 'Presentar los servicios y recibir consultas por correo'],
+          ['Giro', 'Diseño y producción de cerámica'], ['Público', 'Marcas, comercios y personas que buscan piezas de cerámica a medida'],
+          ['Estilo', 'Minimalista'], ['Dominio actual', 'estudio-brujula.example'], ['Color principal', '#4637F0'],
+          ['Medios de contacto', 'Enlace al correo'], ['Correo que quieres publicar', 'brujula@example.com'],
+          ['Idea general', 'Presentar el trabajo de un estudio ficticio de cerámica, explicar cómo se encargan las piezas a medida y permitir que los clientes consulten por correo.']],
+        sectionCopy: [
+          ['Sección 1 (Portada)', 'Estudio Brújula diseña y produce piezas de cerámica para el hogar, comercios y proyectos especiales. Cuéntanos por correo qué pieza buscas y cómo piensas utilizarla.'],
+          ['Sección 2 (Servicios)', 'Diseñamos piezas de cerámica por encargo, preparamos series pequeñas y asesoramos a marcas que necesitan definir un estilo, un acabado o una combinación de colores.'],
+          ['Sección 3 (Proyectos)', 'En nuestro portafolio de ejemplo mostramos series de tazas, platos y objetos decorativos. Cada colección explica el uso de las piezas y los materiales elegidos.'],
+        ],
+        files: [
+          { name: 'logo-brujula-qa.svg', label: 'Logo',
+            content: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="16" fill="#4637f0"/><path fill="white" d="m51 24-7 20-20 7 7-20z"/></svg>').toString('base64') },
+          { name: 'notas-del-cliente-qa.txt', label: 'Contenido del cliente',
+            content: Buffer.from('Folleto ficticio de Estudio Brújula. Destacar cerámica a medida, series pequeñas y contacto por correo.').toString('base64') },
+        ],
+      }, false);
+      return json(response, created ? 201 : 200, project(row));
+    }
+    if (request.method === 'GET' && route === '/api/admin/orders') {
+      return json(response, 200, db.prepare('SELECT * FROM orders ORDER BY id DESC').all().map(row => project(row, true)));
+    }
+    if (request.method === 'POST' && route === '/api/admin/orders/details') {
+      if (!permitsRequestOrigin(request)) {
+        return json(response, 403, { error: 'Origen no autorizado.' });
+      }
+      if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
+      const input = await body(request);
+      const row = lookupWorkflow(url, true);
+      if (!row) return json(response, 404, { error: 'Proyecto no encontrado.' });
+      return json(response, 200, editOrderDetails(row, input));
+    }
+    if (request.method === 'GET' && route === '/api/project/billing') {
+      const row = lookupWorkflow(url, false);
+      if (!row) return json(response, 404, { error: 'Pedido no disponible para facturación.' });
+      const { folio, client, plan, total, paidDemo } = project(row);
+      if (!paidDemo) return json(response, 404, { error: 'Pedido no disponible para facturación.' });
+      return json(response, 200, { folio, client, plan, total });
+    }
+    if (['/api/admin/workflow', '/api/project/workflow', '/api/admin/workflow/preview', '/api/project/workflow/preview',
+      '/api/admin/workflow/file', '/api/project/workflow/zip', '/api/project/workflow/guide', '/api/project/workflow/delivery-file'].includes(route)) {
+      const input = request.method === 'POST' ? await body(request) : null;
+      const row = lookupWorkflow(url, admin);
+      if (!row) return json(response, 404, { error: 'Proyecto no encontrado.' });
+      if (request.method === 'POST' && route.endsWith('/workflow')) {
+        if (!request.headers['content-type']?.startsWith('application/json') ||
+            !permitsRequestOrigin(request)) {
+          return json(response, 403, { error: 'Solicitud no autorizada.' });
+        }
+        return json(response, 200, updateWorkflow(settleDeadlines(row), input, admin, url.searchParams.get('carga') || ''));
+      }
+      if (request.method === 'GET' && route.endsWith('/workflow')) {
+        return json(response, 200, workflowView(row, admin, url.searchParams.get('carga') || ''));
+      }
+      const record = JSON.parse(row.payload);
+      if (request.method === 'GET' && route.endsWith('/delivery-file')) {
+        const index = url.searchParams.get('index');
+        const file = record.stage === 'delivered' && /^\d+$/.test(index || '') && finalDeliveryFiles(record)[Number(index)];
+        if (!file) return json(response, 404, { error: 'Archivo de entrega no disponible.' });
+        response.writeHead(200, { 'Content-Type': 'application/octet-stream',
+          'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(file.name),
+          'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return response.end(Buffer.from(file.content, 'base64'));
+      }
+      if (request.method === 'GET' && ['/api/project/workflow/zip', '/api/project/workflow/guide'].includes(route)) {
+        if (record.stage !== 'delivered' || record.route !== 'self' || !record.published) {
+          return json(response, 404, { error: 'La entrega todavía no está disponible.' });
+        }
+        const { folio } = project(row);
+        const guide = buildDeliveryGuide(folio, record.published.number);
+        const zip = route.endsWith('/zip');
+        response.writeHead(200, { 'Content-Type': zip ? 'application/zip' : 'text/plain; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="' + (zip ? folio + '-Tu-Landing.zip' : deliveryGuideFilename) + '"',
+          'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        const files = finalDeliveryFiles(record).map((file, index) => [
+          (index === 0 ? 'Documentacion/' : 'Logo/') + file.name, Buffer.from(file.content, 'base64'),
+        ]);
+        return response.end(zip ? deliveryZip([['index.html', record.published.html], [deliveryGuideFilename, guide], ...files]) : guide);
+      }
+      if (request.method === 'GET' && route.endsWith('/preview')) {
+        const version = admin && url.searchParams.get('draft') === '1' ? record.draft : record.published;
+        if (!version) return json(response, 404, { error: 'Aún no hay propuesta disponible.' });
+        response.writeHead(200, { 'Content-Type': mime['.html'], 'Cache-Control': 'no-store',
+          'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+          'Referrer-Policy': 'no-referrer' });
+        return response.end(version.html);
+      }
+      if (request.method === 'GET' && route.endsWith('/file')) {
+        const index = url.searchParams.get('index');
+        const file = /^\d+$/.test(index || '') && record.files[Number(index)];
+        if (!file) return json(response, 404, { error: 'Archivo no encontrado.' });
+        response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store',
+          'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(file.name),
+          'X-Content-Type-Options': 'nosniff' });
+        return response.end(Buffer.from(file.content, 'base64'));
+      }
+      return json(response, 405, { error: 'Acción no disponible.' });
+    }
+    if (request.method === 'GET' && ['/api/project', '/proyecto-local', '/seguimiento-local'].includes(route)) {
+      if (route !== '/api/project') {
+        response.writeHead(200, { 'Content-Type': mime['.html'], 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+        return response.end(await readFile(path.join(root, 'flujo-local.html')));
+      }
+      const row = db.prepare('SELECT * FROM orders WHERE access_key = ?').get(url.searchParams.get('access') || '');
+      if (!row) return json(response, 404, { error: 'Proyecto no encontrado.' });
+      const { folio, client, plan, stage, paidAt } = project(row);
+      return json(response, 200, { folio, client, plan, stage, paidAt });
+    }
+    const file = route === '/' ? 'landing.html' : route.slice(1);
+    const type = mime[path.extname(file)];
+    if (request.method !== 'GET' || !type || !/^[a-z\d][a-z\d._-]*$/i.test(file)) return json(response, 404, { error: 'Página no encontrada.' });
+    let content = await readFile(path.join(root,file));
+    if (file === 'encuentratuhogar-borrador.html' && url.searchParams.get('descargar') === '1') {
+      response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store',
+        'Content-Disposition': 'attachment; filename="encuentratuhogar-borrador.html"' });
+      return response.end(content);
+    }
+    if (file.endsWith('.html')) content = content.toString('utf8').replace('<head>', '<head><meta name="tulanding-local-backend" content="enabled">');
+    response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+    response.end(content);
+  } catch (error) {
+    json(response, error.status || (error.code === 'ENOENT' ? 404 : 500), { error: error.status ? error.message : 'No se pudo completar la solicitud.' });
+  }
+});
+server.listen(port, listenHost, () => {
+  const interval = Math.max(20, Number(process.env.TULANDING_DEADLINE_INTERVAL_MS) || 60000);
+  const sweep = () => {
+    try { runDeadlineSweep(); }
+    catch (error) { console.error('No se pudieron procesar los vencimientos:', error.message); }
+  };
+  sweep();
+  const timer = setInterval(sweep, interval);
+  timer.unref();
+  server.once('close', () => clearInterval(timer));
+  if (testMail) {
+    const mailTimer = setInterval(() => dispatchTestEmails().catch(() => {
+      console.error('No se pudo actualizar la bandeja de correo de prueba.');
+    }), 5000);
+    mailTimer.unref();
+    server.once('close', () => clearInterval(mailTimer));
+  }
+  console.log('Vista de Tu Landing: ' + (previewOrigin?.origin || 'http://127.0.0.1:' + server.address().port));
+  if (!process.env.TULANDING_ADMIN_PASSWORD) console.log('Administración local: usuario admin, contraseña ' + password);
+});

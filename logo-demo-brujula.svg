@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" role="img" aria-labelledby="title">
+  <title id="title">Estudio Brújula, logo de ejemplo</title>
+  <rect width="400" height="240" fill="#e9efe5"/>
+  <circle cx="200" cy="90" r="35" fill="none" stroke="#244d3b" stroke-width="2"/>
+  <path d="m214 70-9 25-19 16 9-25z" fill="#244d3b"/>
+  <text x="200" y="158" fill="#244d3b" font-family="Georgia,serif" font-size="26" text-anchor="middle">Estudio Brújula</text>
+</svg>

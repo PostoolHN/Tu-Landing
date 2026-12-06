@@ -1,0 +1,41 @@
+const emailPattern = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+
+function testMailConfig(env) {
+  const apiKey = env.TULANDING_RESEND_API_KEY?.trim();
+  const from = env.TULANDING_TEST_MAIL_FROM?.trim();
+  const to = env.TULANDING_TEST_MAIL_TO?.trim();
+  if (!apiKey || !from || !emailPattern.test(to || '')) return null;
+  const previewOrigin = URL.canParse(env.TULANDING_TEST_MAIL_PREVIEW_ORIGIN)
+    ? new URL(env.TULANDING_TEST_MAIL_PREVIEW_ORIGIN) : null;
+  return { apiKey, from, to, previewOrigin };
+}
+
+async function sendTestEmail(config, folio, email, transport = fetch) {
+  const preview = config.previewOrigin && ['http:', 'https:'].includes(config.previewOrigin.protocol)
+    ? new URL('/correo-' + email.template + '.html?' + new URLSearchParams({ folio, ...email.params }), config.previewOrigin) : null;
+  const text = [
+    'Aviso de prueba de Tu Landing.',
+    'Folio ' + folio + ' · ' + email.subject + '.',
+    preview ? 'Consulta el detalle desde el panel de prueba: ' + preview.href : 'Consulta el detalle en la bandeja de prueba del administrador.',
+  ].join('\n\n');
+  const response = await transport('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + config.apiKey,
+      'Content-Type': 'application/json',
+      'Idempotency-Key': 'tulanding-test/' + email.delivery.id,
+    },
+    body: JSON.stringify({ from: config.from, to: [email.delivery.to], subject: '[Prueba Tu Landing] ' + folio + ' · ' + email.subject, text }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    throw Object.assign(new Error('El proveedor rechazó el envío (HTTP ' + response.status + ').'), {
+      retryable: response.status === 429 || response.status >= 500,
+    });
+  }
+  const { id } = await response.json();
+  if (typeof id !== 'string' || !id) throw new Error('El proveedor no devolvió una referencia de envío.');
+  return id;
+}
+
+module.exports = { testMailConfig, sendTestEmail };

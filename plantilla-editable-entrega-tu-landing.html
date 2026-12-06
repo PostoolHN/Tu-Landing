@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<title>Plantilla de entrega final | Tu Landing</title>
+<style>
+  @page{size:A4;margin:0}
+  *{box-sizing:border-box}
+  body{margin:0;background:#f0edfb;color:#192348;font:13px/1.35 system-ui,sans-serif}
+  h1,h2,p,figure{margin:0}
+  .sheet{width:210mm;min-height:296mm;margin:auto;padding:10mm 12mm 8mm;background:#fff;display:grid;gap:13px;align-content:start}
+  .hero,.panel{position:relative;isolation:isolate;overflow:hidden;border-radius:15px}
+  .hero{padding:23px 24px;min-height:175px;background:linear-gradient(130deg,#f9f8ff,#ede7ff 74%,#e4f5ed)}
+  .brand{display:block;width:160px;margin-bottom:19px}
+  h1{font-size:38px;line-height:.99;letter-spacing:-.055em;max-width:72%;margin-bottom:10px}
+  h1 strong{color:#4637f0}
+  .hero p{font-weight:680;color:#514773}
+  .orbit{position:absolute;z-index:-1;width:31%;height:69%;right:10px;top:12%;border:1px dashed #9f8de9;border-radius:50%;rotate:-18deg}
+  .orbit.mint{border-color:#81b69e;rotate:16deg}
+  .window{position:absolute;background:#fff;border:1px solid #a88ff3;border-radius:8px;box-shadow:0 6px 14px #3929c426}
+  .hero .window{width:17%;height:44%;right:8%;top:31%;rotate:-12deg;padding:7px;color:#4637f0}
+  .hero .window::after{content:"";display:block;margin-top:6px;height:45%;border-radius:4px;background:linear-gradient(90deg,#d8caff,#e4f5ed)}
+  .hero .back{top:24%;right:7%;background:#e0d7ff;rotate:10deg;z-index:-1}
+  .hero .phone{right:4%;top:52%;width:5%;height:35%;rotate:12deg;padding:0;border:2px solid #8e78df}
+  .motif{position:absolute;right:4%;top:12%;font-size:23px;color:#7963dc}
+  .panel{border:1px solid #ded5fa;padding:15px 18px;break-inside:avoid}
+  .heading{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  h2{font-size:18px;letter-spacing:-.025em}
+  .icon{display:grid;place-items:center;width:24px;height:24px;background:#ede7ff;border-radius:7px;color:#4637f0;font-weight:820}
+  .logos{display:grid;grid-template-columns:1.9fr 1fr;gap:10px;margin-bottom:9px}
+  .application{border-radius:8px;min-height:87px;display:grid;place-content:center;justify-items:center;gap:7px;background:#f9f8ff}
+  .application.dark{background:#192348;color:#fff}
+  .application img{display:block;width:80%;max-width:232px;margin:auto}
+  .application.dark img{width:76%;max-width:142px}
+  figcaption{font-size:10px;font-weight:680}
+  .desc{font-size:12px;max-width:670px;color:#4b5571}
+  .colors{background:#f9f8ff}
+  .swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+  .swatch{border:1px solid #e3daf8;border-radius:7px;background:#fff;overflow:hidden}
+  .swatch i{display:block;height:34px;background:var(--fill);border-bottom:1px solid #e3daf8}
+  .swatch b,.swatch span,.swatch small{display:block;margin:0 6px}
+  .swatch b{font-size:11px;margin-top:4px}
+  .swatch span{font:10px ui-monospace,monospace;color:#473d71}
+  .swatch small{font-size:8px;margin-bottom:5px;color:#4b5571}
+  .domain{background:#e4f5ed;border-color:#b9dfce}
+  .domain .icon{background:#d1eadf;color:#276653}
+  .address{width:max-content;max-width:100%;margin-bottom:8px;border:1px solid #9dc7b6;border-radius:25px;padding:6px 11px;background:white;display:flex;align-items:center;gap:11px}
+  .address b{font-size:17px}
+  .address i{display:grid;place-items:center;width:23px;height:23px;background:#4637f0;color:white;border-radius:50%;font-style:normal}
+  .domain .desc{max-width:76%}
+  footer{display:flex;justify-content:space-between;border-top:1px solid #ded5fa;padding-top:8px;color:#514773;font-size:10px}
+  .sheet{grid-template-rows:216px 235px 166px 218px 1fr;gap:13px}
+  .hero{padding:27px 24px}
+  h1{font-size:36px}
+  .application{min-height:117px;position:relative}
+  .panel{padding:19px 18px}
+  .heading{margin-bottom:13px}
+  .swatch i{height:43px}
+  .address{margin:9px 0 9px}
+  .domain .desc{max-width:100%}
+  .domain .desc + .desc{margin-top:7px}
+  .domain a{color:#3929c4;font-weight:710}
+  .check{display:inline-block;margin-left:8px;font-size:10px;color:#275741;font-weight:750}
+  .mini{position:absolute;display:grid;place-items:center;width:19px;height:14px;border-radius:4px;border:1px solid #a58ee9;background:#fff;color:#7963dc;font:9px/1 system-ui;rotate:-12deg}
+  .mini.mint{border-color:#86bca5;background:#e4f5ed;color:#397d65;rotate:13deg}
+  .domain .mini{right:18px;top:17px}
+  .domain .mini.mint{right:54px;top:24px}
+  .domain .motif{right:27px;top:auto;bottom:13px;font-size:13px;color:#397d65}
+  footer{align-self:end}
+  @media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+  .sheet{grid-template-rows:none;grid-auto-rows:max-content;min-height:296mm}
+  .hero{min-height:216px}
+  #logo{min-height:235px}
+  #paleta{min-height:166px}
+  #dominio{min-height:218px}
+  footer{margin-top:12px}
+  .editor{max-width:210mm;margin:16px auto;padding:14px 18px;background:white;border-radius:10px;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+  .editor fieldset{border:1px solid #ded5fa;border-radius:8px}
+  .editor fieldset label{margin-right:9px}
+  .editor input[type=file]{width:160px;display:block}
+  .editor button{border:0;background:#4637f0;color:white;border-radius:8px;padding:10px 15px;cursor:pointer;font:inherit}
+  .editor p{flex-basis:100%;color:#514773}
+  .application img{max-height:83px;object-fit:contain}
+  .application:first-child{grid-column:1/-1}
+  .logos.has-inverse .application:first-child{grid-column:auto}
+  [hidden]{display:none!important}
+  [contenteditable]{outline:1px dashed #b6a8ee;outline-offset:2px;border-radius:2px;overflow-wrap:anywhere}
+  @media print{.editor{display:none}[contenteditable]{outline:none}}
+</style>
+</head>
+<body>
+<form class="editor" id="editor">
+  <fieldset><legend>Secciones del anexo</legend>
+    <label><input type="checkbox" value="logo" checked> Logo</label>
+    <label><input type="checkbox" value="paleta" checked> Paleta</label>
+    <label><input type="checkbox" value="dominio" checked> Dominio</label>
+  </fieldset>
+  <label>Logo principal <input type="file" id="primary-file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>
+  <label>Logo invertido (opcional) <input type="file" id="inverse-file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>
+  <button type="button" id="save-copy">Guardar copia editable</button>
+  <button type="button" id="print">Guardar PDF</button>
+  <p>Haz clic en los textos y códigos HEX para editarlos. Guarda una copia editable para retomar este proyecto después.</p>
+  <p id="editor-status" role="status" hidden></p>
+</form>
+<main class="sheet">
+  <header class="hero">
+    <img class="brand" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDciIGhlaWdodD0iNjQiIHZpZXdCb3g9IjAgMCAzMDcgNjQiIHJvbGU9ImltZyI+PHRpdGxlPnR1IGxhbmRpbmcuPC90aXRsZT4NCiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiM0NjM3ZjAiLz4NCiAgPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTE2IDE2aDZ2OGg4djZoLTh2MTFjMCAzIDEgNCA0IDRoNHY2aC01Yy02IDAtOS0zLTktOVYzMGgtNHYtNmg0em0yMCAwaDZ2MzVoLTZ6Ii8+DQogIDxjaXJjbGUgY3g9IjUxIiBjeT0iNDcuNSIgcj0iMy41IiBmaWxsPSIjZmZmIi8+DQoNCjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDc4IDApIj48cGF0aCB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwIC0xKSIgZmlsbC1ydWxlPSJldmVub2RkIiBmaWxsPSIjMTkyMzQ4IiBkPSJNMTQuMDE2LDUyLjg2NyBDIDEzLjEwOSw1My4zNjcgMTEuOTE0LDUzLjYxNyAxMC40Myw1My42MTcgNi4yMjcsNTMuNjE3IDQuMTI1LDUxLjI3MyA0LjEyNSw0Ni41ODYgTDQuMTI1LDMyLjM4MyBMLTAsMzIuMzgzIEwtMCwyOS4xMDIgTDQuMTI1LDI5LjEwMiBMNC4xMjUsMjMuMjQyIEw3Ljk2OSwyMiBMNy45NjksMjkuMTAyIEwxNC4wMTYsMjkuMTAyIEwxNC4wMTYsMzIuMzgzIEw3Ljk2OSwzMi4zODMgTDcuOTY5LDQ1LjkwNiBDIDcuOTY5LDQ3LjUxNiA4LjI0Miw0OC42NjQgOC43ODksNDkuMzUyIDkuMzM2LDUwLjAzOSAxMC4yNDIsNTAuMzgzIDExLjUwOCw1MC4zODMgMTIuNDc3LDUwLjM4MyAxMy4zMTMsNTAuMTE3IDE0LjAxNiw0OS41ODYgWiBNMzguNTU1LDUzLjEwMiBMMzQuNzExLDUzLjEwMiBMMzQuNzExLDQ5LjMwNSBMMzQuNjE3LDQ5LjMwNSBDIDMzLjAyMyw1Mi4yMTEgMzAuNTU1LDUzLjY2NCAyNy4yMTEsNTMuNjY0IDIxLjQ5Miw1My42NjQgMTguNjMzLDUwLjI1OCAxOC42MzMsNDMuNDQ1IEwxOC42MzMsMjkuMTAyIEwyMi40NTMsMjkuMTAyIEwyMi40NTMsNDIuODM2IEMgMjIuNDUzLDQ3Ljg5OCAyNC4zOTEsNTAuNDMgMjguMjY2LDUwLjQzIDMwLjE0MSw1MC40MyAzMS42ODQsNDkuNzM4IDMyLjg5NSw0OC4zNTUgMzQuMTA1LDQ2Ljk3MyAzNC43MTEsNDUuMTY0IDM0LjcxMSw0Mi45MyBMMzQuNzExLDI5LjEwMiBMMzguNTU1LDI5LjEwMiBaIi8+PHBhdGggdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNiAwKSIgZmlsbC1ydWxlPSJldmVub2RkIiBmaWxsPSIjNDYzN0YwIiBkPSJNNTMuOTYxLDQ5LjUzMSBMNDYuNTU1LDQ5LjUzMSBMNDYuNTU1LDE0IEw1My45NjEsMTQgWiBNODAuMTY0LDQ5LjUzMSBMNzMuMTU2LDQ5LjUzMSBMNzMuMTU2LDQ2LjA4NiBMNzMuMDYzLDQ2LjA4NiBDIDcxLjQ1Myw0OC43NzMgNjkuMDcsNTAuMTE3IDY1LjkxNCw1MC4xMTcgNjMuNTg2LDUwLjExNyA2MS43NTQsNDkuNDU3IDYwLjQxOCw0OC4xMzcgNTkuMDgyLDQ2LjgxNiA1OC40MTQsNDUuMDU1IDU4LjQxNCw0Mi44NTIgNTguNDE0LDM4LjE5NSA2MS4xNzIsMzUuNTA4IDY2LjY4OCwzNC43ODkgTDczLjIwMywzMy45MjIgQyA3My4yMDMsMzEuMjk3IDcxLjc4MSwyOS45ODQgNjguOTM4LDI5Ljk4NCA2Ni4wNzgsMjkuOTg0IDYzLjM1OSwzMC44MzYgNjAuNzgxLDMyLjUzOSBMNjAuNzgxLDI2Ljk2MSBDIDYxLjgxMywyNi40MyA2My4yMjMsMjUuOTYxIDY1LjAxMiwyNS41NTUgNjYuODAxLDI1LjE0OCA2OC40MywyNC45NDUgNjkuODk4LDI0Ljk0NSA3Ni43NDIsMjQuOTQ1IDgwLjE2NCwyOC4zNTkgODAuMTY0LDM1LjE4OCBaIE03My4yMDMsMzkuNzgxIEw3My4yMDMsMzguMTY0IEw2OC44NDQsMzguNzI3IEMgNjYuNDM3LDM5LjAzOSA2NS4yMzQsNDAuMTI1IDY1LjIzNCw0MS45ODQgNjUuMjM0LDQyLjgyOCA2NS41MjcsNDMuNTIgNjYuMTEzLDQ0LjA1OSA2Ni42OTksNDQuNTk4IDY3LjQ5Miw0NC44NjcgNjguNDkyLDQ0Ljg2NyA2OS44ODMsNDQuODY3IDcxLjAxNiw0NC4zODcgNzEuODkxLDQzLjQyNiA3Mi43NjYsNDIuNDY1IDczLjIwMyw0MS4yNSA3My4yMDMsMzkuNzgxIFogTTEwOS4yMDMsNDkuNTMxIEwxMDEuODIsNDkuNTMxIEwxMDEuODIsMzYuMTk1IEMgMTAxLjgyLDMyLjQ3NyAxMDAuNDkyLDMwLjYxNyA5Ny44MzYsMzAuNjE3IDk2LjU1NSwzMC42MTcgOTUuNSwzMS4xMDkgOTQuNjcyLDMyLjA5NCA5My44NDQsMzMuMDc4IDkzLjQzLDM0LjMyOCA5My40MywzNS44NDQgTDkzLjQzLDQ5LjUzMSBMODYuMDIzLDQ5LjUzMSBMODYuMDIzLDI1LjUzMSBMOTMuNDMsMjUuNTMxIEw5My40MywyOS4zMjggTDkzLjUyMywyOS4zMjggQyA5NS4yODksMjYuNDA2IDk3Ljg1OSwyNC45NDUgMTAxLjIzNCwyNC45NDUgMTA2LjU0NywyNC45NDUgMTA5LjIwMywyOC4yNDIgMTA5LjIwMywzNC44MzYgWiBNMTM4LjU0Nyw0OS41MzEgTDEzMS4xNDEsNDkuNTMxIEwxMzEuMTQxLDQ2LjIyNyBMMTMxLjA0Nyw0Ni4yMjcgQyAxMjkuMzU5LDQ4LjgyIDEyNi44ODMsNTAuMTE3IDEyMy42MTcsNTAuMTE3IDEyMC42MTcsNTAuMTE3IDExOC4yMDMsNDkuMDU5IDExNi4zNzUsNDYuOTQxIDExNC41NDcsNDQuODI0IDExMy42MzMsNDEuODY3IDExMy42MzMsMzguMDcgMTEzLjYzMywzNC4xMDIgMTE0LjY0MSwzMC45MjIgMTE2LjY1NiwyOC41MzEgMTE4LjY3MiwyNi4xNDEgMTIxLjMxMywyNC45NDUgMTI0LjU3OCwyNC45NDUgMTI3LjY3MiwyNC45NDUgMTI5LjgyOCwyNi4wNTUgMTMxLjA0NywyOC4yNzMgTDEzMS4xNDEsMjguMjczIEwxMzEuMTQxLDE0IEwxMzguNTQ3LDE0IFogTTEzMS4yODEsMzcuODU5IEwxMzEuMjgxLDM2LjA1NSBDIDEzMS4yODEsMzQuNDkyIDEzMC44MjgsMzMuMTk1IDEyOS45MjIsMzIuMTY0IDEyOS4wMTYsMzEuMTMzIDEyNy44MzYsMzAuNjE3IDEyNi4zODMsMzAuNjE3IDEyNC43NDIsMzAuNjE3IDEyMy40NjEsMzEuMjYyIDEyMi41MzksMzIuNTUxIDEyMS42MTcsMzMuODQgMTIxLjE1NiwzNS42MDkgMTIxLjE1NiwzNy44NTkgMTIxLjE1NiwzOS45NjkgMTIxLjYwMiw0MS41OTQgMTIyLjQ5Miw0Mi43MzQgMTIzLjM4Myw0My44NzUgMTI0LjYxNyw0NC40NDUgMTI2LjE5NSw0NC40NDUgMTI3LjY5NSw0NC40NDUgMTI4LjkxOCw0My44NDQgMTI5Ljg2Myw0Mi42NDEgMTMwLjgwOSw0MS40MzggMTMxLjI4MSwzOS44NDQgMTMxLjI4MSwzNy44NTkgWiBNMTQ4LjUzMSwyMS43MzQgQyAxNDcuMjgxLDIxLjczNCAxNDYuMjU4LDIxLjM2MyAxNDUuNDYxLDIwLjYyMSAxNDQuNjY0LDE5Ljg3OSAxNDQuMjY2LDE4Ljk2OSAxNDQuMjY2LDE3Ljg5MSAxNDQuMjY2LDE2Ljc4MSAxNDQuNjY0LDE1Ljg3NSAxNDUuNDYxLDE1LjE3MiAxNDYuMjU4LDE0LjQ2OSAxNDcuMjgxLDE0LjExNyAxNDguNTMxLDE0LjExNyAxNDkuNzk3LDE0LjExNyAxNTAuODI0LDE0LjQ2OSAxNTEuNjEzLDE1LjE3MiAxNTIuNDAyLDE1Ljg3NSAxNTIuNzk3LDE2Ljc4MSAxNTIuNzk3LDE3Ljg5MSAxNTIuNzk3LDE5LjAxNiAxNTIuNDAyLDE5LjkzOCAxNTEuNjEzLDIwLjY1NiAxNTAuODI0LDIxLjM3NSAxNDkuNzk3LDIxLjczNCAxNDguNTMxLDIxLjczNCBaIE0xNTIuMTg4LDQ5LjUzMSBMMTQ0Ljc4MSw0OS41MzEgTDE0NC43ODEsMjUuNTMxIEwxNTIuMTg4LDI1LjUzMSBaIE0xODEuNjAyLDQ5LjUzMSBMMTc0LjIxOSw0OS41MzEgTDE3NC4yMTksMzYuMTk1IEMgMTc0LjIxOSwzMi40NzcgMTcyLjg5MSwzMC42MTcgMTcwLjIzNCwzMC42MTcgMTY4Ljk1MywzMC42MTcgMTY3Ljg5OCwzMS4xMDkgMTY3LjA3LDMyLjA5NCAxNjYuMjQyLDMzLjA3OCAxNjUuODI4LDM0LjMyOCAxNjUuODI4LDM1Ljg0NCBMMTY1LjgyOCw0OS41MzEgTDE1OC40MjIsNDkuNTMxIEwxNTguNDIyLDI1LjUzMSBMMTY1LjgyOCwyNS41MzEgTDE2NS44MjgsMjkuMzI4IEwxNjUuOTIyLDI5LjMyOCBDIDE2Ny42ODgsMjYuNDA2IDE3MC4yNTgsMjQuOTQ1IDE3My42MzMsMjQuOTQ1IDE3OC45NDUsMjQuOTQ1IDE4MS42MDIsMjguMjQyIDE4MS42MDIsMzQuODM2IFogTTIxMC45OTIsNDYuNzg5IEMgMjEwLjk5Miw1MS4yNDIgMjA5LjcwMyw1NC42OTEgMjA3LjEyNSw1Ny4xMzcgMjA0LjU0Nyw1OS41ODIgMjAwLjgxMyw2MC44MDUgMTk1LjkyMiw2MC44MDUgMTkyLjY4OCw2MC44MDUgMTkwLjEyNSw2MC4zNDQgMTg4LjIzNCw1OS40MjIgTDE4OC4yMzQsNTMuMTg4IEMgMTkwLjcwMyw1NC42MjUgMTkzLjE5NSw1NS4zNDQgMTk1LjcxMSw1NS4zNDQgMTk4LjIxMSw1NS4zNDQgMjAwLjE0OCw1NC42ODQgMjAxLjUyMyw1My4zNjMgMjAyLjg5OCw1Mi4wNDMgMjAzLjU4Niw1MC4yNSAyMDMuNTg2LDQ3Ljk4NCBMMjAzLjU4Niw0Ni4wODYgTDIwMy40OTIsNDYuMDg2IEMgMjAxLjgwNSw0OC43NzMgMTk5LjMxMyw1MC4xMTcgMTk2LjAxNiw1MC4xMTcgMTkyLjk1Myw1MC4xMTcgMTkwLjUyMyw0OS4wMzkgMTg4LjcyNyw0Ni44ODMgMTg2LjkzLDQ0LjcyNyAxODYuMDMxLDQxLjgzNiAxODYuMDMxLDM4LjIxMSAxODYuMDMxLDM0LjE0OCAxODcuMDMxLDMwLjkyMiAxODkuMDMxLDI4LjUzMSAxOTEuMDMxLDI2LjE0MSAxOTMuNjY0LDI0Ljk0NSAxOTYuOTMsMjQuOTQ1IDE5OS44NTIsMjQuOTQ1IDIwMi4wMzksMjYuMDcgMjAzLjQ5MiwyOC4zMiBMMjAzLjU4NiwyOC4zMiBMMjAzLjU4NiwyNS41MzEgTDIxMC45OTIsMjUuNTMxIFogTTIwMy42OCwzOCBMMjAzLjY4LDM2LjEwMiBDIDIwMy42OCwzNC41ODYgMjAzLjIzMSwzMy4yOTMgMjAyLjMzMiwzMi4yMjMgMjAxLjQzNCwzMS4xNTIgMjAwLjI2NiwzMC42MTcgMTk4LjgyOCwzMC42MTcgMTk3LjE4OCwzMC42MTcgMTk1Ljg5OCwzMS4yNTggMTk0Ljk2MSwzMi41MzkgMTk0LjAyMywzMy44MiAxOTMuNTU1LDM1LjYyNSAxOTMuNTU1LDM3Ljk1MyAxOTMuNTU1LDM5Ljk1MyAxOTQsNDEuNTM1IDE5NC44OTEsNDIuNjk5IDE5NS43ODEsNDMuODYzIDE5Nyw0NC40NDUgMTk4LjU0Nyw0NC40NDUgMjAwLjA3OCw0NC40NDUgMjAxLjMxNiw0My44NTUgMjAyLjI2Miw0Mi42NzYgMjAzLjIwNyw0MS40OTYgMjAzLjY4LDM5LjkzOCAyMDMuNjgsMzggWiIvPjxjaXJjbGUgY3g9IjIyMy45OTIiIGN5PSI0NyIgcj0iNC4xIiBmaWxsPSIjNDYzN0YwIi8+PC9nPjwvc3ZnPg0K" alt="tu landing.">
+    <h1>Entrega de propuestas de <strong>logo, paleta y dominio</strong></h1>
+    <p><span contenteditable="true" aria-label="Nombre del proyecto">Nombre del proyecto</span> · Anexo final</p>
+    <i class="orbit" aria-hidden="true"></i><i class="orbit mint" aria-hidden="true"></i><span class="window back" aria-hidden="true"></span><span class="window" aria-hidden="true">•••</span><span class="window phone" aria-hidden="true"></span><span class="motif" aria-hidden="true">✦</span>
+  </header>
+  <section class="panel" id="logo">
+    <div class="heading"><span class="icon" aria-hidden="true">◇</span><h2>Logo final</h2></div>
+    <div class="logos">
+      <figure class="application"><img id="primary-logo" alt="Logo principal del proyecto" hidden><span class="upload-note">Cargar logo principal</span><figcaption>Firma principal · fondo claro</figcaption></figure>
+      <figure class="application dark" id="inverse-card" hidden><img id="inverse-logo" alt="Logo invertido del proyecto"><figcaption>Firma invertida · fondo oscuro</figcaption></figure>
+    </div>
+    <p class="desc" contenteditable="true">Describe aquí el logo final y cómo usar sus variantes.</p>
+  </section>
+  <section class="panel colors" id="paleta">
+    <div class="heading"><span class="icon" aria-hidden="true">◐</span><h2>Paleta aplicada</h2></div>
+    <div class="swatches">
+      <div class="swatch" style="--fill:#4637F0"><i></i><b contenteditable="true">Ultramar</b><span contenteditable="true" class="hex">#4637F0</span><small contenteditable="true">Acciones</small></div>
+      <div class="swatch" style="--fill:#192348"><i></i><b contenteditable="true">Tinta</b><span contenteditable="true" class="hex">#192348</span><small contenteditable="true">Texto y títulos</small></div>
+      <div class="swatch" style="--fill:#397D65"><i></i><b contenteditable="true">Verde</b><span contenteditable="true" class="hex">#397D65</span><small contenteditable="true">Acentos</small></div>
+      <div class="swatch" style="--fill:#E4F5ED"><i></i><b contenteditable="true">Menta</b><span contenteditable="true" class="hex">#E4F5ED</span><small contenteditable="true">Fondos de apoyo</small></div>
+      <div class="swatch" style="--fill:#F9F8FF"><i></i><b contenteditable="true">Lavanda</b><span contenteditable="true" class="hex">#F9F8FF</span><small contenteditable="true">Secciones</small></div>
+      <div class="swatch" style="--fill:#FFFFFF"><i></i><b contenteditable="true">Blanco</b><span contenteditable="true" class="hex">#FFFFFF</span><small contenteditable="true">Tarjetas</small></div>
+    </div>
+  </section>
+  <section class="panel domain" id="dominio">
+    <div class="heading"><span class="icon" aria-hidden="true">↗</span><h2>Dominio recomendado</h2></div>
+    <i class="mini" aria-hidden="true">•••</i><i class="mini mint" aria-hidden="true">↗</i><span class="motif" aria-hidden="true">✦</span>
+    <div class="address"><span aria-hidden="true">⌕</span><b contenteditable="true" aria-label="Dominio recomendado">tu-dominio.mx</b><i aria-hidden="true">↗</i></div>
+    <p class="desc" contenteditable="true">Seleccionamos este dominio por su relación con el proyecto, facilidad de recordar y costo de registro y renovación.</p>
+    <p class="desc"><span contenteditable="true">Disponibilidad y fecha de consulta: por confirmar.</span> Puedes registrarlo en <a href="https://www.namecheap.com/domains/">Namecheap</a> u otro proveedor. Revisa el precio de renovación antes de comprar.</p>
+  </section>
+  <footer><span>Tu Landing</span><span>Anexo final</span></footer>
+</main>
+<script>
+const editor = document.getElementById('editor');
+const names = { logo: 'logo', paleta: 'paleta', dominio: 'dominio' };
+const checks = [...editor.querySelectorAll('input[type=checkbox]')];
+const pendingImages = new Map();
+const statusLine = document.getElementById('editor-status');
+function updateSections() {
+  const active = checks.filter(check => check.checked).map(check => names[check.value]);
+  for (const check of checks) document.getElementById(check.value).hidden = !check.checked;
+  const title = active.length ? new Intl.ListFormat('es-MX').format(active) : 'identidad digital';
+  document.querySelector('h1').innerHTML = 'Entrega de propuestas de <strong>' + (active.length ? title : 'identidad digital') + '</strong>';
+  document.getElementById('print').disabled = active.length === 0;
+}
+for (const check of checks) check.addEventListener('change', updateSections);
+document.getElementById('print').addEventListener('click', () => window.print());
+document.getElementById('save-copy').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await Promise.all(pendingImages.values());
+    const copy = document.documentElement.cloneNode(true);
+    const savedChecks = copy.querySelectorAll('input[type=checkbox]');
+    checks.forEach((check, index) => savedChecks[index].toggleAttribute('checked', check.checked));
+    copy.querySelector('#save-copy').removeAttribute('disabled');
+    const savedStatus = copy.querySelector('#editor-status');
+    savedStatus.hidden = true;
+    savedStatus.textContent = '';
+    const project = document.querySelector('[aria-label="Nombre del proyecto"]').textContent.trim();
+    const filename = project.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'proyecto';
+    const file = new Blob(['<!doctype html>\n', copy.outerHTML], {type:'text/html;charset=utf-8'});
+    const download = document.createElement('a');
+    const url = URL.createObjectURL(file);
+    download.href = url;
+    download.download = 'entrega-editable-' + filename + '.html';
+    document.body.append(download);
+    download.click();
+    download.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    statusLine.textContent = 'Se generó la copia editable. Ábrela en el navegador para continuar.';
+  } catch {
+    statusLine.textContent = 'No se pudo guardar la copia. Revisa las imágenes y vuelve a intentar.';
+  } finally {
+    statusLine.hidden = false;
+    button.disabled = false;
+  }
+});
+for (const side of ['primary', 'inverse']) {
+  const input = document.getElementById(side + '-file');
+  const logo = document.getElementById(side + '-logo');
+  input.addEventListener('change', () => {
+    const selected = input.files[0];
+    if (!selected) return;
+    const reader = new FileReader();
+    const pending = new Promise((resolve, reject) => {
+      reader.addEventListener('load', () => {
+        if (pendingImages.get(side) === pending) {
+          logo.src = reader.result;
+          logo.hidden = false;
+          if (side === 'primary') document.querySelector('.upload-note').hidden = true;
+          if (side === 'inverse') {
+            document.getElementById('inverse-card').hidden = false;
+            document.querySelector('.logos').classList.add('has-inverse');
+          }
+        }
+        resolve();
+      });
+      reader.addEventListener('error', () => reject(reader.error));
+    });
+    pendingImages.set(side, pending);
+    pending.catch(() => {
+      statusLine.textContent = 'No se pudo cargar ese logo. Selecciona otra imagen.';
+      statusLine.hidden = false;
+    });
+    reader.readAsDataURL(selected);
+  });
+}
+for (const hex of document.querySelectorAll('.hex')) {
+  const card = hex.closest('.swatch');
+  hex.addEventListener('input', () => {
+    const value = hex.textContent.trim();
+    if (/^#[0-9a-f]{6}$/i.test(value)) card.style.setProperty('--fill', value);
+  });
+  hex.addEventListener('blur', () => {
+    hex.textContent = card.style.getPropertyValue('--fill').toUpperCase();
+  });
+}
+updateSections();
+</script>
+</body>
+</html>
+

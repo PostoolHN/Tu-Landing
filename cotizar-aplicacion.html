@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cotiza tu aplicación web | tu landing.</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="landing.css">
+<script src="cotizar-aplicacion.js" defer></script>
+</head>
+<body class="home">
+<main class="application-preview">
+  <p><a href="landing.html#paquetes">Volver a paquetes</a></p>
+  <section class="panel">
+    <h1>Cotiza tu aplicación web</h1>
+    <p>Describe tu proyecto para preparar una solicitud de evaluación de alcance, precio y plazo.</p>
+    <details class="quote-scope">
+      <summary>Condiciones de la cotización a medida</summary>
+      <p>Revisa las funciones, el plazo y el precio más IVA en tu propuesta antes de confirmarla. Licencias, hosting y servicios externos se detallarán por separado cuando apliquen.</p>
+    </details>
+    <form id="application-form">
+      <label class="field">Nombre o empresa<input name="nombre" required maxlength="120"></label>
+      <label class="field">Correo de contacto<input name="correo" type="email" required maxlength="160"></label>
+      <label class="field">¿Qué quieres resolver?<textarea name="objetivo" required rows="3" maxlength="2000"></textarea></label>
+      <label class="field">¿Quién la usará y qué debe poder hacer?<textarea name="funciones" required rows="4" maxlength="3000"></textarea></label>
+      <label class="field">Sistemas que debe conectar, presupuesto o fecha deseada (opcional)<textarea name="datos" rows="3" maxlength="2000"></textarea></label>
+      <button type="submit">Revisar solicitud</button>
+    </form>
+    <p class="help">Vista local. Puedes revisar tu solicitud y descargar una copia.</p>
+  </section>
+  <section class="panel" id="application-summary" hidden>
+    <h2 tabindex="-1">Resumen de la solicitud</h2>
+    <pre></pre>
+    <button type="button" id="application-download">Descargar solicitud</button>
+  </section>
+</main>
+</body>
+</html>

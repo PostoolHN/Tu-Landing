@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Seguimiento | Tu Landing</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/landing.css">
+<script src="/proyectos-demo.js" defer></script>
+<script src="/flujo-local.js" defer></script>
+</head>
+<body class="home">
+<main class="email-preview">
+<article class="panel email-card">
+  <span class="brand-word brand-emphasis">tu <b>landing</b><i>.</i></span>
+  <h1 id="heading">Mi proyecto</h1>
+  <p id="project-access-back" hidden><a href="/mi-proyecto.html">← Regresar a Mi proyecto</a></p>
+  <p id="order"></p>
+  <p id="status" role="status" tabindex="-1">Cargando…</p>
+  <div id="workflow" hidden>
+    <p id="version" tabindex="-1"></p>
+    <p id="preparation-guidance" hidden>Tu primera propuesta aparecerá aquí cuando esté lista para revisión.</p>
+    <p id="workflow-deadline" hidden></p>
+    <p id="first-proposal-deadline" hidden>
+      <strong>Fecha límite de la primera propuesta</strong><br>
+      <span id="first-proposal-due"></span>
+    </p>
+    <p id="delivery-status" hidden></p>
+    <p id="publication-link-row" hidden><a id="publication-link" target="_blank" rel="noopener">Abrir landing publicada ↗</a></p>
+    <section id="work-version" aria-labelledby="work-version-title" hidden>
+      <h2 id="work-version-title">Versión de trabajo</h2>
+      <p id="work-version-note" class="help"></p>
+      <form id="draft-form">
+        <label class="field">Cargar propuesta de trabajo (.html)
+          <input name="draft" type="file" accept=".html,.htm,text/html" aria-describedby="draft-feedback">
+        </label>
+        <details class="field">
+          <summary>Pegar HTML en vez de adjuntar</summary>
+          <label class="field">HTML del borrador<textarea name="draftHtml" rows="5" style="resize:none"></textarea></label>
+        </details>
+        <button>Guardar borrador</button>
+        <p id="draft-feedback" class="help" role="status" tabindex="-1">HTML de hasta 1 MiB. Pulsa «Guardar borrador» para generar la liga privada.</p>
+      </form>
+      <p id="saved-draft-version" class="help" hidden></p>
+      <p><a id="draft-preview" target="_blank" rel="noopener" hidden>Revisar borrador privado ↗</a></p>
+      <button id="publish" type="button" hidden>Enviar propuesta</button>
+    </section>
+    <section id="shopify-handoff" hidden>
+      <h2>Transferencia de Shopify</h2>
+      <p id="shopify-status"></p>
+      <p id="shopify-dashboard-row" hidden><a href="https://dev.shopify.com/dashboard" target="_blank" rel="noopener">Abrir Dev Dashboard ↗</a></p>
+      <button id="shopify-invite" type="button" hidden>Registrar invitación enviada</button>
+      <button id="shopify-resume" type="button" hidden>Solicitar reenvío de invitación</button>
+      <button id="shopify-accept" type="button" hidden>Registrar aceptación verificada</button>
+      <button id="shopify-deliver" type="button" hidden>Confirmar entrega de Shopify</button>
+      <p id="shopify-guide-row" hidden><a href="/guia-contenido-entrega.html#shopify">Abrir guía de Shopify ↗</a></p>
+    </section>
+    <div id="delivery-downloads" hidden>
+      <p><a id="delivery-zip" class="preview-action">Descargar archivos de mi landing (.zip)</a></p>
+      <p><a id="delivery-guide">Descargar guía de publicación (.txt)</a></p>
+    </div>
+    <section id="final-delivery-downloads" hidden>
+      <h2>Documentos de entrega final</h2>
+      <ul id="final-delivery-download-list"></ul>
+    </section>
+    <p id="published-row"><a id="published" target="_blank" rel="noopener" hidden>Ver propuesta enviada ↗</a></p>
+    <section id="client-review-actions" class="client-review-actions" aria-labelledby="client-review-title" hidden>
+      <h2 id="client-review-title">Revisa tu propuesta</h2>
+      <div id="client-review-buttons" class="client-review-buttons"></div>
+      <details id="client-adjustments" hidden><summary>Pedir ajustes</summary></details>
+    </section>
+    <details id="client-start-guide" hidden>
+      <summary>Guía de revisión y entrega</summary>
+      <ol>
+        <li><strong>Revisión.</strong> Abre la propuesta publicada y compárala con lo acordado.</li>
+        <li><strong>Aprobación o cambios.</strong> Aprueba la propuesta si está lista o usa las rondas de ajustes de tu paquete.</li>
+        <li id="client-guide-delivery"></li>
+      </ol>
+    </details>
+    <details id="received-quote" open hidden>
+      <summary>Cotización recibida</summary>
+      <p class="help">Son los datos guardados con el pedido. Debajo están los archivos adjuntos y las acciones de Seguimiento.</p>
+      <dl id="received-quote-fields"></dl>
+      <h2 id="received-copy-heading" hidden>Contenido de las secciones</h2>
+      <dl id="received-copy-fields"></dl>
+    </details>
+    <button id="refresh" type="button" class="secondary">Actualizar seguimiento</button>
+    <h2 id="files-heading" hidden>Archivos del proyecto</h2>
+    <ul id="files"></ul>
+    <section id="admin-actions" hidden>
+      <p id="admin-next-action" hidden><strong>Siguiente acción</strong><br><span></span></p>
+      <p><a id="back-to-order">Abrir ficha del pedido ↗</a></p>
+      <p><a id="client-link">Abrir Mi proyecto del cliente ↗</a></p>
+      <p id="proposal-email-row" hidden><a id="proposal-email" target="_blank" rel="noopener">Ver correo de propuesta de prueba ↗</a></p>
+      <p id="delivery-email-row" hidden><a id="delivery-email" target="_blank" rel="noopener">Ver correo de entrega de prueba ↗</a></p>
+      <section id="test-email-outbox" hidden aria-labelledby="test-email-title">
+        <h2 id="test-email-title">Bandeja de correos de prueba</h2>
+        <p id="test-email-mode" class="help">Los avisos se registran automáticamente en la vista de prueba.</p>
+        <ul id="test-email-list"></ul>
+      </section>
+      <section id="deadline-notices" hidden>
+        <h2>Avisos de vencimiento</h2>
+        <ul id="deadline-notice-list"></ul>
+      </section>
+      <h2 id="request-files-heading">Solicitar archivos al cliente (opcional)</h2>
+      <form id="request-files-form">
+        <label class="field">Archivo específico e indicaciones (opcional)
+          <textarea name="description" rows="2" maxlength="500" style="resize:none" placeholder="Déjalo vacío para solicitar todos los materiales."></textarea>
+        </label>
+        <button id="request-files" type="submit" class="secondary">Habilitar liga de carga</button>
+      </form>
+      <p id="material-request-actions" hidden>
+        <a id="material-request-link" target="_blank" rel="noopener">Abrir liga de carga del cliente ↗</a>
+        · <a id="material-request-email" target="_blank" rel="noopener">Ver correo de solicitud de prueba ↗</a>
+      </p>
+      <button id="confirm-files" type="button" class="secondary">Confirmar materiales completos</button>
+      <p id="confirmed-materials" hidden>Materiales completos confirmados.</p>
+      <h2>Ajustes del cliente</h2>
+      <p id="adjustments" style="white-space:pre-wrap"></p>
+      <p id="issue-for-admin" hidden></p>
+      <form id="final-delivery-files" hidden>
+        <h2>Entrega final · PDF y logo</h2>
+        <p class="help">Incluye en el PDF la guía y las propuestas acordadas. Adjunta aparte los archivos del logo creado para este pedido. Máximo 3 MiB por archivo.</p>
+        <label class="field">PDF de entrega<input name="pdf" type="file" accept=".pdf,application/pdf"></label>
+        <label id="final-logo-field" class="field">Archivos del logo (hasta tres)<input name="logos" type="file" accept=".svg,.png,.jpg,.jpeg,.webp" multiple></label>
+        <button>Guardar archivos de entrega</button>
+        <p id="final-delivery-feedback" class="help" role="status" tabindex="-1"></p>
+        <ul id="final-delivery-saved"></ul>
+      </form>
+      <form id="delivery-quality" hidden>
+        <h2>Control de calidad de entrega</h2>
+        <p id="delivery-quality-status"></p>
+        <p><label><input name="contentChecked" type="checkbox" required> Revisé la versión aprobada y los cambios acordados</label></p>
+        <p><label><input name="handoffChecked" type="checkbox" required> Revisé la entrega y su guía</label></p>
+        <p id="fallback-quality" hidden><label><input name="fallbackReady" type="checkbox"> Revisé el ZIP y la guía para entregarlos si vence el plazo</label></p>
+        <button>Guardar control de calidad</button>
+      </form>
+      <section id="zip-handoff" hidden>
+        <h2>Entrega por ZIP</h2>
+        <p>El paquete incluye la versión aprobada de la landing y su guía de publicación.</p>
+        <button id="confirm-delivery" type="button">Confirmar entrega y habilitar descarga</button>
+      </section>
+      <form id="assisted-handoff" hidden>
+        <h2>Publicación asistida</h2>
+        <p>Configura la publicación en el alojamiento y revisa que abra en el dominio indicado.</p>
+        <label class="field">URL publicada<input name="url" type="url" required placeholder="https://minegocio.mx"></label>
+        <label><input name="verified" type="checkbox" required> Comprobé que abre la versión aprobada</label>
+        <button>Confirmar publicación y entrega</button>
+      </form>
+    </section>
+    <p id="upload-closed" hidden>Esta liga de carga ya no está disponible. Consulta el estado del pedido en Mi proyecto.</p>
+    <form id="upload-form" hidden>
+      <p id="upload-request-description" hidden></p>
+      <label class="field">Adjunta los archivos solicitados<input name="attachments" type="file" multiple required></label>
+      <button>Enviar archivos</button>
+    </form>
+    <form id="adjust-form" hidden>
+      <label class="field">Describe tus ajustes<textarea name="notes" maxlength="4000" rows="5" required></textarea></label>
+      <button>Enviar mi ronda de ajustes</button>
+    </form>
+    <p id="issue-pending" hidden>Recibimos tu reporte. El plazo de revisión se reanudará al publicar la corrección.</p>
+    <details id="issue-panel" hidden>
+      <summary>Reportar un error en la propuesta</summary>
+      <form id="issue-form">
+        <label class="field">Describe el error encontrado<textarea name="notes" maxlength="4000" rows="4" required style="resize:none"></textarea></label>
+        <button>Enviar reporte</button>
+      </form>
+    </details>
+    <button id="approve" type="button" hidden>Aprobar esta propuesta</button>
+    <form id="delivery-route" hidden>
+      <label class="field">¿Cómo quieres recibir tu landing?
+        <select name="route" required>
+          <option value="">Elige una opción</option>
+          <option value="self">Recibir el ZIP y publicarla por mi cuenta</option>
+          <option value="assisted">Solicitar que Tu Landing la publique</option>
+        </select>
+      </label>
+      <button>Guardar forma de entrega</button>
+    </form>
+    <form id="publication-domain" hidden>
+      <label class="field">Dominio donde quieres publicar<input name="domain" required maxlength="253" placeholder="minegocio.mx"></label>
+      <button>Guardar dominio</button>
+    </form>
+    <section id="delivery-support" hidden>
+      <h2>Soporte de entrega</h2>
+      <p id="support-status"></p>
+      <ul id="support-submissions"></ul>
+      <form id="support-upload" hidden>
+        <label class="field">Documentos o contenido pendiente<input name="attachments" type="file" multiple required></label>
+        <label class="field">Indicaciones (opcional)<textarea name="notes" maxlength="4000" rows="3"></textarea></label>
+        <button>Enviar contenido pendiente</button>
+      </form>
+    </section>
+  </div>
+</article>
+</main>
+<dialog id="workflow-confirm" aria-labelledby="workflow-confirm-title" aria-describedby="workflow-confirm-message">
+  <h2 id="workflow-confirm-title">Confirma la acción</h2>
+  <p id="workflow-confirm-message"></p>
+  <form method="dialog" class="actions">
+    <button type="submit" value="cancel" class="secondary" autofocus>Cancelar</button>
+    <button type="submit" value="confirm">Confirmar</button>
+  </form>
+</dialog>
+</body>
+</html>

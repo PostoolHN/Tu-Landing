@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ubicación y contacto | Ejemplo de Tu Landing</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="landing.css">
+  <style>
+    body{background:#f5f3fb;color:#211b3d}
+    main{max-width:960px;margin:auto;padding:24px 16px}
+    .map-preview-nav{display:flex;justify-content:space-between;gap:10px;margin-bottom:18px;font-size:.85rem}
+    .map-contact{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);overflow:hidden;border:1px solid #e3daf5;border-radius:20px;background:#fff;box-shadow:0 10px 30px #29206812}
+    .map-contact-info{padding:clamp(20px,4vw,42px)}
+    .map-contact-info h1{margin:6px 0 12px;line-height:1.05;letter-spacing:-.035em;font-size:clamp(1.8rem,5vw,3rem)}
+    .map-contact-info address{font-style:normal;margin:18px 0;color:#514667}
+    .map-contact-info .home-button{display:inline-block}
+    .map-illustration{position:relative;display:grid;place-items:center;min-height:265px;overflow:hidden;background:#dcece4}
+    .map-illustration::before{content:"";position:absolute;inset:-35%;transform:rotate(-19deg);background:linear-gradient(90deg,transparent 38%,#fbfaf5 38% 44%,transparent 44%),linear-gradient(0deg,transparent 52%,#fbfaf5 52% 60%,transparent 60%),repeating-linear-gradient(90deg,#f6f4ed 0 4px,transparent 4px 52px),repeating-linear-gradient(0deg,#f6f4ed 0 4px,transparent 4px 43px)}
+    .map-place{position:relative;display:grid;justify-items:center;gap:10px}
+    .map-pin{width:38px;height:38px;display:grid;place-items:center;background:#5136d9;border-radius:50% 50% 50% 8px;rotate:-45deg;box-shadow:0 6px 16px #34238f55}
+    .map-pin::after{content:"";width:11px;height:11px;border-radius:50%;background:white}
+    .map-place strong{padding:5px 11px;border-radius:8px;background:white;color:#352477}
+    .map-note{position:absolute;bottom:8px;right:10px;background:#ffffffed;color:#514667;padding:2px 6px;border-radius:4px;font-size:.7rem}
+    @media(max-width:620px){.map-contact{grid-template-columns:minmax(0,1fr)}.map-illustration{min-height:200px}}
+  </style>
+</head>
+<body class="home">
+  <main>
+    <nav class="map-preview-nav" aria-label="Vistas del ejemplo"><span>Ejemplo de Tu Landing</span><a href="vista-movil.html?vista=mapa" target="_top">Ver en celular</a></nav>
+    <section class="map-contact" aria-labelledby="map-contact-title">
+      <div class="map-contact-info">
+        <strong>Café Brújula</strong>
+        <h1 id="map-contact-title">Ubicación y horarios de atención</h1>
+        <p>Café de especialidad y pan hecho en casa.</p>
+        <address>Plaza Río de Janeiro, Roma Norte<br>Ciudad de México</address>
+        <a class="home-button" href="https://www.google.com/maps/search/?api=1&amp;query=Plaza+R%C3%ADo+de+Janeiro+Roma+Norte+Ciudad+de+M%C3%A9xico" target="_blank" rel="noopener">Cómo llegar ↗</a>
+      </div>
+      <div class="map-illustration" aria-label="Ilustración de la ubicación de ejemplo" role="img">
+        <div class="map-place"><span class="map-pin"></span><strong>Plaza Río de Janeiro</strong></div>
+        <span class="map-note">Mapa ilustrativo</span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

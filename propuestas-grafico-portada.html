@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuestas gráficas de portada | Tu Landing</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="landing.css">
+<style>
+  .graphic-gallery{width:min(1160px,calc(100% - 32px));margin:32px auto 60px}
+  .graphic-gallery header{margin-bottom:22px}
+  .graphic-gallery h1{margin:10px 0 4px;font-size:clamp(2rem,5vw,3.2rem);letter-spacing:-.045em}
+  .graphic-gallery h2{margin:26px 0 10px}
+  .graphic-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  .idea-card{overflow:hidden;background:white;border:1px solid #e2ddff;border-radius:16px}
+  .idea-card h3{margin:0 14px 5px;font-size:1.05rem}
+  .idea-card p{margin:0 14px 15px;color:#505978;font-size:.88rem}
+  .idea-art{position:relative;display:grid;place-items:center;aspect-ratio:1.5;background:linear-gradient(145deg,#faf8ff,#f0edff 72%,#e4f5ed);overflow:hidden}
+  .graphic-gallery .idea-art .hero-graphic{max-width:299px;width:91%;aspect-ratio:1.45}
+  .graphic-gallery [data-bar-tone] .graphic-window-front>div:first-of-type{background:var(--comparison-bar)}
+  [data-bar-tone="menta"]{--comparison-bar:linear-gradient(100deg,#bce7d7,#91c9b5)}
+  [data-bar-tone="lavanda"]{--comparison-bar:linear-gradient(100deg,#c6b9ef,#a99bdd)}
+  [data-bar-tone="petroleo"]{--comparison-bar:linear-gradient(100deg,#557a86,#6b9696)}
+  .add-detail{position:absolute;inset:0;z-index:2;pointer-events:none}
+  .add-detail i,.add-detail b{position:absolute;display:block}
+  .add-dock i{right:7%;top:19%;width:22%;padding:8px 7px;background:#fff;border:1px solid #ad9ef2;border-radius:9px;box-shadow:0 7px 15px #4025a522}
+  .add-dock i span{display:block;height:4px;margin:4px 0;border-radius:4px;background:#cec3ff}
+  .add-dock i span:nth-child(2){width:70%;background:#72baa2}
+  .add-dock b{bottom:19%;left:7%;width:17%;height:8%;background:#d8f0e5;border:1px solid #78b49a;border-radius:12px}
+  .add-path i{inset:7% 10%;border:1px dashed #8c81e4;border-radius:50%;transform:rotate(-16deg)}
+  .add-path b{width:13px;height:13px;border:2px solid #69aa93;border-radius:50%;background:#e4f5ed}
+  .add-path b:nth-child(2){top:10%;right:23%}.add-path b:nth-child(3){bottom:12%;left:19%}
+  .add-path b:nth-child(4){bottom:15%;right:10%;border-radius:3px;transform:rotate(25deg)}
+  .add-grid{background:linear-gradient(#b9aceb30 1px,transparent 1px),linear-gradient(90deg,#b9aceb30 1px,transparent 1px);background-size:18px 18px;mask-image:radial-gradient(ellipse,#000 40%,transparent 78%);z-index:0}
+  .add-measures i{top:11%;left:19%;right:14%;border-top:1px dashed #8f7ae2}
+  .add-measures i::after{content:"";position:absolute;top:-3px;right:0;width:6px;height:6px;background:#65a88e}
+  .add-measures b{bottom:13%;right:16%;width:25%;height:12%;background:repeating-linear-gradient(90deg,#a991ed 0 1px,transparent 1px 7px);border-bottom:2px solid #76b59b}
+  .tile-art,.stack-art,.orbit-art{position:relative;width:76%;height:75%}
+  .tile-art{display:grid;grid-template-columns:1.1fr .8fr;grid-template-rows:1fr .65fr;gap:9px;transform:rotate(-5deg)}
+  .tile-art i{display:block;border:1px solid #a99af3;border-radius:12px;background:#fff;box-shadow:0 8px 14px #38249721}
+  .tile-art i:first-child{grid-row:span 2;background:linear-gradient(150deg,#5b3dec,#7e66f5)}
+  .tile-art i:first-child::after{content:"";display:block;width:58%;height:32%;margin:42% 18% 0;border-radius:7px;background:repeating-linear-gradient(180deg,#f7f3ff 0 4px,transparent 4px 12px)}
+  .tile-art i:nth-child(2){background:linear-gradient(140deg,#e4f5ed,#a3dbc6)}
+  .tile-art i:last-child{background:repeating-linear-gradient(145deg,#fff 0 10px,#e8e0ff 10px 13px)}
+  .stack-art i{position:absolute;inset:6% 13%;border:1px solid #b29cf4;border-radius:13px;box-shadow:0 12px 20px #432aa12a}
+  .stack-art i:nth-child(1){transform:rotate(-19deg);background:#b6e5d6}
+  .stack-art i:nth-child(2){transform:rotate(14deg);background:#b9a8fc}
+  .stack-art i:nth-child(3){transform:rotate(-3deg);background:white;padding:12%}
+  .stack-art i:nth-child(3)::before{content:"";display:block;height:49%;border-radius:6px;background:linear-gradient(120deg,#512de4,#a999ff)}
+  .stack-art i:nth-child(3)::after{content:"";display:block;width:65%;height:28%;margin-top:9%;background:repeating-linear-gradient(180deg,#c9bbff 0 3px,transparent 3px 10px)}
+  .orbit-art{display:grid;place-items:center}
+  .orbit-art::before,.orbit-art::after{content:"";position:absolute;inset:13% 2%;border:1px dashed #927ce8;border-radius:50%;transform:rotate(-24deg)}
+  .orbit-art::after{inset:22% -5%;border-color:#7fb5a4;transform:rotate(22deg)}
+  .orbit-art i{z-index:1;display:grid;place-items:center;width:56%;aspect-ratio:1.25;border-radius:13px;background:#5b3dec;color:white;font-size:clamp(1.2rem,4vw,2.1rem);font-style:normal;font-weight:800;box-shadow:0 12px 24px #4329a340;transform:rotate(-7deg)}
+  .orbit-art b{position:absolute;z-index:2;width:18%;aspect-ratio:1;border:1px solid #9b85ed;border-radius:8px;background:#fff;transform:rotate(12deg)}
+  .orbit-art b:nth-child(2){top:5%;left:16%;background:#b6e5d6;border-color:#78b49a}
+  .orbit-art b:nth-child(3){bottom:9%;right:9%}.orbit-art b:nth-child(4){top:16%;right:2%;width:8%;border-radius:50%;background:#ddd2ff}
+  @media(max-width:860px){.graphic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:540px){.graphic-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body class="home" data-graphic="ventanas">
+<main class="graphic-gallery">
+  <header>
+    <a class="project-access-back" href="landing.html">← Ver portada actual</a>
+    <h1>Propuestas para el gráfico de portada</h1>
+  </header>
+  <section id="tonos-de-barra" aria-labelledby="bar-tones-title">
+    <h2 id="bar-tones-title">Tres tonos para la barra central</h2>
+    <h3>Panel flotante</h3>
+    <div class="graphic-grid" data-tone-grid="floating"></div>
+    <h3>Retícula y guías</h3>
+    <div class="graphic-grid" data-tone-grid="grid"></div>
+  </section>
+  <section aria-labelledby="conservar-ventanas">
+    <h2 id="conservar-ventanas">Ampliar Ventanas compactas</h2>
+    <div class="graphic-grid">
+      <article class="idea-card" data-tone-source="floating"><div class="idea-art" data-addition aria-hidden="true"><div class="add-detail add-dock"><i><span></span><span></span><span></span></i><b></b></div></div><h3>Panel flotante</h3><p>Una tarjeta lateral y un acento menta dan más profundidad al conjunto.</p></article>
+      <article class="idea-card"><div class="idea-art" data-addition aria-hidden="true"><div class="add-detail add-path"><i></i><b></b><b></b><b></b></div></div><h3>Trayectoria punteada</h3><p>Una línea y tres puntos verdes conectan el espacio alrededor de las ventanas.</p></article>
+      <article class="idea-card" data-tone-source="grid"><div class="idea-art" data-addition aria-hidden="true"><div class="add-detail add-grid"></div><div class="add-detail add-measures"><i></i><b></b></div></div><h3>Retícula y guías</h3><p>Una cuadrícula tenue y marcas de medida evocan una mesa de diseño.</p></article>
+    </div>
+  </section>
+  <section aria-labelledby="nuevas-composiciones">
+    <h2 id="nuevas-composiciones">Diseños nuevos</h2>
+    <div class="graphic-grid">
+      <article class="idea-card"><div class="idea-art" aria-hidden="true"><div class="tile-art"><i></i><i></i><i></i></div></div><h3>Mosaico de bloques</h3><p>Tres módulos de distinto tamaño representan las secciones de una landing.</p></article>
+      <article class="idea-card"><div class="idea-art" aria-hidden="true"><div class="stack-art"><i></i><i></i><i></i></div></div><h3>Capas de página</h3><p>Una página blanca, con su portada en ultramar, destaca sobre dos planos de color.</p></article>
+      <article class="idea-card"><div class="idea-art" aria-hidden="true"><div class="orbit-art"><i>tl.</i><b></b><b></b><b></b></div></div><h3>Marca en órbita</h3><p>El monograma concentra la atención y los módulos de la página giran a su alrededor.</p></article>
+    </div>
+  </section>
+</main>
+<template id="compact-window-art"><div class="hero-graphic"><div class="hero-graphic-motifs"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="graphic-art graphic-windows">
+        <div class="graphic-guides"><span></span><span></span></div>
+        <div class="graphic-window graphic-window-back"><span></span><span></span><span></span><div></div><div></div></div>
+        <div class="graphic-window graphic-window-front">
+          <span></span><span></span><span></span><div></div><div></div>
+          <div class="graphic-window-cards"><span></span><span></span><span></span></div>
+        </div>
+        <div class="graphic-marker">✓</div>
+        <div class="graphic-orbit"></div>
+        <div class="graphic-phone"><span></span><span></span><span></span></div>
+        <div class="graphic-cursor"></div>
+        <div class="graphic-node"></div>
+        <div class="graphic-extra graphic-extra-spark"></div>
+        <div class="graphic-extra graphic-extra-frame"></div>
+        <div class="graphic-extra graphic-extra-tabs"><span></span><span></span><span></span></div>
+      </div></div></template>
+<script>
+  const compactWindows = document.querySelector('#compact-window-art');
+  const barTones = [
+    ['menta', 'Verde menta', 'Claro y fresco, con poco peso visual.'],
+    ['lavanda', 'Lavanda suave', 'Conserva la cercanía con el ultramar y baja el contraste.'],
+    ['petroleo', 'Petróleo suave', 'Más profundo, con un matiz entre azul y verde.'],
+  ];
+  for (const grid of document.querySelectorAll('[data-tone-grid]')) {
+    const source = document.querySelector('[data-tone-source="' + grid.dataset.toneGrid + '"]');
+    for (const [tone, label, description] of barTones) {
+      const card = source.cloneNode(true);
+      delete card.dataset.toneSource;
+      card.dataset.barTone = tone;
+      card.querySelector('h3').textContent = label;
+      card.querySelector('p').textContent = description;
+      grid.append(card);
+    }
+  }
+  for (const art of document.querySelectorAll('[data-addition]')) {
+    art.prepend(compactWindows.content.cloneNode(true));
+  }
+</script>
+</body>
+</html>

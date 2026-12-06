@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vista móvil · Tu Landing</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <style>
+    body { margin: 0; padding: 16px 10px; background: #eeebf8; color: #211b3d; font: 15px system-ui, sans-serif; }
+    main { max-width: 390px; margin: auto; }
+    h1 { margin: 0 0 10px; font-size: 16px; }
+    iframe { display: block; width: 100%; height: calc(100dvh - 64px); border: 0; border-radius: 14px; background: white; box-shadow: 0 6px 24px #211b3d22; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Tu Landing en celular</h1>
+    <iframe src="landing.html" title="Vista móvil de Tu Landing"></iframe>
+  </main>
+  <script>
+    if (new URLSearchParams(location.search).get('vista') === 'mapa') {
+      document.querySelector('h1').textContent = 'Bloque de contacto en celular';
+      document.querySelector('iframe').src = 'ejemplo-mapa.html';
+    }
+  </script>
+</body>
+</html>
