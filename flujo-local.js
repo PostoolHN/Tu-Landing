@@ -16,15 +16,19 @@ if (!adminView) {
   byId('client-review-actions').append(byId('issue-panel'), byId('issue-pending'));
   byId('published-row').hidden = true;
   const preview = byId('client-proposal-preview');
+  const previewFrame = byId('client-proposal-frame');
   const published = byId('published');
   published.textContent = 'Ver propuesta enviada';
   published.removeAttribute('target');
   published.addEventListener('click', event => {
     event.preventDefault();
-    byId('client-proposal-frame').src = published.href;
+    previewFrame.src = published.href;
     preview.showModal();
   });
-  preview.addEventListener('close', () => published.focus());
+  preview.addEventListener('close', () => {
+    previewFrame.removeAttribute('src');
+    published.focus();
+  });
 }
 let workflow;
 let working = false;

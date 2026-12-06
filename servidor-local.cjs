@@ -850,7 +850,12 @@ const server = createServer(async (request, response) => {
         const version = admin && url.searchParams.get('draft') === '1' ? record.draft : record.published;
         if (!version) return json(response, 404, { error: 'Aún no hay propuesta disponible.' });
         response.writeHead(200, { 'Content-Type': mime['.html'], 'Cache-Control': 'no-store',
-          'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+          'Content-Security-Policy': [
+            'sandbox allow-scripts', "default-src 'none'", "script-src 'unsafe-inline' data:",
+            "style-src 'unsafe-inline' data:", 'img-src data: blob:', 'font-src data:',
+            'media-src data: blob:', "connect-src 'none'", "form-action 'none'", "base-uri 'none'",
+            "frame-ancestors 'self'",
+          ].join('; '),
           'Referrer-Policy': 'no-referrer' });
         return response.end(version.html);
       }
