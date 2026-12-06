@@ -15,6 +15,16 @@ if (!adminView) {
   byId('client-adjustments').append(byId('adjust-form'));
   byId('client-review-actions').append(byId('issue-panel'), byId('issue-pending'));
   byId('published-row').hidden = true;
+  const preview = byId('client-proposal-preview');
+  const published = byId('published');
+  published.textContent = 'Ver propuesta enviada';
+  published.removeAttribute('target');
+  published.addEventListener('click', event => {
+    event.preventDefault();
+    byId('client-proposal-frame').src = published.href;
+    preview.showModal();
+  });
+  preview.addEventListener('close', () => published.focus());
 }
 let workflow;
 let working = false;
@@ -54,6 +64,7 @@ function workflowUrl(suffix = '', extra = {}) {
 }
 
 function render(data) {
+  const firstRender = !workflow;
   workflow = data;
   byId('heading').textContent = adminView ? 'Ventana de trabajo' : 'Mi proyecto';
   byId('order').textContent = data.folio + ' · ' + data.client + ' · ' + data.plan;
@@ -124,6 +135,9 @@ function render(data) {
   byId('published').hidden = !data.published;
   byId('published').href = workflowUrl('/preview');
   byId('client-review-actions').hidden = adminView || !data.published;
+  if (!adminView && data.published && location.hash === '#client-review-actions' && firstRender) {
+    requestAnimationFrame(() => byId('client-review-actions').scrollIntoView());
+  }
   byId('client-adjustments').hidden = adminView || !data.canRequestChanges;
   const fileItems = data.files.map(({ name, index }) => {
     const item = document.createElement('li');

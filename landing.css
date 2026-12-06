@@ -850,6 +850,11 @@
 .client-review-actions details form{margin-top:14px}
 .client-review-actions textarea{resize:none}
 .client-workspace-page #refresh{margin-block:16px;font-size:.875rem}
+#client-proposal-preview{box-sizing:border-box;width:min(94vw,1160px);max-width:none;border:1px solid var(--border);border-radius:16px;padding:0}
+#client-proposal-preview::backdrop{background:#1923489e}
+#client-proposal-preview header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px}
+#client-proposal-preview h2{margin:0;font-size:1rem}
+#client-proposal-preview iframe{display:block;width:100%;height:72dvh;border:0;border-top:1px solid var(--border)}
 @media(max-width:520px){.client-review-buttons{flex-direction:column;align-items:stretch}}
 .email-options{display:grid;gap:1px;background:#eef0ff;border:1px solid #e1e4ff;border-radius:12px;overflow:hidden;margin-top:18px}
 .email-options p{margin:0;padding:14px 16px;background:#f8f8ff}

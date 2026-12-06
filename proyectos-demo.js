@@ -417,7 +417,7 @@ async function renderServerEmailPreview(type) {
         status.textContent = 'Aún no se ha publicado la versión correspondiente a este aviso.';
         return;
       }
-      action.href = '/api/project/workflow/preview?' + access;
+      action.href = projectUrl + '#client-review-actions';
       const shopify = project.plan === 'Shopify Inicial';
       if (type === 'propuesta') {
         set('#shopify-intro', shopify
