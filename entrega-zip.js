@@ -13,7 +13,10 @@ Pedido ${folio} · Versión aprobada${version ? ' ' + version : ''}
 
 Guarda este ZIP para actualizar la landing. Antes de publicar cambios, respalda la versión anterior.
 Si tienes documentos pendientes, consulta en Mi proyecto la fecha de cierre de tus siete días hábiles de soporte.
-Si necesitas ayuda, escribe a equipo@tulanding.mx e incluye tu folio.
+
+¿Necesitas ayuda con tu proyecto?
+Si te atoras con la configuración o al seguir algún paso de esta guía, escribe a equipo@tulanding.mx.
+Incluye tu folio (${folio}) y dinos en qué paso te quedaste. El equipo de Tu Landing te ayudará a continuar.
 `;
 }
 
