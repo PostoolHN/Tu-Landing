@@ -1,7 +1,7 @@
 const { createServer } = require('node:http');
 const { randomBytes, createHash, createHmac, timingSafeEqual } = require('node:crypto');
 const { readFile } = require('node:fs/promises');
-const { mkdirSync } = require('node:fs');
+const { mkdirSync, readFileSync } = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { crc32 } = require('node:zlib');
@@ -14,6 +14,14 @@ const { signedStripeEvent, createStripeTestSession } = require('./stripe-pruebas
 const testMail = testMailConfig(process.env);
 
 const root = __dirname;
+const brandLogos = new Map(['enfasis', 'invertido'].map(variant => [
+  variant, readFileSync(path.join(root, 'tu-landing-branding', 'logos', 'tu-landing-' + variant + '.svg')).toString('base64'),
+]));
+
+function inlineBrandLogos(html) {
+  return html.replace(/(\bsrc=["'])\/?tu-landing-branding\/logos\/tu-landing-(enfasis|invertido)\.svg(?=["'])/g,
+    (_, prefix, variant) => prefix + 'data:image/svg+xml;base64,' + brandLogos.get(variant));
+}
 const previewOriginValue = process.env.TULANDING_PREVIEW_ORIGIN ||
   (process.env.RENDER === 'true' ? process.env.RENDER_EXTERNAL_URL : null);
 const previewOrigin = previewOriginValue ? new URL(previewOriginValue) : null;
@@ -1161,7 +1169,7 @@ const server = createServer(async (request, response) => {
       if (route !== '/api/project') {
         response.writeHead(200, { 'Content-Type': mime['.html'], 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
         const html = await readFile(path.join(root, 'flujo-local.html'), 'utf8');
-        return response.end(html.replace('<head>', '<head><meta name="tulanding-local-backend" content="enabled">'));
+        return response.end(inlineBrandLogos(html).replace('<head>', '<head><meta name="tulanding-local-backend" content="enabled">'));
       }
       const row = lookupWorkflow(url, false, request);
       if (!row || clientAccessExpired(row)) return unavailableProject(response, row);
@@ -1180,7 +1188,7 @@ const server = createServer(async (request, response) => {
         'Content-Disposition': 'attachment; filename="encuentratuhogar-borrador.html"' });
       return response.end(content);
     }
-    if (file.endsWith('.html')) content = content.toString('utf8').replace('<head>', '<head><meta name="tulanding-local-backend" content="enabled">' +
+    if (file.endsWith('.html')) content = inlineBrandLogos(content.toString('utf8')).replace('<head>', '<head><meta name="tulanding-local-backend" content="enabled">' +
       (stripeTestEnabled ? '<meta name="tulanding-stripe-test" content="enabled">' : ''));
     response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
     response.end(content);
