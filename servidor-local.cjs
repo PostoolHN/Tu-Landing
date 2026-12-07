@@ -980,7 +980,10 @@ const server = createServer(async (request, response) => {
     }
     const file = route === '/' ? 'landing.html' : route.slice(1);
     const type = mime[path.extname(file)];
-    if (request.method !== 'GET' || !type || !/^[a-z\d][a-z\d._-]*$/i.test(file)) return json(response, 404, { error: 'Página no encontrada.' });
+    const approvedLogo = /^tu-landing-branding\/logos\/tu-landing-(?:enfasis|invertido)\.svg$/.test(file);
+    if (request.method !== 'GET' || !type || (!approvedLogo && !/^[a-z\d][a-z\d._-]*$/i.test(file))) {
+      return json(response, 404, { error: 'Página no encontrada.' });
+    }
     let content = await readFile(path.join(root,file));
     if (file === 'encuentratuhogar-borrador.html' && url.searchParams.get('descargar') === '1') {
       response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store',

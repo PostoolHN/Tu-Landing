@@ -3,6 +3,8 @@
 body{margin:0}
 .top{background:white;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;padding:15px max(22px,calc((100% - 1080px)/2));gap:12px;font-size:.875rem}
 .brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none}
+.brand-logo{display:block;width:170px;max-width:100%;height:auto}
+.brand-logo[hidden],.quote-brand [hidden],.brand-logo-inverted{display:none}
 .brand-word{font-size:1.625rem;font-weight:800;letter-spacing:-.055em;line-height:1.45;color:#192348;white-space:nowrap}
 .brand-mark{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;background:var(--blue);color:white;border-radius:10px;font-size:1.125rem;font-weight:850;letter-spacing:-.07em;line-height:1}
 .brand-mark:not(.brand-mark-compact) .mark-letters{letter-spacing:.055em}

@@ -104,6 +104,8 @@
 .home[data-design="estudio"] .brand-word{color:white}
 .home[data-design="estudio"] .brand-emphasis b{color:#b4a8ff}
 .home[data-design="estudio"] .brand-emphasis i{background:#b4a8ff}
+.home[data-design="estudio"] .brand>.brand-logo:not(.brand-logo-inverted){display:none}
+.home[data-design="estudio"] .brand>.brand-logo-inverted{display:block}
 .home[data-design="estudio"] .design-switch span,.home[data-design="estudio"] .design-switch a,
 .home[data-design="estudio"] .section-intro,.home[data-design="estudio"] .home-card p,
 .home[data-design="estudio"] .meeting-note p,
@@ -1176,6 +1178,7 @@
   .home-nav-links>a:hover,.home-nav-links>a:focus-visible{background:#f4f0ff}
   .home-top>.brand .brand-word{font-size:clamp(.9rem,4vw,1.2rem)}
   .home-top>.brand .brand-mark{width:32px;height:32px}
+  .home-top>.brand .brand-logo{width:clamp(112px,32vw,146px)}
 }
 
 .help-page{max-width:880px;margin-inline:auto}

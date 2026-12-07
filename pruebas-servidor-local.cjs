@@ -112,6 +112,11 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
   const first = '<h1>Primera versión QA</h1>';
   const second = '<h1>Versión revisada QA</h1>';
   assert.deepEqual(await (await request('/healthz')).json(), { status: 'ok' });
+  for (const variant of ['enfasis', 'invertido']) {
+    const logo = await request('/tu-landing-branding/logos/tu-landing-' + variant + '.svg');
+    assert.match(logo.headers.get('content-type'), /^image\/svg\+xml/);
+  }
+  await request('/tu-landing-branding/Manual-de-marca.pdf', { status: 404 });
   const adminPath = order => '/api/admin/workflow?folio=' + order.folio;
   const clientPath = (order, suffix = '') => '/api/project/workflow' + suffix + '?access=' + order.customerAccessKey;
   async function checkGuidePdf(order) {

@@ -673,6 +673,7 @@ showLogoPreview();
 window.addEventListener('hashchange', showLogoPreview);
 {
   const brand = document.querySelector('.top .brand');
+  const official = brand.querySelector('.brand-logo');
   const mark = brand.querySelector('.brand-mark');
   const options = [...preview.querySelectorAll('[data-logo]')];
   for (const option of options) {
@@ -680,6 +681,8 @@ window.addEventListener('hashchange', showLogoPreview);
       const sample = option.querySelector('.brand-word').cloneNode(true);
       brand.querySelector('.brand-word').replaceWith(sample);
       const logo = option.dataset.logo;
+      official.hidden = logo !== 'enfasis';
+      sample.hidden = logo === 'enfasis';
       const usesTu = logo.startsWith('tu-');
       const usesDesignedMark = logo === 'compacta-azul' || usesTu;
       mark.classList.toggle('brand-mark-compact', usesDesignedMark);
@@ -687,7 +690,7 @@ window.addEventListener('hashchange', showLogoPreview);
       mark.dataset.design = logo;
       mark.querySelector('.mark-letters').textContent = usesTu ? 'tu' : 'tl';
       mark.querySelector('.mark-dot').hidden = usesTu;
-      mark.hidden = logo !== 'enfasis' && !usesDesignedMark;
+      mark.hidden = !usesDesignedMark;
       for (const item of options) item.setAttribute('aria-pressed', String(item === option));
     });
   }
