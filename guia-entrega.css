@@ -28,6 +28,9 @@ body { margin: 0 }
 .delivery-guide-page .panel { margin: 14px 0; padding: 20px 24px; border: 1px solid var(--line); border-radius: 16px; background: #fff; scroll-margin-top: 12px; }
 .delivery-guide-page .panel:target { border-color: var(--blue); }
 .delivery-guide-page h2 { margin: 0 0 8px; font-size: 1.23rem; letter-spacing: -.02em }
+.delivery-guide-page h3 { margin: 12px 0 5px; font-size: 1rem }
+.delivery-guide-page .guide-getting-started { background: #fdfcff }
+.guide-provider-list { margin: 0 0 8px; padding-inline-start: 1.35em }
 .delivery-guide-page ol { margin: 0; padding-inline-start: 1.4em }
 .delivery-guide-page li + li, .delivery-guide-page p + p { margin-top: 6px }
 .delivery-guide-page li::marker { color: var(--blue); font-weight: 750 }
@@ -46,5 +49,5 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px }
   .guide-hero #guide-order { margin-top: 8px; font-weight: 700 }
   .guide-art { top: 16%; right: 5%; opacity: 1; transform: rotate(-12deg) scale(.82) }
   .guide-nav, .guide-download-callout, .guide-intro { display: none }
-  .delivery-guide-page .panel { padding: 13px 16px; margin: 11px 0; break-inside: avoid }
+  .delivery-guide-page .panel { padding: 10px 14px; margin: 8px 0; break-inside: avoid }
 }

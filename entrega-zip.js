@@ -4,6 +4,9 @@ function buildDeliveryGuide(folio, version) {
   return `Guía de publicación — Tu Landing
 Pedido ${folio} · Versión aprobada${version ? ' ' + version : ''}
 
+Antes de empezar, identifica quién administra el DNS de tu dominio. Tu alojamiento te da los valores para conectar el sitio. Si el dominio y el alojamiento están en servicios distintos, captura los cambios en el panel que administra los registros DNS.
+Busca Administrar DNS, Registros DNS o Editor de zona. Ejemplos: Namecheap → Domain List → Manage → Advanced DNS; GoDaddy → Portafolio de dominios → tu dominio → DNS; Cloudflare → tu dominio → DNS → Records.
+
 1. Guarda una copia del ZIP y descomprímelo. Identifica la carpeta que contiene index.html. Conserva las carpetas de imágenes, estilos y otros recursos junto con los archivos del sitio.
 2. Abre index.html para revisar la página. Algunas funciones, como formularios o agendas, pueden necesitar el sitio publicado y la configuración de su proveedor.
 3. En tu alojamiento abre la carpeta pública asignada a tu dominio (por ejemplo, public_html). Si ya hay un sitio, respalda sus archivos antes de sustituirlos.

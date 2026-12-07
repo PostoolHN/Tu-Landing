@@ -16,6 +16,17 @@
       <p class="guide-intro">Elige cómo recibiste tu proyecto. Cada sección explica qué hacer para publicarlo, revisarlo o actualizar su contenido.</p>
       <p id="guide-order" hidden></p>
     </header>
+    <section class="panel guide-getting-started" id="antes-de-empezar">
+      <h2>Antes de empezar</h2>
+      <p>Ten a la mano tu dominio y el acceso al panel donde administras sus registros DNS. El <strong>dominio</strong> es la dirección de tu sitio. El <strong>alojamiento</strong> guarda la página y te indica los valores para conectarla. Puedes tener cada servicio con un proveedor distinto.</p>
+      <h3>¿Dónde está el menú de DNS?</h3>
+      <ul class="guide-provider-list">
+        <li><strong>Namecheap</strong> · Domain List → Manage → Advanced DNS → Host Records. <a href="https://www.namecheap.com/support/knowledgebase/article.aspx/434/2237/how-do-i-set-up-host-records-for-a-domain/">Ver ayuda</a></li>
+        <li><strong>GoDaddy</strong> · Portafolio de dominios → tu dominio → DNS. <a href="https://www.godaddy.com/help/manage-dns-records-680">Ver ayuda</a></li>
+        <li><strong>Cloudflare</strong> · Selecciona tu dominio → DNS → Records. <a href="https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/">Ver ayuda</a></li>
+      </ul>
+      <p>Si usas otro proveedor, busca <strong>Administrar DNS</strong>, <strong>Registros DNS</strong> o <strong>Editor de zona</strong>. Si el menú no aparece, pide al proveedor del dominio que te indique dónde se administra el DNS. Si ya te entregamos el sitio publicado, puedes pasar directamente a comprobar que abre bien.</p>
+    </section>
     <div class="guide-download-callout">
       <p><strong>¿Buscas el PDF de tu pedido?</strong> En Mi proyecto puedes descargar la guía de tu modalidad cuando se confirme la entrega.</p>
       <a href="/mi-proyecto.html">Abrir Mi proyecto</a>
@@ -27,9 +38,9 @@
       <h2>Si recibiste el ZIP para publicar por tu cuenta</h2>
       <ol>
         <li>Descarga el ZIP desde Mi proyecto y guarda una copia. Descomprímelo y ubica <strong>index.html</strong> y las carpetas de recursos.</li>
-        <li>Sube <strong>index.html</strong> y sus recursos al directorio público de tu alojamiento. La carpeta de documentación y los archivos de marca son para tu resguardo.</li>
-        <li>Si falta conectar el dominio, pide a tu alojamiento el <strong>tipo, nombre y valor</strong> de cada registro para el dominio principal y <strong>www</strong>. Captúralos donde se administra el DNS y conserva los registros del correo.</li>
-        <li>Activa HTTPS. Prueba el dominio y sus enlaces desde celular y computadora. Revisa formularios o agenda si forman parte de tu proyecto.</li>
+        <li>En tu alojamiento, busca <strong>Administrador de archivos</strong> o <strong>Archivos del sitio</strong>. Abre la carpeta pública asignada a tu dominio, que algunos proveedores llaman <code>public_html</code>. Respalda el sitio anterior si lo hay y sube <strong>index.html</strong> y sus recursos conservando la estructura. Guarda la documentación y el logo en tu copia privada.</li>
+        <li>Si el dominio aún no está conectado, pide a tu alojamiento el <strong>tipo, nombre y valor</strong> de cada registro para el dominio principal y <strong>www</strong>. En la pantalla de DNS usa <strong>Agregar registro</strong> o <strong>Editar</strong>, copia los valores indicados y conserva los registros del correo.</li>
+        <li>Cuando tu alojamiento confirme la conexión, activa o verifica HTTPS. Abre el dominio con y sin <strong>www</strong> y prueba los enlaces, formularios o agenda que incluya tu página.</li>
       </ol>
     </section>
     <section class="panel" id="publicacion-asistida">
@@ -51,7 +62,7 @@
     <section class="panel" id="shopify">
       <h2>Guía de administración de tu tienda Shopify</h2>
       <ol>
-        <li>Entra al administrador de Shopify con la cuenta que aceptó la transferencia. Comprueba el acceso a la tienda y revisa el plan, el dominio, los pagos y los envíos antes de abrir al público. <a href="https://help.shopify.com/es/manual/intro-to-shopify/initial-setup/setup-your-store">Guía oficial de configuración</a>.</li>
+        <li>Entra al administrador de Shopify con la cuenta que aceptó la transferencia. Revisa el plan, los pagos y los envíos antes de abrir al público. Si vas a conectar un dominio que ya tienes, entra a <strong>Configuración → Dominios → Conectar dominio existente</strong> y sigue los valores que Shopify indique para tu tienda. <a href="https://help.shopify.com/en/manual/domains/add-a-domain/connecting-domains/connect-domain-manual">Guía oficial para conectar el dominio</a>.</li>
         <li>En <strong>Productos</strong>, agrega o edita el título, el precio, las imágenes y las variantes. Comprueba la disponibilidad antes de publicar. <a href="https://help.shopify.com/es/manual/products/add-update-products">Cómo administrar productos</a>.</li>
         <li>En <strong>Productos → Colecciones</strong>, crea o abre una colección y agrega los productos correspondientes. Comprueba que se vea en la tienda. <a href="https://help.shopify.com/es/manual/products/collections/create-collection">Cómo administrar colecciones</a>.</li>
         <li>Para actualizar un texto, una imagen o una política, abre la sección correspondiente en el administrador, guarda el cambio y revisa el resultado en celular y computadora.</li>
