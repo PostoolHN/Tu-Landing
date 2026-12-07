@@ -62,6 +62,8 @@ test('El aviso de prueba apunta solo al buzón de prueba y usa una clave estable
     assert.match(content.text, /https:\/\/pruebas\.example\.test\/proyecto-local\?access=clave-de-ejemplo/);
     assert.doesNotMatch(content.text, /correo-entrega|admin/);
     assert.doesNotMatch(content.text, /workflow\/zip/);
+    assert.match(content.text, /workflow\/guide\.pdf\?access=clave-de-ejemplo/);
+    assert.match(content.text, /guia-contenido-entrega\.html/);
     return Response.json({ id: 'aceptado-qa' });
   });
   await sendTestEmail(hostedConfig, 'TL-L0001', { ...entry, projectAccess: 'clave-de-ejemplo', includeZipLink: true }, async (url, request) => {
@@ -112,6 +114,12 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
   assert.deepEqual(await (await request('/healthz')).json(), { status: 'ok' });
   const adminPath = order => '/api/admin/workflow?folio=' + order.folio;
   const clientPath = (order, suffix = '') => '/api/project/workflow' + suffix + '?access=' + order.customerAccessKey;
+  async function checkGuidePdf(order) {
+    const response = await request(clientPath(order, '/guide.pdf'));
+    assert.equal(response.headers.get('content-type'), 'application/pdf');
+    assert.ok(response.headers.get('content-disposition').includes(order.folio + '-Guia-de-entrega.pdf'));
+    assert.match(Buffer.from(await response.arrayBuffer()).toString('ascii', 0, 8), /^%PDF-1\./);
+  }
   async function adminAction(order, action, details = {}, status = 200) {
     return (await request(adminPath(order), { admin: true, body: { action, ...details }, status })).json();
   }
@@ -271,6 +279,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.deepEqual(Buffer.from(await (await request(getFile(0))).arrayBuffer()), pdf);
     assert.deepEqual(Buffer.from(await (await request(getFile(1))).arrayBuffer()), logo);
     const zip = Buffer.from(await (await request(clientPath(order, '/zip'))).arrayBuffer());
+    assert.ok(zip.includes(Buffer.from(order.folio + '-Guia-de-entrega.pdf')));
     assert.ok(zip.includes(Buffer.from('Documentacion/' + filename)) && zip.includes(pdf));
     assert.ok(zip.includes(Buffer.from('Logo/Logo.svg')) && zip.includes(logo));
   });
@@ -352,6 +361,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const delivered = await adminAction(order, 'shopify-deliver', { verified: true });
     assert.equal(delivered.stage, 'delivered');
     assert.equal(delivered.supportOpen, true);
+    await checkGuidePdf(order);
   });
 
   await t.test('Publicación asistida exige dominio, revisión y HTTPS del mismo dominio', async () => {
@@ -369,6 +379,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const delivered = await adminAction(order, 'confirm-publication', { version: 1, url: 'https://ejemplo.example', verified: true });
     assert.equal(delivered.stage, 'delivered');
     assert.equal((await (await request(clientPath(order))).json()).publicationUrl, 'https://ejemplo.example/');
+    await checkGuidePdf(order);
   });
 
   await t.test('El servidor persiste recordatorios y vencimientos sin peticiones del navegador', async () => {

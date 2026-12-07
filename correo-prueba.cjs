@@ -17,12 +17,16 @@ async function sendTestEmail(config, folio, email, transport = fetch) {
     ? new URL('/proyecto-local?' + new URLSearchParams({ access: email.projectAccess }), config.previewOrigin) : null;
   const zip = project && email.template === 'entrega' && email.includeZipLink
     ? new URL('/api/project/workflow/zip' + project.search, project) : null;
+  const guide = project && email.template === 'entrega'
+    ? new URL('/api/project/workflow/guide.pdf' + project.search, project) : null;
   const text = [
     'Aviso de prueba de Tu Landing.',
     'Folio ' + folio + ' · ' + email.subject + '.',
     project && email.projectCode && ['pago', 'propuesta'].includes(email.template)
       ? 'Para entrar desde Mi proyecto en Tu Landing:\nFolio: ' + folio + '\nClave privada: ' + email.projectCode : null,
     zip ? 'Descarga tu ZIP con la guía y los archivos de entrega: ' + zip.href : null,
+    guide ? 'Descarga la guía de tu pedido (PDF): ' + guide.href : null,
+    guide ? 'Consulta la guía general: ' + new URL('/guia-contenido-entrega.html', project).href : null,
     project ? 'Abre Mi proyecto: ' + project.href : null,
     !project && (preview ? 'Consulta el detalle desde el panel de prueba: ' + preview.href : 'Consulta el detalle en la bandeja de prueba del administrador.'),
   ].filter(Boolean).join('\n\n');

@@ -1,21 +1,12 @@
 const { readFile } = require('node:fs/promises');
 const { join } = require('node:path');
-const { launch } = require('puppeteer-core');
+const { printPdf } = require('./imprimir-pdf.cjs');
 
 const logoTypes = { png: 'image/png', svg: 'image/svg+xml', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
 
 async function buildProposalsPdf({ folio, client, version, proposals, logos = [] }) {
   const template = await readFile(join(__dirname, 'plantilla-editable-entrega-tu-landing.html'), 'utf8');
-  const chromium = process.platform === 'linux' ? (await import('@sparticuz/chromium')).default : null;
-  const executablePath = process.env.TULANDING_CHROME_PATH || (chromium
-    ? await chromium.executablePath()
-    : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
-  const browser = await launch({ executablePath, args: chromium?.args || [], headless: true, timeout: 15000 });
-  try {
-    const page = await browser.newPage();
-    await page.setRequestInterception(true);
-    page.on('request', request => request.url().startsWith('data:') ? request.continue() : request.abort());
-    await page.setContent(template, { waitUntil: 'load', timeout: 10000 });
+  return printPdf(template, async page => {
     const isInverse = ({ name }) => /invert|negativ|dark|oscuro/i.test(name);
     const primary = logos.find(file => !isInverse(file)) || logos[0];
     const inverse = logos.find(file => file !== primary && isInverse(file));
@@ -78,10 +69,7 @@ async function buildProposalsPdf({ folio, client, version, proposals, logos = []
       }
       document.querySelectorAll('[contenteditable]').forEach(field => field.removeAttribute('contenteditable'));
     }, { folio, client, version, proposals, images, palette });
-    return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true, timeout: 10000 }));
-  } finally {
-    await browser.close();
-  }
+  });
 }
 
 module.exports = { buildProposalsPdf };

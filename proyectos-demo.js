@@ -542,10 +542,10 @@ async function renderServerEmailPreview(type) {
         const archive = card.querySelector('#delivery-download');
         archive.querySelector('a').href = '/api/project/workflow/zip?' + access;
         archive.hidden = false;
-        const guide = card.querySelector('#delivery-guide-download');
-        guide.querySelector('a').href = '/api/project/workflow/guide?' + access;
-        guide.hidden = false;
       }
+      const guide = card.querySelector('#delivery-guide-download');
+      guide.querySelector('a').href = '/api/project/workflow/guide.pdf?' + access;
+      guide.hidden = false;
       card.querySelector('#delivery-shopify-guide').hidden = project.route !== 'shopify';
       card.querySelector('#delivery-support-upload').hidden = !project.supportOpen;
       if (project.supportOpen) card.querySelector('#delivery-support-upload').href = projectUrl + '#delivery-support';
@@ -877,6 +877,7 @@ if (orderPreviewType === 'factura' && /^TL-L\d+$/.test(demoFolio)) {
           link.download = file.name;
           const guideRow = document.querySelector('#delivery-guide-download');
           const guideLink = guideRow.querySelector('a');
+          guideLink.textContent = 'Descargar guía de publicación (.txt)';
           const guideUrl = URL.createObjectURL(new Blob([guide], { type: 'text/plain;charset=utf-8' }));
           guideLink.href = guideUrl;
           guideLink.download = deliveryGuideFilename;

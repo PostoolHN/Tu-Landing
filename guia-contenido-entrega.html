@@ -3,21 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Guía para agregar contenido | tu landing.</title>
+  <title>Guía de entrega | tu landing.</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="landing.css">
+  <link rel="stylesheet" href="guia-entrega.css">
 </head>
-<body class="home">
-  <main class="legal-page">
-    <h1>Guía de entrega y actualización</h1>
-    <p>Busca tu modalidad de entrega y ten a la mano el folio de tu proyecto.</p>
+<body>
+  <main class="delivery-guide-page">
+    <header class="guide-hero">
+      <a class="guide-brand" href="/landing.html" aria-label="Tu Landing, inicio"><img src="tu-landing-branding/logos/tu-landing-enfasis.svg" alt="tu landing."></a>
+      <div class="guide-art" aria-hidden="true"><i></i><b></b><span>✓</span></div>
+      <h1>Guía de entrega <strong>y actualización.</strong></h1>
+      <p class="guide-intro">Elige cómo recibiste tu proyecto. Cada sección explica qué hacer para publicarlo, revisarlo o actualizar su contenido.</p>
+      <p id="guide-order" hidden></p>
+    </header>
+    <div class="guide-download-callout">
+      <p><strong>¿Buscas el PDF de tu pedido?</strong> En Mi proyecto puedes descargar la guía de tu modalidad cuando se confirme la entrega.</p>
+      <a href="/mi-proyecto.html">Abrir Mi proyecto</a>
+    </div>
+    <nav class="guide-nav" aria-label="En esta guía">
+      <a href="#zip">Publicar con el ZIP</a><a href="#publicacion-asistida">Publicación asistida</a><a href="#shopify">Shopify</a><a href="#landing">Actualizar contenido</a>
+    </nav>
     <section class="panel" id="zip">
       <h2>Si recibiste el ZIP para publicar por tu cuenta</h2>
       <ol>
-        <li>Descarga el ZIP desde Mi proyecto y guarda una copia. Descomprímelo y abre <strong>GUIA-DE-PUBLICACION.txt</strong>.</li>
+        <li>Descarga el ZIP desde Mi proyecto y guarda una copia. Descomprímelo y ubica <strong>index.html</strong> y las carpetas de recursos.</li>
         <li>Sube <strong>index.html</strong> y sus recursos al directorio público de tu alojamiento. La carpeta de documentación y los archivos de marca son para tu resguardo.</li>
-        <li>Si falta conectar el dominio, usa los registros que indique tu proveedor de alojamiento y conserva los registros del correo. Activa HTTPS y prueba la página desde tu dominio.</li>
+        <li>Si falta conectar el dominio, pide a tu alojamiento el <strong>tipo, nombre y valor</strong> de cada registro para el dominio principal y <strong>www</strong>. Captúralos donde se administra el DNS y conserva los registros del correo.</li>
+        <li>Activa HTTPS. Prueba el dominio y sus enlaces desde celular y computadora. Revisa formularios o agenda si forman parte de tu proyecto.</li>
       </ol>
     </section>
     <section class="panel" id="publicacion-asistida">
@@ -45,9 +57,9 @@
         <li>Para actualizar un texto, una imagen o una política, abre la sección correspondiente en el administrador, guarda el cambio y revisa el resultado en celular y computadora.</li>
       </ol>
     </section>
-    <p>Consulta en Mi proyecto la fecha de cierre de tus siete días hábiles de soporte. Hasta entonces puedes subir contenido pendiente dentro del alcance acordado. Después puedes incorporarlo siguiendo esta guía.</p>
     <section class="panel" aria-labelledby="delivery-guide-support">
       <h2 id="delivery-guide-support">¿Necesitas ayuda con tu proyecto?</h2>
+      <p>Consulta en Mi proyecto la fecha de cierre de tus siete días hábiles de soporte. Hasta entonces puedes subir contenido pendiente dentro del alcance acordado. Después puedes incorporarlo siguiendo esta guía.</p>
       <p>Si te atoras con la configuración o al seguir algún paso de la guía, escribe a <a href="mailto:equipo@tulanding.mx?subject=Soporte%20de%20mi%20proyecto">equipo@tulanding.mx</a>. Incluye tu folio y dinos en qué paso te quedaste. El equipo de Tu Landing te ayudará a continuar.</p>
     </section>
   </main>

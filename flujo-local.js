@@ -126,9 +126,9 @@ function render(data) {
   byId('delivery-downloads').hidden = adminView || !delivered || data.route !== 'self';
   if (!adminView && delivered && data.route === 'self') {
     byId('delivery-zip').href = workflowUrl('/zip');
-    byId('delivery-guide').href = workflowUrl('/guide');
   }
   byId('delivery-content-guide-row').hidden = adminView || !delivered;
+  if (!adminView && delivered) byId('delivery-guide').href = workflowUrl('/guide.pdf');
   byId('delivery-content-guide').href = 'guia-contenido-entrega.html#' +
     ({ self: 'zip', assisted: 'publicacion-asistida', shopify: 'shopify' }[data.route] || 'landing');
   const finalFiles = data.finalDeliveryFiles || [];

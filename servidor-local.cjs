@@ -7,6 +7,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { crc32 } = require('node:zlib');
 const { buildDeliveryGuide, deliveryGuideFilename } = require('./entrega-zip.js');
 const { buildProposalsPdf } = require('./propuestas-entrega.cjs');
+const { buildDeliveryGuidePdf } = require('./guia-entrega-pdf.cjs');
 const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
 const { signedStripeEvent, createStripeTestSession } = require('./stripe-pruebas.cjs');
 const testMail = testMailConfig(process.env);
@@ -895,7 +896,8 @@ const server = createServer(async (request, response) => {
       return json(response, 200, { folio, client, plan, total });
     }
     if (['/api/admin/workflow', '/api/project/workflow', '/api/admin/workflow/preview', '/api/project/workflow/preview',
-      '/api/admin/workflow/file', '/api/admin/workflow/delivery-file', '/api/project/workflow/zip', '/api/project/workflow/guide', '/api/project/workflow/delivery-file'].includes(route)) {
+      '/api/admin/workflow/file', '/api/admin/workflow/delivery-file', '/api/project/workflow/zip', '/api/project/workflow/guide',
+      '/api/project/workflow/guide.pdf', '/api/project/workflow/delivery-file'].includes(route)) {
       const input = request.method === 'POST' ? await body(request) : null;
       const row = lookupWorkflow(url, admin);
       if (!row) return json(response, 404, { error: 'Proyecto no encontrado.' });
@@ -919,20 +921,28 @@ const server = createServer(async (request, response) => {
           'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         return response.end(Buffer.from(file.content, 'base64'));
       }
-      if (request.method === 'GET' && ['/api/project/workflow/zip', '/api/project/workflow/guide'].includes(route)) {
-        if (record.stage !== 'delivered' || record.route !== 'self' || !record.published) {
+      if (request.method === 'GET' && ['/api/project/workflow/zip', '/api/project/workflow/guide', '/api/project/workflow/guide.pdf'].includes(route)) {
+        const pdfOnly = route.endsWith('.pdf');
+        if (record.stage !== 'delivered' || !record.published ||
+            (pdfOnly ? !['self', 'assisted', 'shopify'].includes(record.route) : record.route !== 'self')) {
           return json(response, 404, { error: 'La entrega todavía no está disponible.' });
         }
         const { folio } = project(row);
         const guide = buildDeliveryGuide(folio, record.published.number);
         const zip = route.endsWith('/zip');
-        response.writeHead(200, { 'Content-Type': zip ? 'application/zip' : 'text/plain; charset=utf-8',
-            'Content-Disposition': 'attachment; filename="' + (zip ? folio + '-Tu-Landing.zip' : deliveryGuideFilename) + '"',
+        const pdfName = folio + '-Guia-de-entrega.pdf';
+        const pdf = (zip || pdfOnly) && await buildDeliveryGuidePdf({
+          folio, client: record.client, route: record.route, domain: record.publicationDomain,
+          supportUntil: record.supportUntil || (record.deliveredAt && supportDeadline(new Date(record.deliveredAt))),
+        });
+        response.writeHead(200, { 'Content-Type': zip ? 'application/zip' : pdfOnly ? 'application/pdf' : 'text/plain; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="' + (zip ? folio + '-Tu-Landing.zip' : pdfOnly ? pdfName : deliveryGuideFilename) + '"',
           'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         const files = finalDeliveryFiles(record).map(file => [
           (/\.pdf$/i.test(file.name) ? 'Documentacion/' : 'Logo/') + file.name, Buffer.from(file.content, 'base64'),
         ]);
-        return response.end(zip ? deliveryZip([['index.html', record.published.html], [deliveryGuideFilename, guide], ...files]) : guide);
+        return response.end(zip ? deliveryZip([['index.html', record.published.html], [pdfName, pdf], [deliveryGuideFilename, guide], ...files])
+          : pdfOnly ? pdf : guide);
       }
       if (request.method === 'GET' && route.endsWith('/preview')) {
         const version = admin && url.searchParams.get('draft') === '1' ? record.draft : record.published;
