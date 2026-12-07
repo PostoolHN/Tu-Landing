@@ -194,7 +194,12 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.doesNotMatch(zip.toString('latin1'), /Skia\/PDF|Chromium|ChatGPT|OpenAI|Codex/i);
     await adminAction(order, 'confirm-quality', checklist);
     await adminAction(order, 'confirm-delivery', { version: clean.draft });
-    await request(clientPath(order, '/zip'));
+    const [customerZip, customerPdf] = await Promise.all([
+      request(clientPath(order, '/zip')), request(clientPath(order, '/guide.pdf')),
+    ]);
+    for (const response of [customerZip, customerPdf]) {
+      assert.doesNotMatch(Buffer.from(await response.arrayBuffer()).toString('latin1'), /Skia\/PDF|Chromium|ChatGPT|OpenAI|Codex/i);
+    }
   });
   await t.test('La clave de Mi proyecto abre el folio correcto y limita intentos', async () => {
     const order = await (await request('/api/demo/payments', { body: fixture('Esencial', 'Acceso QA'), status: 201 })).json();

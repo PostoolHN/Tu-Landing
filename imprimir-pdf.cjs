@@ -1,7 +1,16 @@
 const { launch } = require('puppeteer-core');
 const { cleanPdfMetadata } = require('./revision-entrega.cjs');
 
-async function printPdf(html, prepare) {
+// The Starter instance shares Chromium's temporary files and memory across requests.
+let printQueue = Promise.resolve();
+
+function printPdf(html, prepare) {
+  const job = printQueue.then(() => renderPdf(html, prepare));
+  printQueue = job.catch(() => {});
+  return job;
+}
+
+async function renderPdf(html, prepare) {
   const chromium = process.platform === 'linux' ? (await import('@sparticuz/chromium')).default : null;
   const executablePath = process.env.TULANDING_CHROME_PATH || (chromium
     ? await chromium.executablePath()

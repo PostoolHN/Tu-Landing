@@ -1109,6 +1109,9 @@ const server = createServer(async (request, response) => {
         const pdf = (zip || pdfOnly) && await buildDeliveryGuidePdf({
           folio, client: record.client, route: previewZip ? 'self' : record.route, domain: record.publicationDomain,
           supportUntil: record.supportUntil || (record.deliveredAt && supportDeadline(new Date(record.deliveredAt))),
+        }).catch(error => {
+          console.error('No se pudo generar la guía de entrega:', error.name, error.code || '');
+          throw Object.assign(new Error('La guía no se pudo generar en este momento. Vuelve a intentar.'), { status: 503 });
         });
         const html = cleanProjectHtml(record.published.html);
         const deliveryFiles = zip ? finalDeliveryFiles(record).map(cleanDeliveryFile) : [];
