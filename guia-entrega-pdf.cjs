@@ -25,6 +25,7 @@ async function buildDeliveryGuidePdf({ folio, client, route, domain, supportUnti
       for (const id of ['zip', 'publicacion-asistida', 'shopify', 'landing']) {
         document.getElementById(id).hidden = id !== section && !(id === 'landing' && route !== 'shopify');
       }
+      if (route === 'shopify') document.querySelector('.guide-nav a[href="#avisos-pendientes"]').hidden = true;
       if (supportDate) {
         document.querySelector('[aria-labelledby=delivery-guide-support] p').textContent =
           'Tu periodo de soporte termina el ' + supportDate + '. Consulta Mi proyecto para ver el plazo y enviar contenido pendiente.';

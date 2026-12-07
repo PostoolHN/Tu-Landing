@@ -271,6 +271,18 @@ function render(data) {
   byId('work-version-note').textContent = approved
     ? 'La propuesta ya fue aprobada. Usa las acciones de entrega y soporte de esta ventana.'
     : 'Sube un solo HTML con los recursos integrados. «Guardar borrador» lo deja privado hasta que pulses «Enviar propuesta».';
+  const quote = new Map(data.quoteDetails || []);
+  const privacy = quote.get('Aviso de privacidad');
+  const appointment = quote.get('Objetivo') === 'Agendar citas';
+  const pendingPrivacy = ['Después', 'No lo compartiré'].includes(privacy);
+  const privacyNote = byId('work-contact-privacy');
+  privacyNote.hidden = !appointment && !pendingPrivacy;
+  privacyNote.textContent = [
+    ...(appointment ? ['Solicitud de cita: prepara la página para recibir fecha y hora preferidas y datos de contacto. El negocio confirma la cita.' +
+      (quote.get('Correo privado donde recibirás los mensajes del formulario') ?
+        ' Destino: ' + quote.get('Correo privado donde recibirás los mensajes del formulario') + '.' : '')] : []),
+    ...(pendingPrivacy ? ['Aviso de privacidad pendiente. Mantén inactivos el formulario y la agenda cuando impliquen recopilar datos. Conserva visibles los demás medios de contacto elegidos.'] : []),
+  ].join(' ');
   byId('saved-draft-version').hidden = !data.draft;
   byId('saved-draft-version').textContent = data.draft ? 'Borrador privado guardado · Versión ' + data.draft : '';
   byId('admin-actions').hidden = false;

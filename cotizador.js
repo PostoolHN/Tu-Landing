@@ -291,7 +291,7 @@ function summary() {
       })[state.details[key]] || 'Sin indicar']),
       ...(state.details.privacyUsage ? [['Datos y finalidades', state.details.privacyUsage]] : []),
       ...(['Después', 'No lo compartiré'].includes(state.details.privacyNotice)
-        ? [['Formulario y agenda', 'Las funciones que recopilan datos quedan inactivas hasta que incorpores el aviso de privacidad.']] : []),
+        ? [['Activación de contacto', 'La página se prepara, pero el formulario de solicitud de cita, el formulario de contacto o el enlace a la agenda que recopile datos quedan inactivos mientras falte el aviso de privacidad.']] : []),
     ]]] : []),
     ['Contenido de las secciones', [['Secciones elegidas', sectionStructure()], ['Idea general', state.details.materials],
       ...(state.details.referencia ? [['Página de referencia', state.details.referencia]] : []),
@@ -483,7 +483,7 @@ function render() {
       <fieldset class="privacy-materials" id="privacy-materials" hidden disabled>
         <legend>Aviso de privacidad y uso de datos</legend>
         <p class="help">Si eliges enviar tus documentos después, podrás subirlos durante los 7 días hábiles de soporte para que los incorporemos. Al entregar, también te damos una guía para que puedas agregarlos por tu cuenta.</p>
-        <p class="help">Si no nos compartes el aviso de privacidad, el formulario y la agenda que recopilan datos se preparan en modo inactivo. Podrás habilitarlos cuando incorpores tu aviso.</p>
+        <p class="help">Si dejas pendiente el aviso de privacidad, prepararemos la página con las funciones que recopilan datos inactivas. Los otros medios de contacto elegidos pueden quedar visibles. Las solicitudes de cita se habilitan cuando incorpores tu aviso.</p>
         ${privacyDocuments.map(({ key, label, question: documentQuestion }) => `
           <label class="field">${documentQuestion}
             <select name="${key}" required>
