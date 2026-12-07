@@ -5,6 +5,7 @@ const { mkdirSync } = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { crc32 } = require('node:zlib');
+const { flaggedDeliveryAssets } = require('./revision-entrega.cjs');
 const { buildDeliveryGuide, deliveryGuideFilename } = require('./entrega-zip.js');
 const { buildProposalsPdf } = require('./propuestas-entrega.cjs');
 const { buildDeliveryGuidePdf } = require('./guia-entrega-pdf.cjs');
@@ -371,6 +372,11 @@ function finalDeliveryFiles(record) {
   return [record.finalDelivery?.pdf, ...(record.finalDelivery?.logos || [])].filter(Boolean);
 }
 
+function deliveryQualityCurrent(record) {
+  return Boolean(record.deliveryQuality?.referencesChecked && record.deliveryQuality.version === record.published?.number
+    && record.deliveryQuality.route === record.route);
+}
+
 function workflowView(row, admin, uploadTicket = '') {
   const record = JSON.parse(row.payload);
   const { files, client, plan, stage, route, published, draft, adjustments, uploadOpen, approvedAt, deliveredAt, publicationDomain, publicationUrl, supportSubmissions = [] } = record;
@@ -388,7 +394,7 @@ function workflowView(row, admin, uploadTicket = '') {
     payment: { total: project(row).total, paymentSource: record.paymentSource, proposalWindow: record.proposalWindow, paidAt: record.paidAt },
     quoteDetails: record.quoteDetails,
     sectionCopy: record.sectionCopy,
-    deliveryQuality: record.deliveryQuality?.version === published?.number && record.deliveryQuality?.route === route,
+    deliveryQuality: deliveryQualityCurrent(record),
     deadlineNotices: Object.values(record.deadlineNotices || {}),
     testEmails: Object.values(record.testEmailOutbox || {}),
     testMailTo: testMail?.to,
@@ -504,8 +510,7 @@ function processOrderDeadlines(record, now) {
   }
   const delivery = deliverySchedule(record);
   if (delivery && reached(delivery.dueAt)) {
-    const ready = record.published && record.deliveryQuality?.version === record.published.number &&
-      record.deliveryQuality.route === record.route &&
+    const ready = record.published && deliveryQualityCurrent(record) &&
       (record.route === 'self' || record.deliveryQuality.fallbackReady) &&
       (!record.accessUsed || record.accessRemoved);
     if (ready) {
@@ -617,8 +622,12 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
   if (typeof input?.action !== 'string') reject('Acción no disponible.', 400);
   let accessKey = row.access_key;
   const open = ['new', 'review'].includes(record.stage);
-  const qualityConfirmed = record.deliveryQuality?.version === record.published?.number && record.deliveryQuality?.route === record.route;
-  if (admin && ['confirm-delivery', 'confirm-publication', 'shopify-deliver'].includes(input.action) && !qualityConfirmed) {
+  const reviewReferences = (html, files = []) => {
+    const flagged = flaggedDeliveryAssets(html, files);
+    if (flagged.length) reject('Se detectaron referencias internas en: ' + flagged.join(', ') + '. Reemplaza el contenido y vuelve a revisar.', 422);
+    if (input.referencesChecked !== true) reject('Confirma la revisión de créditos y metadatos antes de continuar.');
+  };
+  if (admin && ['confirm-delivery', 'confirm-publication', 'shopify-deliver'].includes(input.action) && !deliveryQualityCurrent(record)) {
     reject('Guarda primero el control de calidad de esta entrega.');
   }
   if (admin && input.action === 'rotate-project-access') {
@@ -687,7 +696,8 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     if ((requirements.pdf && !record.finalDelivery?.pdf) || (requirements.logo && !record.finalDelivery?.logos?.length)) {
       reject('Guarda el PDF y, si se solicitó, los archivos del logo antes del control de calidad.');
     }
-    record.deliveryQuality = { version: input.version, route: input.route, at: new Date().toISOString(),
+    reviewReferences(record.published.html, finalDeliveryFiles(record));
+    record.deliveryQuality = { version: input.version, route: input.route, at: new Date().toISOString(), referencesChecked: true,
       fallbackReady: record.plan !== 'Shopify Inicial' && input.fallbackReady === true };
   } else if (['shopify-invite', 'shopify-resume', 'shopify-accept', 'shopify-deliver'].includes(input.action)) {
     const shop = shopifyTransfer(record);
@@ -786,6 +796,7 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     if (record.paymentSource === 'external' && record.plan === 'Esencial' && !record.materialsRegisteredAt) {
       reject('Confirma primero los materiales completos.');
     }
+    reviewReferences(record.draft.html);
     const correction = reviewIssueOpen(record);
     const revised = Boolean(record.published);
     record.published = { ...record.draft, sentAt: new Date().toISOString() };
@@ -930,7 +941,7 @@ const server = createServer(async (request, response) => {
     if (request.method === 'POST' && route === '/api/stripe-test/webhook' && stripeTestEnabled) {
       return await receiveStripeTestWebhook(request, response);
     }
-    const admin = route === '/admin.html' || route === '/seguimiento-local' || route.startsWith('/api/admin/');
+    const admin = ['/admin.html', '/admin.js', '/flujo-local.html', '/seguimiento-local'].includes(route) || route.startsWith('/api/admin/');
     if (admin && !isAdmin(request)) {
       response.setHeader('WWW-Authenticate', 'Basic realm="Tu Landing local"');
       return json(response, 401, { error: 'Acceso de administración requerido.' });
@@ -1030,7 +1041,8 @@ const server = createServer(async (request, response) => {
       return json(response, 200, { folio, client, plan, total });
     }
     if (['/api/admin/workflow', '/api/project/workflow', '/api/admin/workflow/preview', '/api/project/workflow/preview',
-      '/api/admin/workflow/file', '/api/admin/workflow/delivery-file', '/api/project/workflow/zip', '/api/project/workflow/guide',
+      '/api/admin/workflow/file', '/api/admin/workflow/delivery-file', '/api/admin/workflow/zip',
+      '/api/project/workflow/zip', '/api/project/workflow/guide',
       '/api/project/workflow/guide.pdf', '/api/project/workflow/delivery-file'].includes(route)) {
       const row = lookupWorkflow(url, admin, request);
       if (!row || (!admin && clientAccessExpired(row))) {
@@ -1062,10 +1074,12 @@ const server = createServer(async (request, response) => {
           'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         return response.end(Buffer.from(file.content, 'base64'));
       }
-      if (request.method === 'GET' && ['/api/project/workflow/zip', '/api/project/workflow/guide', '/api/project/workflow/guide.pdf'].includes(route)) {
+      if (request.method === 'GET' && ['/api/admin/workflow/zip', '/api/project/workflow/zip',
+        '/api/project/workflow/guide', '/api/project/workflow/guide.pdf'].includes(route)) {
         const pdfOnly = route.endsWith('.pdf');
-        if (record.stage !== 'delivered' || !record.published ||
-            (pdfOnly ? !['self', 'assisted', 'shopify'].includes(record.route) : record.route !== 'self')) {
+        const previewZip = admin && record.stage === 'approved' && record.plan !== 'Shopify Inicial';
+        if (!record.published || (!previewZip && (record.stage !== 'delivered' ||
+            (pdfOnly ? !['self', 'assisted', 'shopify'].includes(record.route) : record.route !== 'self')))) {
           return json(response, 404, { error: 'La entrega todavía no está disponible.' });
         }
         const { folio } = project(row);
@@ -1073,7 +1087,7 @@ const server = createServer(async (request, response) => {
         const zip = route.endsWith('/zip');
         const pdfName = folio + '-Guia-de-entrega.pdf';
         const pdf = (zip || pdfOnly) && await buildDeliveryGuidePdf({
-          folio, client: record.client, route: record.route, domain: record.publicationDomain,
+          folio, client: record.client, route: previewZip ? 'self' : record.route, domain: record.publicationDomain,
           supportUntil: record.supportUntil || (record.deliveredAt && supportDeadline(new Date(record.deliveredAt))),
         });
         response.writeHead(200, { 'Content-Type': zip ? 'application/zip' : pdfOnly ? 'application/pdf' : 'text/plain; charset=utf-8',

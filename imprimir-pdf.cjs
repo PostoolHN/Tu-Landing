@@ -12,7 +12,12 @@ async function printPdf(html, prepare) {
     page.on('request', request => request.url().startsWith('data:') ? request.continue() : request.abort());
     await page.setContent(html, { waitUntil: 'load', timeout: 10000 });
     await prepare(page);
-    return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true, timeout: 10000 }));
+    const pdf = Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true, timeout: 10000 }));
+    // Preserve byte offsets in the PDF cross-reference table.
+    return Buffer.from(pdf.toString('latin1').replace(
+      /(\/(?:Producer|Creator)\s*\()(Skia\/PDF[^()\r\n]*)(\))/g,
+      (_, prefix, value, suffix) => prefix + 'Tu Landing'.padEnd(value.length).slice(0, value.length) + suffix,
+    ), 'latin1');
   } finally {
     await browser.close();
   }

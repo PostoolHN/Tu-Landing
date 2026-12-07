@@ -57,6 +57,7 @@
       </form>
       <p id="saved-draft-version" class="help" hidden></p>
       <p><a id="draft-preview" target="_blank" rel="noopener" hidden>Revisar borrador privado ↗</a></p>
+      <p id="proposal-reference-check" hidden><label><input id="proposal-references-checked" type="checkbox"> Revisé la página, el código fuente y los recursos de esta versión. Están libres de créditos y referencias a herramientas internas.</label></p>
       <button id="publish" type="button" hidden>Enviar propuesta</button>
     </section>
     <section id="shopify-handoff" hidden>
@@ -176,8 +177,10 @@
       <form id="delivery-quality" hidden>
         <h2>Control de calidad de entrega</h2>
         <p id="delivery-quality-status"></p>
+        <p id="review-delivery-zip" hidden><a download>Descargar ZIP privado para revisar</a></p>
         <p><label><input name="contentChecked" type="checkbox" required> Revisé la versión aprobada y los cambios acordados</label></p>
         <p><label><input name="handoffChecked" type="checkbox" required> Revisé la entrega y su guía</label></p>
+        <p><label><input name="referencesChecked" type="checkbox" required> Revisé los créditos y metadatos del HTML, el contenido del ZIP y los archivos finales que correspondan a esta entrega.</label></p>
         <p id="fallback-quality" hidden><label><input name="fallbackReady" type="checkbox"> Revisé el ZIP y la guía para entregarlos si vence el plazo</label></p>
         <button>Guardar control de calidad</button>
       </form>

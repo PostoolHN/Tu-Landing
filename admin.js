@@ -659,6 +659,9 @@ function projectQualityChecklist(project) {
       : 'Prueba los enlaces y la acción de contacto acordada del pedido.'],
   ];
   const items = [...content, ['responsive', 'Celular y escritorio', 'Revisa lectura, navegación e imágenes en ambos tamaños.']];
+  items.push(['toolReferences', 'Créditos y referencias internas', delivery
+    ? 'Abre el ZIP si aplica. Revisa el código fuente, los nombres de archivo y las propiedades de los PDF e imágenes. Confirma esta revisión en Seguimiento.'
+    : 'Abre el borrador y revisa el código fuente, comentarios, metadatos y recursos. Confirma esta revisión en Seguimiento antes de enviar.']);
   if (project.feedback) items.push(['revisions', 'Ajustes acordados', 'Comprueba los puntos de la ronda de ajustes en esta versión.']);
   if (delivery) {
     items.push(shopify
