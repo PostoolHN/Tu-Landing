@@ -148,6 +148,43 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     for (let attempt = 0; attempt < 8; attempt++) await request('/api/project/login', { ...login(wrong), status: 401 });
     await request('/api/project/login', { ...login(projectCode), status: 429 });
   });
+  await t.test('Cada pedido conserva su acceso privado y admite reemplazar liga y clave', async () => {
+    const create = async client => (await request('/api/demo/payments', { body: fixture('Esencial', client), status: 201 })).json();
+    const a = await create('Privacidad A');
+    const b = await create('Privacidad B');
+    await publish(a, first);
+    await publish(b, second);
+    const original = await (await request(adminPath(a), { admin: true })).json();
+    await request(clientPath(a), { body: { action: 'rotate-project-access', confirmed: true }, status: 400 });
+    await request(adminPath(a), { body: { action: 'rotate-project-access', confirmed: true }, status: 401 });
+    await adminAction(a, 'rotate-project-access', {}, 400);
+    const rotated = await adminAction(a, 'rotate-project-access', { confirmed: true });
+    assert.notEqual(rotated.access, original.access);
+    assert.notEqual(rotated.projectCode, original.projectCode);
+    assert.ok(rotated.accessRotatedAt);
+    await request(clientPath(a), { status: 404 });
+    await request(clientPath(a, '/preview'), { status: 404 });
+    await request('/api/project/login', { body: { folio: a.folio, code: original.projectCode }, status: 401 });
+    await request(adminPath(a).replace('/workflow?', '/workflow/file?') + '&index=0', { status: 401 });
+    const updated = { ...a, customerAccessKey: rotated.access };
+    const preview = await request(clientPath(updated, '/preview'));
+    assert.equal(await preview.text(), first);
+    assert.equal(preview.headers.get('referrer-policy'), 'no-referrer');
+    assert.match(preview.headers.get('content-security-policy'), /sandbox allow-scripts;.*connect-src 'none'/);
+    const client = await (await request(clientPath(updated))).json();
+    assert.equal(client.accessRotatedAt, undefined);
+    assert.equal(client.projectCode, undefined);
+    const unrelatedFolio = await (await request(clientPath(b) + '&folio=' + a.folio)).json();
+    assert.equal(unrelatedFolio.folio, b.folio);
+    assert.equal(await (await request(clientPath(b, '/preview'))).text(), second);
+    const restored = await (await request('/api/project/login', { body: { folio: a.folio, code: rotated.projectCode } })).json();
+    assert.equal(new URL(restored.url, origin).searchParams.get('access'), rotated.access);
+    const foreign = await fetch(origin + clientPath(updated), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://otro.example' },
+      body: JSON.stringify({ action: 'adjustments', version: 1, notes: 'Solicitud de otro origen' }),
+    });
+    assert.equal(foreign.status, 403);
+  });
   function editRecord(order, edit) {
     const db = new DatabaseSync(join(data, 'orders.sqlite'));
     try {

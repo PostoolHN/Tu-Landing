@@ -252,6 +252,11 @@ function render(data) {
   byId('assisted-handoff').hidden = data.stage !== 'approved' || data.route !== 'assisted' || !data.publicationDomain;
   byId('back-to-order').href = '/admin.html?' + new URLSearchParams({ folio: data.folio }) + '#paid-order';
   byId('client-link').href = '/proyecto-local?' + new URLSearchParams({ access: data.access });
+  byId('admin-project-code').textContent = data.projectCode || '';
+  byId('access-rotation-status').hidden = !data.accessRotatedAt;
+  if (data.accessRotatedAt) {
+    byId('access-rotation-status').textContent = 'Acceso reemplazado. Comparte el nuevo enlace con el cliente por el canal acordado.';
+  }
   byId('proposal-email-row').hidden = !data.published;
   const lastProposalEmail = data.testEmails?.findLast(email => email.key === 'proposal:' + data.published);
   const proposalMail = lastProposalEmail ? 'correo-' + lastProposalEmail.template + '.html'
@@ -546,6 +551,10 @@ function bindForm(id, makePayload, message, feedback) {
 byId('refresh').onclick = () => {
   if (!editedForms.size) perform(null, 'Seguimiento actualizado.');
   else statusLine.textContent = 'Guarda o limpia los cambios del formulario antes de actualizar.';
+};
+byId('rotate-project-access').onclick = () => {
+  confirmWorkflow('¿Reemplazar el acceso? Las ligas y la clave enviadas anteriormente dejarán de funcionar.',
+    { action: 'rotate-project-access', confirmed: true }, 'Acceso reemplazado. La nueva liga está en Seguimiento.');
 };
 document.addEventListener('input', event => {
   if (event.target.form) editedForms.add(event.target.form);

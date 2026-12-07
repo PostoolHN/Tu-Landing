@@ -155,3 +155,17 @@ El código de Stripe Sandbox está preparado para la vista privada de Tu Landing
 2. Comprobar restauración de datos, monitoreo de errores y revisión de avisos pendientes. Probar contacto, facturación y soporte desde un dispositivo distinto.
 3. Retirar los escenarios, pedidos y datos ficticios de la vista de producción. Revisar textos y precios finales.
 4. Activar dominio y credenciales de producción. Validar portada y cotizadores, comprobar el primer pedido real y vigilar pagos, entregas de correo y tareas programadas.
+
+### B6. Seguridad y privacidad
+
+La vista de pruebas usa accesos separados para administración y revisión. Cada pedido tiene una liga y una clave propias. En Seguimiento, **Acceso privado del proyecto → Reemplazar liga y clave** invalida las credenciales anteriores. Comparte las nuevas por el canal habitual tras verificar al destinatario.
+
+Antes de recibir datos de clientes en producción:
+
+1. Sustituir el acceso administrativo de pruebas por cuentas individuales con verificación en dos pasos y registro de acciones. Activar verificación en dos pasos en GitHub, Render, el proveedor de dominio, el correo y Stripe. Guardar las credenciales en los gestores de secretos de cada servicio.
+2. Cambiar el acceso por liga a un canje de corta duración que abra una sesión con cookie segura. Evitar que las claves queden en las direcciones del navegador, los registros técnicos y el seguimiento de clics. Probar recuperación, vencimiento y cierre de sesiones.
+3. Usar almacenamiento privado de archivos con límites por pedido, verificación de formatos y revisión de archivos antes de abrirlos. Separar los archivos por folio y preparar respaldos cifrados con una prueba documentada de restauración.
+4. Mantener las vistas de propuestas bajo un origen aislado de administración. Verificar con dos pedidos independientes que cada cliente solo vea sus versiones enviadas, archivos, correos y acciones.
+5. Definir qué datos se conservan, cuándo se eliminan y quién atiende solicitudes de privacidad. Alinear el aviso, el uso de proveedores y el acceso del equipo a esa política. Evitar datos reales en pruebas y entregar a las herramientas de trabajo solo los archivos del folio correspondiente.
+6. Desactivar simulación de pagos, escenarios y credenciales de prueba en producción. Limitar intentos por origen, controlar la generación de PDF y ZIP bajo carga, y activar alertas de errores, accesos fallidos y cambios de credenciales.
+7. Probar un incidente de liga compartida, un respaldo perdido y la indisponibilidad del correo. Registrar cómo revocar accesos, recuperar información y avisar a las personas afectadas cuando corresponda.

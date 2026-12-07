@@ -53,6 +53,7 @@ const prices = { Esencial: 299900, Completa: 399900, 'Shopify Inicial': 499900 }
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.jpg': 'image/jpeg', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.csv': 'text/csv' };
+const MiB = 1024 * 1024;
 
 function matchesAuthorization(request, expected) {
   const supplied = Buffer.from(request.headers.authorization || '');
@@ -84,8 +85,8 @@ async function readRequestBytes(request, maximumBytes = 30 * 1024 * 1024) {
   return Buffer.concat(chunks);
 }
 
-async function body(request) {
-  const raw = await readRequestBytes(request);
+async function body(request, maximumBytes) {
+  const raw = await readRequestBytes(request, maximumBytes);
   try { return JSON.parse(raw.toString('utf8')); }
   catch { throw Object.assign(new Error('Solicitud inválida.'), { status: 400 }); }
 }
@@ -153,9 +154,7 @@ function validateOrder(input) {
       typeof email !== 'string' || email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       !Object.hasOwn(prices, plan)) throw Object.assign(new Error('Revisa nombre, correo y paquete.'), { status: 400 });
   const files = input.files || [];
-  if (!Array.isArray(files) || files.length > 50 || files.some(file =>
-    !file || typeof file.name !== 'string' || !file.name || file.name.length > 255 ||
-    typeof file.content !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(file.content))) {
+  if (!Array.isArray(files) || (files.length && !validUpload(files, []))) {
     throw Object.assign(new Error('Revisa los archivos del pedido.'), { status: 400 });
   }
   return files;
@@ -302,6 +301,7 @@ function workflowView(row, admin, uploadTicket = '') {
     deadlineNotices: Object.values(record.deadlineNotices || {}),
     testEmails: Object.values(record.testEmailOutbox || {}),
     testMailTo: testMail?.to,
+    accessRotatedAt: record.accessRotatedAt,
     deliveryProposals: record.deliveryProposals,
     reviewIssue: record.reviewIssue }
     : {};
@@ -466,10 +466,14 @@ function shopifyTransfer(record) {
 }
 
 function validUpload(files, existing) {
-  return Array.isArray(files) && files.length > 0 && existing.length + files.length <= 50 && files.every(file =>
-    file && typeof file.name === 'string' && file.name.trim() && file.name.length <= 255 &&
-    typeof file.content === 'string' && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.content)
-    && file.content.length > 0);
+  if (!Array.isArray(files) || !files.length || existing.length + files.length > 50) return false;
+  const permitted = files.every(file => file && typeof file.name === 'string' && file.name.isWellFormed() &&
+    file.name.trim() && file.name.length <= 255 && !/[\\/\x00-\x1f\x7f]/.test(file.name) &&
+    typeof file.content === 'string' && file.content.length > 0 && file.content.length % 4 === 0 &&
+    file.content.length <= Math.ceil(20 * MiB / 3) * 4 && /^[A-Za-z0-9+/]+={0,2}$/.test(file.content) &&
+    Buffer.byteLength(file.content, 'base64') <= 20 * MiB);
+  return permitted && [...existing, ...files].reduce((total, file) =>
+    total + Buffer.byteLength(file.content, 'base64'), 0) <= 60 * MiB;
 }
 
 function deliveryZip(entries) {
@@ -516,12 +520,18 @@ function deliveryZip(entries) {
 async function updateWorkflow(row, input, admin, uploadTicket) {
   const record = JSON.parse(row.payload);
   const reject = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
+  if (typeof input?.action !== 'string') reject('Acción no disponible.', 400);
+  let accessKey = row.access_key;
   const open = ['new', 'review'].includes(record.stage);
   const qualityConfirmed = record.deliveryQuality?.version === record.published?.number && record.deliveryQuality?.route === record.route;
   if (admin && ['confirm-delivery', 'confirm-publication', 'shopify-deliver'].includes(input.action) && !qualityConfirmed) {
     reject('Guarda primero el control de calidad de esta entrega.');
   }
-  if (admin && input.action === 'generate-proposals-pdf') {
+  if (admin && input.action === 'rotate-project-access') {
+    if (input.confirmed !== true) reject('Confirma que quieres reemplazar los accesos del proyecto.', 400);
+    accessKey = randomBytes(24).toString('base64url');
+    record.accessRotatedAt = new Date().toISOString();
+  } else if (admin && input.action === 'generate-proposals-pdf') {
     if (record.stage !== 'approved' || record.plan === 'Shopify Inicial' || input.version !== record.published?.number) {
       reject('Genera el PDF desde una landing aprobada.');
     }
@@ -734,10 +744,12 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     if (typeof input.notes !== 'string' || !input.notes.trim() || input.notes.length > 4000) reject('Describe el problema encontrado.', 400);
     record.reviewIssue = { version: input.version, notes: input.notes.trim(), at: new Date().toISOString() };
   } else reject('Acción no disponible.', 400);
-  const saved = db.prepare('UPDATE orders SET payload = ? WHERE id = ? AND payload = ?')
-    .run(JSON.stringify(record), row.id, row.payload);
+  const payload = JSON.stringify(record);
+  const saved = db.prepare('UPDATE orders SET payload = ?, access_key = ? WHERE id = ? AND payload = ? AND access_key = ?')
+    .run(payload, accessKey, row.id, row.payload, row.access_key);
   if (!saved.changes) reject('El pedido cambió mientras se guardaba. Actualiza Seguimiento e intenta de nuevo.');
-  return workflowView({ ...row, payload: JSON.stringify(record) }, admin, uploadTicket);
+  if (accessKey !== row.access_key) db.prepare('DELETE FROM project_login_attempts WHERE order_id = ?').run(row.id);
+  return workflowView({ ...row, access_key: accessKey, payload }, admin, uploadTicket);
 }
 
 async function startStripeCheckout(request, response) {
@@ -801,6 +813,12 @@ async function receiveStripeTestWebhook(request, response) {
 
 const server = createServer(async (request, response) => {
   try {
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    response.setHeader('Content-Security-Policy', "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'");
+    if (previewOrigin) response.setHeader('Strict-Transport-Security', 'max-age=15552000');
     const port = server.address().port;
     const url = new URL(request.url, 'http://localhost');
     const route = url.pathname;
@@ -886,7 +904,7 @@ const server = createServer(async (request, response) => {
     if (request.method === 'POST' && route === '/api/project/login') {
       if (!permitsRequestOrigin(request)) return json(response, 403, { error: 'Origen no autorizado.' });
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
-      return openProjectWithCode(response, await body(request));
+      return openProjectWithCode(response, await body(request, 2048));
     }
     if (request.method === 'GET' && route === '/api/project/billing') {
       const row = lookupWorkflow(url, false);
@@ -898,7 +916,6 @@ const server = createServer(async (request, response) => {
     if (['/api/admin/workflow', '/api/project/workflow', '/api/admin/workflow/preview', '/api/project/workflow/preview',
       '/api/admin/workflow/file', '/api/admin/workflow/delivery-file', '/api/project/workflow/zip', '/api/project/workflow/guide',
       '/api/project/workflow/guide.pdf', '/api/project/workflow/delivery-file'].includes(route)) {
-      const input = request.method === 'POST' ? await body(request) : null;
       const row = lookupWorkflow(url, admin);
       if (!row) return json(response, 404, { error: 'Proyecto no encontrado.' });
       if (request.method === 'POST' && route.endsWith('/workflow')) {
@@ -906,7 +923,10 @@ const server = createServer(async (request, response) => {
             !permitsRequestOrigin(request)) {
           return json(response, 403, { error: 'Solicitud no autorizada.' });
         }
-        return json(response, 200, await updateWorkflow(settleDeadlines(row), input, admin, url.searchParams.get('carga') || ''));
+        const input = await body(request);
+        const current = lookupWorkflow(url, admin);
+        if (!current) return json(response, 404, { error: 'Proyecto no encontrado.' });
+        return json(response, 200, await updateWorkflow(settleDeadlines(current), input, admin, url.searchParams.get('carga') || ''));
       }
       if (request.method === 'GET' && route.endsWith('/workflow')) {
         return json(response, 200, workflowView(row, admin, url.searchParams.get('carga') || ''));
