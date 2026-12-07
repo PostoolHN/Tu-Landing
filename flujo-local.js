@@ -128,6 +128,9 @@ function render(data) {
     byId('delivery-zip').href = workflowUrl('/zip');
     byId('delivery-guide').href = workflowUrl('/guide');
   }
+  byId('delivery-content-guide-row').hidden = adminView || !delivered;
+  byId('delivery-content-guide').href = 'guia-contenido-entrega.html#' +
+    ({ self: 'zip', assisted: 'publicacion-asistida', shopify: 'shopify' }[data.route] || 'landing');
   const finalFiles = data.finalDeliveryFiles || [];
   byId('admin-delivery-receipt').hidden = !adminView || !delivered;
   if (adminView && delivered) {
@@ -214,10 +217,25 @@ function render(data) {
     return item;
   }));
   byId('final-delivery-files').hidden = data.stage !== 'approved' || data.plan === 'Shopify Inicial';
+  const proposalFields = [...byId('delivery-proposals').querySelectorAll('[data-proposal]')];
+  for (const field of proposalFields) {
+    const key = field.dataset.proposal;
+    field.hidden = !data.finalDeliveryRequirements?.[key];
+    const input = field.querySelector('textarea');
+    input.disabled = field.hidden;
+    input.required = !field.hidden;
+    input.defaultValue = data.deliveryProposals?.[key] || '';
+  }
+  byId('delivery-proposals').hidden = data.stage !== 'approved' || data.plan === 'Shopify Inicial' ||
+    proposalFields.every(field => field.hidden);
   byId('final-logo-field').hidden = data.plan !== 'Completa' && !data.finalDeliveryRequirements?.logo;
-  byId('final-delivery-saved').replaceChildren(...finalFiles.map(({ name }) => {
+  byId('final-delivery-saved').replaceChildren(...finalFiles.map(({ name, index }) => {
     const item = document.createElement('li');
-    item.textContent = name;
+    const link = document.createElement('a');
+    link.href = workflowUrl('/delivery-file', { index });
+    link.dataset.workflowFocus = 'delivery-file:' + index;
+    link.textContent = name;
+    item.append(link);
     return item;
   }));
   byId('delivery-quality').hidden = data.stage !== 'approved';
@@ -612,6 +630,8 @@ byId('publication-domain').onsubmit = event => {
   perform(() => ({ action: 'publication-domain', domain: form.elements.domain.value }), 'Dominio guardado en Seguimiento.')
     .then(saved => { if (saved) editedForms.delete(form); });
 };
+bindForm('delivery-proposals', form => ({ action: 'generate-proposals-pdf', version: workflow.published,
+  proposals: Object.fromEntries(new FormData(form)) }), 'PDF generado. Ábrelo desde la lista de archivos guardados para revisarlo.', byId('delivery-proposals-feedback'));
 bindForm('final-delivery-files', async form => {
   const pdf = form.elements.pdf.files[0];
   const logos = [...form.elements.logos.files];

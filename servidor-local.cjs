@@ -6,6 +6,7 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { crc32 } = require('node:zlib');
 const { buildDeliveryGuide, deliveryGuideFilename } = require('./entrega-zip.js');
+const { buildProposalsPdf } = require('./propuestas-entrega.cjs');
 const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
 const { signedStripeEvent, createStripeTestSession } = require('./stripe-pruebas.cjs');
 const testMail = testMailConfig(process.env);
@@ -196,7 +197,7 @@ function createOrder(input, manual, stripePayment) {
 }
 
 function project(row, includeFiles = false) {
-  const { files, totalCents, draft, published, adjustments, internalNote, testEmailOutbox, finalDelivery, ...details } = JSON.parse(row.payload);
+  const { files, totalCents, draft, published, adjustments, internalNote, testEmailOutbox, finalDelivery, deliveryProposals, ...details } = JSON.parse(row.payload);
   return {
     ...details, folio: 'TL-L' + String(row.id).padStart(4, '0'),
     total: new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(totalCents / 100),
@@ -267,9 +268,12 @@ function canUploadMaterials(record, ticket) {
 }
 
 function finalDeliveryRequirements(record) {
-  const proposals = record.quoteDetails?.find(entry => Array.isArray(entry) && entry[0] === 'Propuestas solicitadas')?.[1];
-  return { pdf: record.plan !== 'Shopify Inicial' && typeof proposals === 'string',
-    logo: typeof proposals === 'string' && /\blogo\b/i.test(proposals) };
+  const selection = record.quoteDetails?.find(entry => Array.isArray(entry) && entry[0] === 'Propuestas solicitadas')?.[1];
+  const proposals = record.plan !== 'Shopify Inicial' && typeof selection === 'string' ? selection : '';
+  const logo = /\blogo\b/i.test(proposals);
+  const palette = /paleta|colores/i.test(proposals);
+  const domain = /dominio/i.test(proposals);
+  return { pdf: logo || palette || domain, logo, palette, domain };
 }
 
 function finalDeliveryFiles(record) {
@@ -297,6 +301,7 @@ function workflowView(row, admin, uploadTicket = '') {
     deadlineNotices: Object.values(record.deadlineNotices || {}),
     testEmails: Object.values(record.testEmailOutbox || {}),
     testMailTo: testMail?.to,
+    deliveryProposals: record.deliveryProposals,
     reviewIssue: record.reviewIssue }
     : {};
   return { folio, client, plan, stage, route, approvedAt, deliveredAt, publicationDomain, publicationUrl, published: published?.number,
@@ -515,7 +520,24 @@ function updateWorkflow(row, input, admin, uploadTicket) {
   if (admin && ['confirm-delivery', 'confirm-publication', 'shopify-deliver'].includes(input.action) && !qualityConfirmed) {
     reject('Guarda primero el control de calidad de esta entrega.');
   }
-  if (admin && input.action === 'final-delivery-files') {
+  if (admin && input.action === 'generate-proposals-pdf') {
+    if (record.stage !== 'approved' || record.plan === 'Shopify Inicial' || input.version !== record.published?.number) {
+      reject('Genera el PDF desde una landing aprobada.');
+    }
+    const requirements = finalDeliveryRequirements(record);
+    const expected = ['logo', 'palette', 'domain'].filter(key => requirements[key]);
+    const proposals = Object.fromEntries(expected.map(key => [key,
+      typeof input.proposals?.[key] === 'string' ? input.proposals[key].trim() : '',
+    ]));
+    if (!expected.length || Object.values(proposals).some(value => !value || value.length > 1000)) {
+      reject('Completa cada propuesta solicitada con hasta 1,000 caracteres.', 400);
+    }
+    const { folio } = project(row);
+    const pdf = buildProposalsPdf({ folio, client: record.client, version: input.version, proposals });
+    record.deliveryProposals = proposals;
+    record.finalDelivery = { ...record.finalDelivery, pdf: { name: folio + '-Propuestas.pdf', content: pdf.toString('base64') } };
+    delete record.deliveryQuality;
+  } else if (admin && input.action === 'final-delivery-files') {
     if (record.stage !== 'approved' || record.plan === 'Shopify Inicial' || input.version !== record.published?.number) {
       reject('Los archivos se guardan en una landing aprobada antes de confirmar la entrega.');
     }
@@ -858,7 +880,7 @@ const server = createServer(async (request, response) => {
       return json(response, 200, { folio, client, plan, total });
     }
     if (['/api/admin/workflow', '/api/project/workflow', '/api/admin/workflow/preview', '/api/project/workflow/preview',
-      '/api/admin/workflow/file', '/api/project/workflow/zip', '/api/project/workflow/guide', '/api/project/workflow/delivery-file'].includes(route)) {
+      '/api/admin/workflow/file', '/api/admin/workflow/delivery-file', '/api/project/workflow/zip', '/api/project/workflow/guide', '/api/project/workflow/delivery-file'].includes(route)) {
       const input = request.method === 'POST' ? await body(request) : null;
       const row = lookupWorkflow(url, admin);
       if (!row) return json(response, 404, { error: 'Proyecto no encontrado.' });
@@ -875,7 +897,7 @@ const server = createServer(async (request, response) => {
       const record = JSON.parse(row.payload);
       if (request.method === 'GET' && route.endsWith('/delivery-file')) {
         const index = url.searchParams.get('index');
-        const file = record.stage === 'delivered' && /^\d+$/.test(index || '') && finalDeliveryFiles(record)[Number(index)];
+        const file = (admin || record.stage === 'delivered') && /^\d+$/.test(index || '') && finalDeliveryFiles(record)[Number(index)];
         if (!file) return json(response, 404, { error: 'Archivo de entrega no disponible.' });
         response.writeHead(200, { 'Content-Type': 'application/octet-stream',
           'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(file.name),

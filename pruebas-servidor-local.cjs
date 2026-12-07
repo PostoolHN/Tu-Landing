@@ -235,26 +235,35 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     }
   });
 
-  await t.test('Entrega de landing con concepto de logo conserva PDF y logo en descargas y ZIP', async () => {
+  await t.test('Entrega de landing genera el PDF de propuestas y conserva el logo en descargas y ZIP', async () => {
     const order = await (await request('/api/demo/payments', { body: {
       ...fixture('Completa', 'Proyecto con logo QA'),
-      quoteDetails: [['Propuestas solicitadas', 'Un concepto visual para tu logo']],
+      quoteDetails: [['Propuestas solicitadas', 'Un concepto visual para tu logo · Una propuesta de colores para tu marca · Ideas de nombres para tu dominio']],
     }, status: 201 })).json();
-    const pdf = Buffer.from('%PDF-1.4\n% Documento QA\n%%EOF');
     const logo = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>');
     const checklist = { version: 1, route: 'self', contentChecked: true, handoffChecked: true };
     await publish(order, first);
     await clientAction(order, 'approve', { version: 1 }, 409);
     assert.equal((await clientAction(order, 'approve', { version: 1, route: 'self' })).route, 'self');
     await adminAction(order, 'confirm-quality', checklist, 409);
+    await adminAction(order, 'generate-proposals-pdf', { version: 1, proposals: { logo: 'Brújula' } }, 400);
+    const proposals = { logo: 'Brújula', palette: 'Ultramar #3C26C4', domain: 'brujula.example' };
+    const generated = await adminAction(order, 'generate-proposals-pdf', { version: 1, proposals });
+    assert.deepEqual(generated.deliveryProposals, proposals);
+    const pdf = Buffer.from(await (await request(
+      '/api/admin/workflow/delivery-file?folio=' + order.folio + '&index=0', { admin: true },
+    )).arrayBuffer());
+    assert.match(pdf.toString('ascii'), /^%PDF-1\.4/);
+    assert.ok(pdf.includes(Buffer.from('4272fa6a756c61')));
+    const filename = order.folio + '-Propuestas.pdf';
     const saved = await adminAction(order, 'final-delivery-files', { version: 1,
-      pdf: { name: 'Entrega.pdf', content: pdf.toString('base64') },
       logos: [{ name: 'Logo.svg', content: logo.toString('base64') }] });
-    assert.deepEqual(saved.finalDeliveryFiles.map(file => file.name), ['Entrega.pdf', 'Logo.svg']);
+    assert.deepEqual(saved.finalDeliveryFiles.map(file => file.name), [filename, 'Logo.svg']);
     const getFile = index => clientPath(order, '/delivery-file') + '&index=' + index;
     await request(getFile(0), { status: 404 });
     const beforeDelivery = await (await request(clientPath(order))).json();
     assert.deepEqual(beforeDelivery.finalDeliveryFiles, []);
+    assert.equal(beforeDelivery.deliveryProposals, undefined);
     await adminAction(order, 'confirm-quality', checklist);
     await adminAction(order, 'confirm-delivery', { version: 1 });
     const client = await (await request(clientPath(order))).json();
@@ -262,7 +271,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.deepEqual(Buffer.from(await (await request(getFile(0))).arrayBuffer()), pdf);
     assert.deepEqual(Buffer.from(await (await request(getFile(1))).arrayBuffer()), logo);
     const zip = Buffer.from(await (await request(clientPath(order, '/zip'))).arrayBuffer());
-    assert.ok(zip.includes(Buffer.from('Documentacion/Entrega.pdf')) && zip.includes(pdf));
+    assert.ok(zip.includes(Buffer.from('Documentacion/' + filename)) && zip.includes(pdf));
     assert.ok(zip.includes(Buffer.from('Logo/Logo.svg')) && zip.includes(logo));
   });
 

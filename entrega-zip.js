@@ -7,11 +7,12 @@ Pedido ${folio} · Versión aprobada${version ? ' ' + version : ''}
 1. Guarda una copia del ZIP y descomprímelo. Identifica la carpeta que contiene index.html. Conserva las carpetas de imágenes, estilos y otros recursos junto con los archivos del sitio.
 2. Abre index.html para revisar la página. Algunas funciones, como formularios o agendas, pueden necesitar el sitio publicado y la configuración de su proveedor.
 3. En tu alojamiento abre la carpeta pública asignada a tu dominio (por ejemplo, public_html). Si ya hay un sitio, respalda sus archivos antes de sustituirlos.
-4. Sube los archivos de la landing y sus carpetas de recursos con la misma estructura del ZIP. Coloca index.html en la carpeta pública. Conserva esta guía aparte.
+4. Sube los archivos de la landing y sus carpetas de recursos con la misma estructura del ZIP. Coloca index.html en la carpeta pública. Guarda esta guía y cualquier carpeta Documentacion o Logo en tu copia privada.
 5. Si tu dominio todavía no apunta al sitio, sigue las instrucciones DNS de tu alojamiento. Usa los registros que te indique el proveedor y conserva los del correo.
 6. Activa o verifica HTTPS. Abre el dominio en celular y computadora y comprueba imágenes, enlaces, formularios y agenda cuando correspondan.
 
 Guarda este ZIP para actualizar la landing. Antes de publicar cambios, respalda la versión anterior.
+Si tienes documentos pendientes, consulta en Mi proyecto la fecha de cierre de tus siete días hábiles de soporte.
 Si necesitas ayuda, escribe a equipo@tulanding.mx e incluye tu folio.
 `;
 }

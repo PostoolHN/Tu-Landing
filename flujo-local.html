@@ -67,6 +67,7 @@
       <p><a id="delivery-zip" class="preview-action">Descargar archivos de mi landing (.zip)</a></p>
       <p><a id="delivery-guide">Descargar guía de publicación (.txt)</a></p>
     </div>
+    <p id="delivery-content-guide-row" hidden><a id="delivery-content-guide" href="guia-contenido-entrega.html">Consultar mi guía de entrega</a></p>
     <section id="final-delivery-downloads" hidden>
       <h2>Documentos de entrega final</h2>
       <ul id="final-delivery-download-list"></ul>
@@ -134,9 +135,18 @@
       <h2>Ajustes del cliente</h2>
       <p id="adjustments" style="white-space:pre-wrap"></p>
       <p id="issue-for-admin" hidden></p>
+      <form id="delivery-proposals" hidden>
+        <h2>Generar PDF de propuestas</h2>
+        <p class="help">Registra las propuestas acordadas. El PDF se guarda en el folio para que lo revises antes de confirmar la entrega.</p>
+        <label class="field" data-proposal="logo">Concepto de logo<textarea name="logo" rows="3" maxlength="1000" placeholder="Describe el concepto y sus usos."></textarea></label>
+        <label class="field" data-proposal="palette">Paleta de colores<textarea name="palette" rows="3" maxlength="1000" placeholder="Indica los códigos HEX y el uso de cada color."></textarea></label>
+        <label class="field" data-proposal="domain">Ideas de dominio<textarea name="domain" rows="3" maxlength="1000" placeholder="Escribe las opciones acordadas y las notas de registro."></textarea></label>
+        <button>Generar y guardar PDF</button>
+        <p id="delivery-proposals-feedback" class="help" role="status" tabindex="-1"></p>
+      </form>
       <form id="final-delivery-files" hidden>
         <h2>Entrega final · PDF y logo</h2>
-        <p class="help">Incluye en el PDF la guía y las propuestas acordadas. Adjunta aparte los archivos del logo creado para este pedido. Máximo 3 MiB por archivo.</p>
+        <p class="help">Puedes adjuntar un PDF propio o conservar el PDF generado. Los archivos del logo se cargan aparte. Máximo 3 MiB por archivo.</p>
         <label class="field">PDF de entrega<input name="pdf" type="file" accept=".pdf,application/pdf"></label>
         <label id="final-logo-field" class="field">Archivos del logo (hasta tres)<input name="logos" type="file" accept=".svg,.png,.jpg,.jpeg,.webp" multiple></label>
         <button>Guardar archivos de entrega</button>
