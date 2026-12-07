@@ -127,10 +127,11 @@ function render(data) {
   if (!adminView && delivered && data.route === 'self') {
     byId('delivery-zip').href = workflowUrl('/zip');
   }
-  byId('delivery-content-guide-row').hidden = adminView || !delivered;
+  byId('delivery-content-guide-row').hidden = adminView;
+  byId('delivery-guide').hidden = adminView || !delivered;
   if (!adminView && delivered) byId('delivery-guide').href = workflowUrl('/guide.pdf');
-  byId('delivery-content-guide').href = 'guia-contenido-entrega.html#' +
-    ({ self: 'zip', assisted: 'publicacion-asistida', shopify: 'shopify' }[data.route] || 'landing');
+  const guideSection = { self: 'zip', assisted: 'publicacion-asistida', shopify: 'shopify' }[data.route];
+  byId('delivery-content-guide').href = 'guia-contenido-entrega.html' + (guideSection ? '#' + guideSection : '');
   const finalFiles = data.finalDeliveryFiles || [];
   byId('admin-delivery-receipt').hidden = !adminView || !delivered;
   if (adminView && delivered) {
