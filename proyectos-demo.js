@@ -715,9 +715,9 @@ const paymentSamples = {
 };
 const cancellationSamples = {
   aprobada: ['TL-L0003', 'Estudio Olivo', 'Aprobamos tu cancelación y reembolso',
-    'Aprobamos devolver $1,739.42 MXN (50 % del importe pagado) al medio de pago original. Te avisaremos cuando se inicie el trámite.\nMotivo: La solicitud llegó después de iniciar el proyecto y antes de enviar la primera propuesta.'],
+    'Aprobamos devolver $1,739.42 MXN (50 % del importe pagado) al medio de pago original. Te avisaremos cuando se inicie el trámite.\n\nRecibimos tu solicitud el 7 de diciembre de 2026. El equipo inició el trabajo el 4 de diciembre de 2026.\n\nMotivo: La solicitud llegó después de iniciar el proyecto y antes de enviar la primera propuesta. Aplicamos la política de cancelaciones y reembolsos de Tu Landing.'],
   rechazada: ['TL-L0004', 'Estudio Sauzal', 'No procede tu solicitud de cancelación',
-    'No procede la solicitud de cancelación con reembolso. El importe a devolver es $0.00 MXN (0 %). Tu proyecto sigue disponible en Mi proyecto.\nMotivo: La solicitud llegó al momento de enviar la primera propuesta o después.'],
+    'No procede la solicitud de cancelación con reembolso. El importe a devolver es $0.00 MXN (0 %). Tu proyecto sigue disponible en Mi proyecto.\n\nEl equipo inició el trabajo el 30 de noviembre de 2026 y envió la primera propuesta el 4 de diciembre. Recibimos tu solicitud el 7 de diciembre.\n\nMotivo: La solicitud llegó al momento de enviar la primera propuesta o después. Aplicamos la política de cancelaciones y reembolsos de Tu Landing.'],
 };
 const samples = orderPreviewType === 'pago' ? paymentSamples : orderPreviewType === 'reembolso' ? cancellationSamples : {};
 if (Object.hasOwn(samples, emailSample)) {

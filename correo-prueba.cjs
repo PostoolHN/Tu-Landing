@@ -12,10 +12,25 @@ function testMailConfig(env) {
 
 function refundMessage(refund) {
   const amount = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(refund.amountCents / 100) + ' MXN';
-  if (!refund.reference) return (refund.amountCents
-    ? 'Aprobamos devolver ' + amount + ' (' + refund.percent + ' % del importe pagado) al medio de pago original. ' + (refund.method === 'bank-transfer'
-      ? 'Enviaremos la transferencia dentro de los 2 días hábiles siguientes a la aprobación. ' : '') + 'Te avisaremos cuando se inicie el trámite.'
-    : 'No procede la solicitud de cancelación con reembolso. El importe a devolver es $0.00 MXN (0 %). Tu proyecto sigue disponible en Mi proyecto.') + '\nMotivo: ' + refund.basis;
+  if (!refund.reference) {
+    const formatDate = value => Number.isFinite(Date.parse(value))
+      ? new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Mexico_City' }).format(new Date(value)) : null;
+    const started = formatDate(refund.startedAt);
+    const sent = formatDate(refund.firstSentAt);
+    const received = formatDate(refund.receivedAt);
+    const context = [
+      received && 'Recibimos tu solicitud el ' + received + '.',
+      refund.percent === 100
+        ? 'El equipo todavía no había iniciado la preparación porque faltaba registrar los materiales completos del pedido.'
+        : started && 'El equipo inició el trabajo el ' + started + ', según el registro de tu proyecto.',
+      refund.percent === 0 && sent && 'La primera propuesta se envió el ' + sent + '.',
+    ].filter(Boolean).join(' ');
+    const decision = refund.amountCents
+      ? 'Aprobamos devolver ' + amount + ' (' + refund.percent + ' % del importe pagado) al medio de pago original. ' + (refund.method === 'bank-transfer'
+        ? 'Enviaremos la transferencia dentro de los 2 días hábiles siguientes a la aprobación. ' : '') + 'Te avisaremos cuando se inicie el trámite.'
+      : 'No procede la solicitud de cancelación con reembolso. El importe a devolver es $0.00 MXN (0 %). Tu proyecto sigue disponible en Mi proyecto.';
+    return [decision, context, 'Motivo: ' + refund.basis + ' Aplicamos la política de cancelaciones y reembolsos de Tu Landing.'].filter(Boolean).join('\n\n');
+  }
   return 'Iniciamos la devolución de ' + amount + ' al medio de pago original.\nReferencia: ' + refund.reference + '\n' +
     (refund.method === 'stripe-card'
       ? 'Para pagos con tarjeta, el abono suele verse entre 5 y 10 días hábiles desde el inicio del reembolso, según tu banco.'

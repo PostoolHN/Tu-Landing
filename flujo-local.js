@@ -278,7 +278,7 @@ function render(data) {
   const privacyNote = byId('work-contact-privacy');
   privacyNote.hidden = !appointment && !pendingPrivacy;
   privacyNote.textContent = [
-    ...(appointment ? ['Solicitud de cita: prepara la página para recibir fecha y hora preferidas y datos de contacto. El negocio confirma la cita.' +
+    ...(appointment ? ['Objetivo registrado: recibir solicitudes de cita.' +
       (quote.get('Correo privado donde recibirás los mensajes del formulario') ?
         ' Destino: ' + quote.get('Correo privado donde recibirás los mensajes del formulario') + '.' : '')] : []),
     ...(pendingPrivacy ? ['Aviso de privacidad pendiente. Mantén inactivos el formulario y la agenda cuando impliquen recopilar datos. Conserva visibles los demás medios de contacto elegidos.'] : []),
@@ -289,6 +289,9 @@ function render(data) {
   renderReceivedQuote(data);
   renderTestEmails(data);
   const cancellation = data.cancellation;
+  const refundSection = byId('order-refund');
+  refundSection.querySelector('summary').textContent = cancellation
+    ? 'Cancelación y reembolso · Solicitud registrada' : 'Cancelación y reembolso';
   const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
   const date = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' });
   const dateLabel = value => value ? date.format(new Date(value)) : 'Sin registro';
@@ -326,7 +329,13 @@ function render(data) {
     : cancellation?.refundMethod === 'bank-transfer'
       ? 'Envía la devolución desde tu banco dentro de 2 días hábiles desde la aprobación y registra la clave de rastreo SPEI.'
       : 'Tramita la devolución con el medio de pago original. Luego registra su referencia aquí.';
-  if (firstRender && location.hash === '#order-refund') byId('order-refund').open = true;
+  if (firstRender && location.hash === '#order-refund') {
+    refundSection.open = true;
+    requestAnimationFrame(() => {
+      if (cancellation) byId('refund-summary').focus({ preventScroll: true });
+      refundSection.scrollIntoView({ block: 'start' });
+    });
+  }
   const nextAction = adminNextAction(data);
   byId('admin-next-action').hidden = !nextAction;
   byId('admin-next-action').querySelector('span').textContent = nextAction;

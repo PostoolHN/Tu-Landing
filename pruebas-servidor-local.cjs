@@ -376,6 +376,8 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
       await adminAction(order, 'record-refund-submitted', { reference: 'QA' }, 400);
       const decision = await adminAction(order, 'approve-cancellation');
       assert.equal(decision.testEmails.find(mail => mail.key === 'refund-approved').refund.amountCents, amount);
+      assert.match(decision.testEmails.find(mail => mail.key === 'refund-approved').refund.message, percent === 100
+        ? /todavía no había iniciado la preparación/ : /El equipo inició el trabajo/);
       await adminAction(order, 'approve-cancellation', {}, 409);
       await adminAction(order, 'draft', { html: first }, 409);
       const submitted = await adminAction(order, 'record-refund-submitted', { reference: 'REF-QA' });

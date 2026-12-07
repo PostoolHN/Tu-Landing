@@ -1052,7 +1052,11 @@ function renderCancellation(project) {
   const hosted = localOrderBackend && /^TL-L\d+$/.test(project.folio);
   const serverCancellation = document.querySelector('#server-cancellation-entry');
   serverCancellation.hidden = !hosted;
-  if (hosted) serverCancellation.querySelector('a').href = '/seguimiento-local?' + new URLSearchParams({ folio: project.folio }) + '#order-refund';
+  if (hosted) {
+    const link = serverCancellation.querySelector('a');
+    link.href = '/seguimiento-local?' + new URLSearchParams({ folio: project.folio }) + '#order-refund';
+    link.textContent = cancellation ? 'Revisar solicitud registrada ↗' : 'Registrar solicitud de cancelación ↗';
+  }
   cancellationForm.hidden = hosted || Boolean(cancellation);
   document.querySelector('#order-cancellation').open = Boolean(cancellation);
   cancellationResult.textContent = cancellation

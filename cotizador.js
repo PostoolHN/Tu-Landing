@@ -408,7 +408,7 @@ function render() {
             </label>`).join('')}
         </div>
       </fieldset>
-      <p id="appointment-page-note" class="form-guidance" hidden>Incluiremos una página de solicitud de cita. Tus visitantes podrán indicar su fecha y hora preferidas y tú confirmarás la cita por correo. Si ya tienes una agenda externa, también puedes compartir su enlace.</p>
+      <p id="appointment-page-note" class="form-guidance" hidden>Registraremos que quieres recibir solicitudes de cita. El equipo definirá el formato durante el proyecto. Si ya tienes una agenda externa, puedes compartir su enlace de forma opcional.</p>
       <fieldset class="action-placement">
         <legend>¿Dónde quieres que esté esta acción?</legend>
         <div class="placement-options">

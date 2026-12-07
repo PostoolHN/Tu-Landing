@@ -228,10 +228,10 @@ function createOrder(input, manual, stripePayment) {
 
 function orderAttention(record) {
   const { stage, published, draft } = record;
-  if (record.cancellation) {
+  if (record.cancellation && !record.cancellation.rejectedAt) {
     const { approvedAt, submittedAt, amountCents } = record.cancellation;
     return submittedAt || (approvedAt && amountCents === 0) ? null :
-      [approvedAt ? 'Reembolso aprobado por tramitar' : 'Solicitud de cancelación por revisar', 'Abrir cancelación', 'order-refund'];
+      [approvedAt ? 'Reembolso aprobado por tramitar' : 'Solicitud de cancelación por revisar', 'Revisar solicitud registrada', 'order-refund'];
   }
   if (reviewIssueOpen(record)) return ['Reporte del cliente pendiente', 'Abrir reporte', 'issue-for-admin'];
   if (stage === 'delivered') {
@@ -735,7 +735,8 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     cancellation[rejected ? 'rejectedAt' : 'approvedAt'] = decidedAt;
     const subject = rejected ? 'No procede tu solicitud de cancelación' : 'Aprobamos tu cancelación y reembolso';
     queueTestEmail(record, 'refund-approved', 'reembolso', subject, { at: decidedAt, params: { aviso: 'refund-approved' } });
-    const refund = { amountCents: cancellation.amountCents, percent: cancellation.percent, basis: cancellation.basis, method: cancellation.refundMethod };
+    const { amountCents, percent, basis, receivedAt, startedAt, firstSentAt, refundMethod } = cancellation;
+    const refund = { amountCents, percent, basis, receivedAt, startedAt, firstSentAt, method: refundMethod };
     record.testEmailOutbox['refund-approved'].refund = { ...refund, message: refundMessage(refund) };
   } else if (admin && input.action === 'record-refund-submitted') {
     const cancellation = record.cancellation;

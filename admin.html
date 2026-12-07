@@ -183,12 +183,13 @@
           <label class="field">URL final para el cliente (publicación asistida)<input name="url" type="url" placeholder="https://ejemplo.mx"></label>
         </div>
         <fieldset id="manual-intake" class="admin-checks">
-          <legend>Proyecto con pago externo</legend>
+          <legend>Registrar un pago externo confirmado</legend>
+          <p class="help">Si el cliente pagó por transferencia, verifica el abono en tu cuenta antes de registrar el pedido. El comprobante se recibe como adjunto en la respuesta del cliente.</p>
           <div class="admin-fields">
             <label class="field">Correo del cliente<input name="externalEmail" type="email" maxlength="160" required></label>
             <label class="field">Total cobrado (MXN)<input name="externalTotal" type="number" min="0.01" max="99999999" step="0.01" required></label>
-            <label class="field">Fecha y hora del pago (Ciudad de México)<input name="externalPaidAt" type="datetime-local" required></label>
-            <label class="field">Referencia del pago (opcional)<input name="externalReference" maxlength="120"></label>
+            <label class="field">Fecha y hora de acreditación del pago (Ciudad de México)<input name="externalPaidAt" type="datetime-local" required></label>
+            <label class="field">Referencia del pago o clave de rastreo SPEI (opcional)<input name="externalReference" maxlength="120"></label>
           </div>
           <label class="field">Qué acordaste con el cliente<textarea name="externalScope" rows="3" maxlength="4000" required></textarea></label>
           <details class="manual-project-brief" open>
@@ -205,7 +206,7 @@
             </div>
             <label class="field">Secciones y contenido<textarea name="externalContent" rows="4" maxlength="6000" placeholder="Escribe las secciones y lo que quieres publicar en cada una"></textarea></label>
           </details>
-          <p class="help">Después de guardar, podrás preparar un correo para que el cliente suba sus materiales directamente.</p>
+          <p class="help">Al guardar el pago confirmado se genera el aviso al cliente. En Esencial por cotización directa, el plazo empieza cuando registras que los materiales están completos.</p>
           <p class="help"><a href="correo-pago-directo.html" target="_blank" rel="noopener">Ver modelo de correo para solicitar el pago ↗</a></p>
         </fieldset>
         <fieldset class="admin-checks" id="delivery-checks">
