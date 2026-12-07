@@ -10,6 +10,19 @@ function testMailConfig(env) {
   return { apiKey, from, to, previewOrigin };
 }
 
+function refundMessage(refund) {
+  const amount = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(refund.amountCents / 100) + ' MXN';
+  if (!refund.reference) return (refund.amountCents
+    ? 'Aprobamos devolver ' + amount + ' (' + refund.percent + ' % del importe pagado) al medio de pago original. ' + (refund.method === 'bank-transfer'
+      ? 'Enviaremos la transferencia dentro de los 2 días hábiles siguientes a la aprobación. ' : '') + 'Te avisaremos cuando se inicie el trámite.'
+    : 'Confirmamos la cancelación sin reembolso por cancelación voluntaria.') + '\nMotivo: ' + refund.basis;
+  return 'Iniciamos la devolución de ' + amount + ' al medio de pago original.\nReferencia: ' + refund.reference + '\n' +
+    (refund.method === 'stripe-card'
+      ? 'Para pagos con tarjeta, el abono suele verse entre 5 y 10 días hábiles desde el inicio del reembolso, según tu banco.'
+      : refund.method === 'bank-transfer' ? 'Puedes consultar el comprobante SPEI con la clave de rastreo indicada.'
+      : 'El plazo de acreditación depende del banco o del proveedor que procesó el pago.');
+}
+
 async function sendTestEmail(config, folio, email, transport = fetch) {
   const preview = config.previewOrigin && ['http:', 'https:'].includes(config.previewOrigin.protocol)
     ? new URL('/correo-' + email.template + '.html?' + new URLSearchParams({ folio, ...email.params }), config.previewOrigin) : null;
@@ -28,6 +41,8 @@ async function sendTestEmail(config, folio, email, transport = fetch) {
   const text = [
     'Aviso de prueba de Tu Landing.',
     'Folio ' + folio + ' · ' + email.subject + '.',
+    email.paymentStartNote || null,
+    email.refund ? refundMessage(email.refund) : null,
     email.shopifyScopeNote ? 'Alcance de tu tienda: ' + email.shopifyScopeNote : null,
     accessDeadline ? 'Mi proyecto y sus descargas estarán disponibles hasta el ' + accessDeadline +
       ' (hora del centro de México). Guarda tus archivos antes del cierre. Si necesitas ayuda después, escribe a equipo@tulanding.mx con tu folio.' : null,
@@ -59,4 +74,4 @@ async function sendTestEmail(config, folio, email, transport = fetch) {
   return id;
 }
 
-module.exports = { testMailConfig, sendTestEmail };
+module.exports = { testMailConfig, sendTestEmail, refundMessage };

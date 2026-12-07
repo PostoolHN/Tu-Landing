@@ -174,7 +174,7 @@ function render(data) {
     ? 'Pendiente de entrega. El cliente aún no elige cómo recibirla. Puedes guardar los archivos mientras esperas.'
     : 'La propuesta fue aprobada. Elige cómo quieres recibir tu landing.');
   const deliveryForm = byId('delivery-route');
-  deliveryForm.hidden = adminView || (!approved && !data.published) || delivered || data.plan === 'Shopify Inicial';
+  deliveryForm.hidden = adminView || Boolean(data.cancellationStatus) || (!approved && !data.published) || delivered || data.plan === 'Shopify Inicial';
   if (!adminView) renderClientOrder(data, approved, delivered, awaitingMaterials);
   byId('delivery-downloads').hidden = adminView || !delivered || data.route !== 'self';
   if (!adminView && delivered && data.route === 'self') {
@@ -288,6 +288,44 @@ function render(data) {
   byId('admin-actions').hidden = false;
   renderReceivedQuote(data);
   renderTestEmails(data);
+  const cancellation = data.cancellation;
+  const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+  const date = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' });
+  const dateLabel = value => value ? date.format(new Date(value)) : 'Sin registro';
+  byId('refund-request-form').hidden = Boolean(cancellation);
+  const methodField = byId('refund-original-method');
+  methodField.hidden = data.payment?.paymentSource !== 'external';
+  methodField.querySelector('select').required = !methodField.hidden;
+  methodField.querySelector('select').disabled = methodField.hidden;
+  byId('refund-summary').hidden = !cancellation;
+  if (cancellation) {
+    byId('refund-summary').textContent = [
+      'Solicitud recibida: ' + dateLabel(cancellation.receivedAt),
+      'Inicio del proyecto: ' + dateLabel(cancellation.startedAt),
+      'Primer envío: ' + dateLabel(cancellation.firstSentAt),
+      'Total pagado: ' + data.payment.total + ' MXN',
+      cancellation.percent === null ? 'Requiere revisión' :
+        'Resultado: ' + cancellation.percent + ' % · ' + money.format(cancellation.amountCents / 100) + ' MXN',
+      cancellation.basis,
+      ...(cancellation.amountCents && cancellation.refundMethod === 'bank-transfer' ? ['Transferencia directa: enviar dentro de 2 días hábiles desde la aprobación.'] : []),
+      ...(cancellation.amountCents && cancellation.refundMethod === 'stripe-card' ? ['Tarjeta por Stripe: el abono suele verse entre 5 y 10 días hábiles desde que se inicia el reembolso.'] : []),
+      ...(cancellation.submittedAt ? ['Trámite registrado: ' + dateLabel(cancellation.submittedAt), 'Referencia: ' + cancellation.reference] :
+        cancellation.approvedAt && cancellation.amountCents ? ['Aprobado · Pendiente de tramitar'] :
+        cancellation.approvedAt ? ['Cancelación confirmada'] : ['Pendiente de revisión y aprobación']),
+    ].join('\n');
+  }
+  const approveRefund = byId('approve-refund');
+  approveRefund.hidden = !cancellation || cancellation.percent === null || Boolean(cancellation.approvedAt);
+  approveRefund.textContent = cancellation?.amountCents === 0 ? 'Confirmar cancelación y avisar' : 'Aprobar reembolso y avisar';
+  byId('refund-submitted-form').hidden = !cancellation?.approvedAt || !cancellation.amountCents || Boolean(cancellation.submittedAt);
+  byId('refund-method').textContent = data.payment?.paymentSource === 'stripe-test'
+    ? 'Inicia la devolución desde el pago original en Stripe Sandbox.' +
+      (data.payment.reference ? ' Referencia del pago: ' + data.payment.reference + '.' : '') +
+      ' Luego registra aquí la referencia del reembolso.'
+    : cancellation?.refundMethod === 'bank-transfer'
+      ? 'Envía la devolución desde tu banco dentro de 2 días hábiles desde la aprobación y registra la clave de rastreo SPEI.'
+      : 'Tramita la devolución con el medio de pago original. Luego registra su referencia aquí.';
+  if (firstRender && location.hash === '#order-refund') byId('order-refund').open = true;
   const nextAction = adminNextAction(data);
   byId('admin-next-action').hidden = !nextAction;
   byId('admin-next-action').querySelector('span').textContent = nextAction;
@@ -368,7 +406,7 @@ function render(data) {
   }
   byId('confirm-files').hidden = approved || !awaitingMaterials || !data.files.length;
   byId('confirmed-materials').hidden = !data.materialsRegisteredAt;
-  byId('draft-form').hidden = approved;
+  byId('draft-form').hidden = approved || Boolean(data.cancellation?.approvedAt);
   byId('adjustments').textContent = data.adjustment
     ? 'Versión ' + data.adjustment.version + '\n' + data.adjustment.notes : 'Aún no hay ajustes recibidos.';
   byId('adjustments-work-link').hidden = approved || !(data.adjustment || data.reviewIssuePending);
@@ -377,7 +415,7 @@ function render(data) {
     (data.reviewIssuePending ? 'Reporte pendiente ' : 'Reporte corregido ') + '· Versión ' + data.reviewIssue.version + ' · ' + data.reviewIssue.notes;
   byId('draft-preview').hidden = !data.draft;
   byId('draft-preview').href = workflowUrl('/preview', { draft: 1 });
-  byId('publish').hidden = approved || !data.draft;
+  byId('publish').hidden = approved || Boolean(data.cancellation?.approvedAt) || !data.draft;
   byId('shopify-scope-review').hidden = data.plan !== 'Shopify Inicial' || Boolean(data.published) || byId('publish').hidden;
   byId('shopify-scope-request').textContent = data.shopifyIntegrationRequest
     ? 'Solicitud del cliente · ' + data.shopifyIntegrationRequest.name + ' — ' + data.shopifyIntegrationRequest.details
@@ -388,11 +426,14 @@ function render(data) {
 
 function renderClientOrder(data, approved, delivered, awaitingMaterials) {
   byId('client-workspace').hidden = false;
+  byId('client-cancellation-status').hidden = !data.cancellationStatus;
+  byId('client-cancellation-status').textContent = data.cancellationStatus || '';
+  byId('client-cancellation-contact').href = 'mailto:equipo@tulanding.mx?subject=' + encodeURIComponent('Solicitud de cancelación · ' + data.folio);
   byId('client-shopify-scope-note').hidden = !data.shopifyScopeNote;
   byId('client-shopify-scope-note').textContent = data.shopifyScopeNote ? 'Alcance de tu tienda · ' + data.shopifyScopeNote : '';
   const stage = byId('client-current-stage');
   stage.classList.toggle('client-stage-complete', delivered);
-  byId('client-stage-title').textContent = delivered ? 'Proyecto entregado'
+  byId('client-stage-title').textContent = data.cancellationStatus ? 'Proyecto cancelado' : delivered ? 'Proyecto entregado'
     : approved ? 'Preparando tu entrega'
     : data.adjustmentsPending ? 'Ajustes recibidos'
     : data.published ? 'Propuesta disponible'
@@ -720,6 +761,17 @@ byId('shopify-deliver').onclick = () => {
   confirmWorkflow('¿El cliente ya tiene acceso de propietario y verificaste los permisos temporales?',
     { action: 'shopify-deliver', verified: true }, 'Entrega de Shopify confirmada.');
 };
+bindForm('refund-request-form', form => ({
+  action: 'register-cancellation',
+  receivedAt: projectInstantFromWallTime(Date.parse(form.elements.receivedAt.value + 'Z')).toISOString(),
+  reason: form.elements.reason.value,
+  ...(!form.elements.refundMethod.disabled && { refundMethod: form.elements.refundMethod.value }),
+}), 'Solicitud registrada. Revisa el cálculo antes de aprobar.', byId('refund-feedback'));
+byId('approve-refund').onclick = () => confirmWorkflow('¿Confirmas la decisión y autorizas el aviso al cliente?',
+  { action: 'approve-cancellation' }, 'Decisión registrada y aviso preparado.');
+bindForm('refund-submitted-form', form => ({ action: 'record-refund-submitted', reference: form.elements.reference.value }),
+  'Trámite registrado y aviso preparado.', byId('refund-feedback'));
+
 bindForm('request-files-form', form => ({ action: 'request-files', description: form.elements.description.value }),
   'Liga de carga habilitada. Ya puedes revisar el correo de prueba.');
 byId('confirm-files').onclick = () => perform(() => ({ action: 'confirm-files' }), 'Materiales completos registrados.');

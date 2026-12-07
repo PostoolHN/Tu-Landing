@@ -37,7 +37,7 @@ async function checkPayment() {
     const payment = await paymentRequest('status');
     if (payment.status === 'paid') {
       document.querySelector('#payment-heading').textContent = 'Pago confirmado';
-      document.querySelector('#payment-description').textContent = 'Tu pedido quedó registrado. En Mi proyecto puedes consultar su avance.';
+      document.querySelector('#payment-description').textContent = 'Tu pedido quedó registrado. Con la confirmación del pago iniciamos la preparación de tu primera propuesta y empieza a correr el plazo de entrega indicado. Consulta el avance en Mi proyecto.';
       document.querySelector('#payment-title').textContent = 'Confirmación del pedido';
       document.querySelector('.payment-note').hidden = true;
       paymentStatus.textContent = payment.folio + ' · ' + payment.total + ' MXN';

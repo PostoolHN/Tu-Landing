@@ -9,7 +9,7 @@ const { flaggedDeliveryAssets, cleanProjectHtml, cleanDeliveryFile, cleanDeliver
 const { buildDeliveryGuide, deliveryGuideFilename } = require('./entrega-zip.js');
 const { buildProposalsPdf } = require('./propuestas-entrega.cjs');
 const { buildDeliveryGuidePdf } = require('./guia-entrega-pdf.cjs');
-const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
+const { testMailConfig, sendTestEmail, refundMessage } = require('./correo-prueba.cjs');
 const { signedStripeEvent, createStripeTestSession, retrieveStripeTestSession } = require('./stripe-pruebas.cjs');
 const { validateShopifyQuote } = require('./validar-shopify.cjs');
 const testMail = testMailConfig(process.env);
@@ -217,6 +217,9 @@ function createOrder(input, manual, stripePayment) {
     }),
   };
   queueTestEmail(payload, 'payment', 'pago', manual ? 'Registramos tu pago' : 'Confirmamos tu pago', { at: registeredAt });
+  payload.testEmailOutbox.payment.paymentStartNote = manual && plan === 'Esencial'
+    ? 'Registramos tu pago. Empezaremos a preparar tu primera propuesta cuando registremos la recepción de tus materiales completos.'
+    : 'Al confirmarse tu pago, iniciamos la preparación de tu primera propuesta. El plazo indicado en tu pedido comienza en ese momento.';
   const accessKey = randomBytes(24).toString('base64url');
   const insert = db.prepare('INSERT INTO orders(payment_key, fingerprint, access_key, payload) VALUES (?, ?, ?, ?)')
     .run(key, fingerprint, accessKey, JSON.stringify(payload));
@@ -225,7 +228,11 @@ function createOrder(input, manual, stripePayment) {
 
 function orderAttention(record) {
   const { stage, published, draft } = record;
-  if (record.cancellation) return null;
+  if (record.cancellation) {
+    const { approvedAt, submittedAt, amountCents } = record.cancellation;
+    return submittedAt || (approvedAt && amountCents === 0) ? null :
+      [approvedAt ? 'Reembolso aprobado por tramitar' : 'Solicitud de cancelación por revisar', 'Abrir cancelación', 'order-refund'];
+  }
   if (reviewIssueOpen(record)) return ['Reporte del cliente pendiente', 'Abrir reporte', 'issue-for-admin'];
   if (stage === 'delivered') {
     return record.supportSubmissions?.some(item => !item.closedAt)
@@ -439,14 +446,15 @@ function workflowView(row, admin, uploadTicket = '') {
   const supportUntil = record.supportUntil || (deliveredAt && supportDeadline(new Date(deliveredAt)));
   const adjustmentsPending = Boolean(published && stage === 'review' &&
     adjustments?.some(item => item.version === published.number));
-  const canApprove = Boolean(published && stage === 'review' && !adjustmentsPending && !reviewIssueOpen(record));
+  const canApprove = Boolean(!record.cancellation?.approvedAt && published && stage === 'review' && !adjustmentsPending && !reviewIssueOpen(record));
   const canRequestChanges = canApprove && (adjustments?.length || 0) < (plan === 'Shopify Inicial' ? 2 : 1);
   const links = admin ? { access: row.access_key, projectCode: shortProjectCode(row.access_key), draft: draft?.number, adjustment: adjustments?.at(-1),
     uploadTicket: uploadOpen ? record.uploadTicket : undefined,
     firstProposalDueAt: firstProposalDueAt(record),
     awaitingManualMaterials: record.paymentSource === 'external' && plan === 'Esencial' && !record.materialsRegisteredAt,
     materialsRegisteredAt: record.materialsRegisteredAt,
-    payment: { total: project(row).total, paymentSource: record.paymentSource, proposalWindow: record.proposalWindow, paidAt: record.paidAt },
+    payment: { total: project(row).total, paymentSource: record.paymentSource, proposalWindow: record.proposalWindow,
+      paidAt: record.paidAt, reference: record.paymentReference },
     quoteDetails: record.quoteDetails,
     shopifyIntegrationRequest: record.shopifyIntegrationRequest,
     sectionCopy: record.sectionCopy,
@@ -456,18 +464,20 @@ function workflowView(row, admin, uploadTicket = '') {
     testMailTo: testMail?.to,
     accessRotatedAt: record.accessRotatedAt,
     deliveryProposals: record.deliveryProposals,
-    reviewIssue: record.reviewIssue }
+    reviewIssue: record.reviewIssue, cancellation: record.cancellation }
     : {};
   return { folio, client, plan, stage, route, approvedAt, deliveredAt, projectAccessUntil: record.projectAccessUntil,
     publicationDomain, publicationUrl, published: published?.number, shopifyScopeNote: record.shopifyScopeNote,
-    uploadOpen: Boolean(admin ? uploadOpen : canUploadMaterials(record, uploadTicket)),
+    ...(record.cancellation?.approvedAt && { cancellationStatus: record.cancellation.submittedAt ? 'Reembolso tramitado' :
+      record.cancellation.amountCents ? 'Reembolso aprobado · Pendiente de tramitar' : 'Cancelación confirmada' }),
+    uploadOpen: !record.cancellation?.approvedAt && Boolean(admin ? uploadOpen : canUploadMaterials(record, uploadTicket)),
     uploadRequest: (admin ? uploadOpen : canUploadMaterials(record, uploadTicket)) ? record.uploadRequest : undefined,
     approvalMethod: record.approvalMethod, deliveryFallbackAt: record.deliveryFallbackAt,
     proposalSentAt: record.proposalSentAt, reviewRoundsUsed: adjustments?.length || 0,
     reviewDueAt: reviewSchedule(record)?.dueAt, deliveryDueAt: deliverySchedule(record)?.dueAt,
     canApprove, canRequestChanges, adjustmentsPending, canReportIssue: canApprove && !canRequestChanges,
     reviewIssuePending: reviewIssueOpen(record),
-    supportUntil, supportOpen: supportAvailable(stage, supportUntil), supportSubmissions, shopify: shopifyTransfer(record),
+    supportUntil, supportOpen: !record.cancellation?.approvedAt && supportAvailable(stage, supportUntil), supportSubmissions, shopify: shopifyTransfer(record),
     finalDeliveryRequirements: admin ? finalDeliveryRequirements(record) : undefined,
     finalDeliveryFiles: admin || stage === 'delivered'
       ? finalDeliveryFiles(record).map((file, index) => ({
@@ -549,7 +559,7 @@ function setLandingDeliveryRoute(record, route) {
 }
 
 function processOrderDeadlines(record, now) {
-  if (record.cancellation) return false;
+  if (record.cancellation?.approvedAt) return false;
   let changed = false;
   const reached = value => now.getTime() >= Date.parse(value);
   function notice(key, label) {
@@ -687,7 +697,55 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
   if (admin && ['confirm-delivery', 'confirm-publication', 'shopify-deliver'].includes(input.action) && !deliveryQualityCurrent(record)) {
     reject('Guarda primero el control de calidad de esta entrega.');
   }
-  if (admin && input.action === 'rotate-project-access') {
+  if (record.cancellation?.approvedAt && !['record-refund-submitted', 'rotate-project-access'].includes(input.action)) {
+    reject('El proyecto está cancelado. Consulta el estado del reembolso.');
+  }
+  if (admin && input.action === 'register-cancellation') {
+    const receivedAt = Date.parse(input.receivedAt);
+    if (record.cancellation || !Number.isFinite(receivedAt) || receivedAt < Date.parse(record.paidAt) || receivedAt > Date.now() ||
+      typeof input.reason !== 'string' || input.reason.trim().length > 1000) reject('Verifica la fecha de recepción y el motivo de la solicitud.', 400);
+    if (input.refundMethod !== undefined && (record.paymentSource !== 'external' || !['bank-transfer', 'external'].includes(input.refundMethod))) {
+      reject('Selecciona el medio de pago original.', 400);
+    }
+    const refundMethod = record.paymentSource === 'stripe-test' ? 'stripe-card' : input.refundMethod || 'external';
+    const firstSent = Date.parse(record.firstProposalSentAt);
+    const beforeMaterials = record.paymentSource === 'external' && record.plan === 'Esencial' &&
+      (!record.materialsRegisteredAt || receivedAt < Date.parse(record.materialsRegisteredAt));
+    const noVerifiedProposal = !Number.isFinite(firstSent) && Boolean(record.proposalSentAt || record.published || record.stage === 'approved' || record.stage === 'delivered');
+    const percent = noVerifiedProposal ? null : receivedAt >= firstSent ? 0 : beforeMaterials ? 100 : 50;
+    const basis = {
+      100: 'La solicitud llegó antes de registrar los materiales completos de Esencial por cotización directa.',
+      50: 'La solicitud llegó después de iniciar el proyecto y antes de enviar la primera propuesta.',
+      0: 'La solicitud llegó al momento de enviar la primera propuesta o después.',
+      null: 'Falta una fecha verificable del primer envío. Revisa el historial antes de decidir.',
+    }[percent];
+    record.cancellation = {
+      receivedAt: new Date(receivedAt).toISOString(), reason: input.reason.trim(), percent, basis, refundMethod,
+      amountCents: percent === null ? null : Math.round(record.totalCents * percent / 100),
+      startedAt: record.paymentSource === 'external' && record.plan === 'Esencial'
+        ? record.materialsRegisteredAt || null : record.paidAt,
+      firstSentAt: record.firstProposalSentAt || null,
+    };
+  } else if (admin && input.action === 'approve-cancellation') {
+    const cancellation = record.cancellation;
+    if (!cancellation || cancellation.approvedAt || cancellation.percent === null) reject('Revisa la solicitud y confirma primero el porcentaje aplicable.');
+    cancellation.approvedAt = new Date().toISOString();
+    const subject = cancellation.amountCents ? 'Aprobamos tu reembolso' : 'Confirmamos la cancelación de tu proyecto';
+    queueTestEmail(record, 'refund-approved', 'reembolso', subject, { at: cancellation.approvedAt, params: { aviso: 'refund-approved' } });
+    const refund = { amountCents: cancellation.amountCents, percent: cancellation.percent, basis: cancellation.basis, method: cancellation.refundMethod };
+    record.testEmailOutbox['refund-approved'].refund = { ...refund, message: refundMessage(refund) };
+  } else if (admin && input.action === 'record-refund-submitted') {
+    const cancellation = record.cancellation;
+    const reference = typeof input.reference === 'string' ? input.reference.trim() : '';
+    if (!cancellation?.approvedAt || !cancellation.amountCents || cancellation.submittedAt ||
+      !reference || reference.length > 160) reject('Registra una referencia válida del reembolso ya iniciado.', 400);
+    cancellation.submittedAt = new Date().toISOString();
+    cancellation.reference = reference;
+    queueTestEmail(record, 'refund-submitted', 'reembolso', 'Iniciamos tu reembolso',
+      { at: cancellation.submittedAt, params: { aviso: 'refund-submitted' } });
+    const refund = { amountCents: cancellation.amountCents, reference, method: cancellation.refundMethod || (record.paymentSource === 'stripe-test' ? 'stripe-card' : 'external') };
+    record.testEmailOutbox['refund-submitted'].refund = { ...refund, message: refundMessage(refund) };
+  } else if (admin && input.action === 'rotate-project-access') {
     if (input.confirmed !== true) reject('Confirma que quieres reemplazar los accesos del proyecto.', 400);
     accessKey = randomBytes(24).toString('base64url');
     record.accessRotatedAt = new Date().toISOString();

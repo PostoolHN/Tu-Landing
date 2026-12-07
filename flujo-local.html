@@ -129,6 +129,23 @@
       <p id="admin-next-action" hidden><strong>Siguiente acción</strong><br><span></span></p>
       <p><a id="back-to-order">Abrir ficha del pedido ↗</a></p>
       <p><a id="client-link">Abrir Mi proyecto del cliente ↗</a></p>
+      <details id="order-refund">
+        <summary>Cancelación y reembolso</summary>
+        <form id="refund-request-form">
+          <label class="field">Fecha y hora de recepción (centro de México)<input name="receivedAt" type="datetime-local" step="1" required></label>
+          <label class="field">Motivo o referencia (opcional)<textarea name="reason" rows="2" maxlength="1000"></textarea></label>
+          <label id="refund-original-method" class="field" hidden>Medio de pago original<select name="refundMethod"><option value="">Selecciona el medio</option><option value="bank-transfer">Transferencia bancaria directa</option><option value="external">Otro medio externo</option></select></label>
+          <button type="submit" class="secondary">Registrar y calcular</button>
+        </form>
+        <p id="refund-summary" style="white-space:pre-line" hidden></p>
+        <button id="approve-refund" type="button" hidden>Aprobar reembolso y avisar</button>
+        <form id="refund-submitted-form" hidden>
+          <p class="help" id="refund-method"></p>
+          <label class="field">Referencia del reembolso ya iniciado<input name="reference" maxlength="160" required></label>
+          <button type="submit" class="secondary">Registrar trámite y avisar</button>
+        </form>
+        <p id="refund-feedback" role="status"></p>
+      </details>
       <details>
         <summary>Acceso privado del proyecto</summary>
         <p class="help">Si una liga se compartió por error, genera un acceso nuevo. Las ligas anteriores y la clave privada anterior dejan de funcionar.</p>
@@ -271,6 +288,8 @@
       <details id="client-original-materials" class="client-review-actions" hidden>
         <summary>Archivos que compartiste</summary>
       </details>
+      <p id="client-cancellation-status" class="form-guidance" hidden></p>
+      <p>Para solicitar una cancelación, <a id="client-cancellation-contact" href="mailto:equipo@tulanding.mx">escríbenos con tu folio</a>.</p>
       <footer id="client-session-footer">
         <button id="project-session-close" class="secondary" type="button" hidden>Cerrar sesión de este proyecto</button>
         <p>Úsalo si terminaste de revisar el pedido o si estás en un dispositivo compartido.</p>

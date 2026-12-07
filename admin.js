@@ -1049,11 +1049,15 @@ for (const id of ['followup-action', 'followup-evidence']) {
 function renderCancellation(project) {
   cancellationForm.reset();
   const cancellation = project.cancellation;
-  cancellationForm.hidden = Boolean(cancellation);
+  const hosted = localOrderBackend && /^TL-L\d+$/.test(project.folio);
+  const serverCancellation = document.querySelector('#server-cancellation-entry');
+  serverCancellation.hidden = !hosted;
+  if (hosted) serverCancellation.querySelector('a').href = '/seguimiento-local?' + new URLSearchParams({ folio: project.folio }) + '#order-refund';
+  cancellationForm.hidden = hosted || Boolean(cancellation);
   document.querySelector('#order-cancellation').open = Boolean(cancellation);
   cancellationResult.textContent = cancellation
     ? (cancellation.percent === null ? 'Revisión necesaria' : 'Devolución según política: ' + cancellation.percent + ' %') +
-      ' · ' + proposalDateFormat.format(new Date(cancellation.receivedAt)) + '\n' + cancellation.explanation +
+      ' · ' + proposalDateFormat.format(new Date(cancellation.receivedAt)) + '\n' + (cancellation.basis || cancellation.explanation) +
       (cancellation.reason ? '\nMotivo o referencia: ' + cancellation.reason : '')
     : '';
 }

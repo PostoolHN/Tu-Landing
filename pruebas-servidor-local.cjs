@@ -357,6 +357,42 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     return new Date(date.getTime() - 2000).toISOString();
   }
 
+  await t.test('Cancelar calcula el porcentaje y solo avisa al aprobar e iniciar el trámite', async () => {
+    const paidAt = new Date(Date.now() - 60000).toISOString();
+    const manual = await (await request('/api/admin/manual-orders', {
+      admin: true, status: 201, body: { ...fixture('Esencial', 'Cancelación directa QA'), files: [], paidAt, totalCents: 347884 },
+    })).json();
+    const checkout = await (await request('/api/demo/payments', {
+      status: 201, body: fixture('Esencial', 'Cancelación cotizador QA'),
+    })).json();
+    for (const [order, percent, amount] of [[manual, 100, 347884], [checkout, 50, 173942]]) {
+      const cancellation = await adminAction(order, 'register-cancellation', { receivedAt: new Date().toISOString(), reason: 'QA' });
+      assert.equal(cancellation.cancellation.percent, percent);
+      assert.equal(cancellation.cancellation.amountCents, amount);
+      assert.deepEqual(cancellation.testEmails.map(mail => mail.key), ['payment']);
+      assert.match(cancellation.testEmails[0].paymentStartNote, percent === 100
+        ? /cuando registremos la recepción de tus materiales completos/
+        : /Al confirmarse tu pago, iniciamos/);
+      await adminAction(order, 'record-refund-submitted', { reference: 'QA' }, 400);
+      const decision = await adminAction(order, 'approve-cancellation');
+      assert.equal(decision.testEmails.find(mail => mail.key === 'refund-approved').refund.amountCents, amount);
+      await adminAction(order, 'approve-cancellation', {}, 409);
+      await adminAction(order, 'draft', { html: first }, 409);
+      const submitted = await adminAction(order, 'record-refund-submitted', { reference: 'REF-QA' });
+      assert.equal(submitted.testEmails.find(mail => mail.key === 'refund-submitted').refund.reference, 'REF-QA');
+      await adminAction(order, 'record-refund-submitted', { reference: 'REF-QA' }, 400);
+      const client = await (await request(clientPath(order))).json();
+      assert.equal(client.cancellationStatus, 'Reembolso tramitado');
+      assert.equal(client.cancellation, undefined);
+    }
+    const sent = await (await request('/api/demo/payments', { status: 201, body: fixture('Completa', 'Propuesta enviada QA') })).json();
+    const published = await publish(sent, first);
+    const after = await adminAction(sent, 'register-cancellation', { receivedAt: published.proposalSentAt, reason: '' });
+    assert.equal(after.cancellation.percent, 0);
+    const decision = await adminAction(sent, 'approve-cancellation');
+    assert.match(decision.testEmails.find(mail => mail.key === 'refund-approved').subject, /cancelación/);
+  });
+
   await t.test('Esencial manual espera confirmación, cierra la liga y conserva el plazo al reintentar', async () => {
     const order = await (await request('/api/admin/manual-orders', { admin: true, status: 201,
       body: { ...fixture('Esencial', 'Esencial manual QA'), files: [], paidAt: '2026-12-01T18:00:00Z', totalCents: 347884 } })).json();

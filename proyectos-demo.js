@@ -465,6 +465,19 @@ async function renderServerEmailPreview(type) {
     const review = ['propuesta', 'final', 'correccion', 'recordatorio'].includes(type);
     const set = (selector, text) => card.querySelectorAll(selector).forEach(el => { el.textContent = text; });
     setEmailIdentity(card, project);
+    if (type === 'reembolso') {
+      const key = new URLSearchParams(location.search).get('aviso');
+      const notice = project.testEmails?.find(item => item.template === type && item.key === key);
+      if (!notice?.refund?.message) throw new Error('Aviso de reembolso no disponible.');
+      subject.querySelector('strong').textContent = notice.subject;
+      set('h1', notice.subject);
+      set('#refund-email-body', notice.refund.message);
+      action.href = projectUrl;
+      status.textContent = 'Vista de prueba · ' + project.folio;
+      card.hidden = false;
+      subject.hidden = false;
+      return;
+    }
     if (project.projectCode && ['pago', 'propuesta'].includes(type)) {
       const credentials = document.createElement('p');
       credentials.className = 'email-project-access';
@@ -536,6 +549,8 @@ async function renderServerEmailPreview(type) {
         set('#shopify-intro', 'Recibimos tu pago y comenzamos a preparar tu tienda Shopify.');
       }
       if (type === 'pago' && action) {
+        const paymentNotice = project.testEmails?.find(item => item.key === 'payment');
+        if (paymentNotice?.paymentStartNote) set('#shopify-intro', paymentNotice.paymentStartNote);
         action.href = 'facturar-pedido.html?' + new URLSearchParams({ folio: project.folio }) +
           '#' + new URLSearchParams({ access: project.access });
         action.hidden = order.paymentSource === 'external';
