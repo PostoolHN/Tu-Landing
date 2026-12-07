@@ -6,7 +6,7 @@ const quotationGoal = 'Recibir solicitudes de cotización';
 const appointmentGoal = 'Agendar citas';
 const contactPageTypes = { [quotationGoal]: 'Página para solicitar cotizaciones', [appointmentGoal]: 'Página para agendar citas' };
 const goals = [
-  ['', 'Solo presentación visual', 'presentation'],
+  ['', 'Solo presentar mi negocio', 'presentation'],
   ['Recibir contactos directos', 'Recibir contactos directos', 'contact'],
   [quotationGoal, quotationGoal, 'request'],
   [appointmentGoal, appointmentGoal, 'calendar'],
@@ -21,7 +21,7 @@ const channelFields = [
   ['formEmail', 'Correo privado donde recibirás los mensajes del formulario', 'email'],
 ];
 const styles = ['Minimalista', 'Elegante o de lujo', 'Corporativo', 'Cálido', 'Moderno', 'Llamativo', 'Quiero una sugerencia'];
-const state = { goal: '', count: 0, selected: [], sectionContent: new Map(), sectionImages: new Map(),
+const state = { goal: null, count: 0, selected: [], sectionContent: new Map(), sectionImages: new Map(),
   channels: [], extraContactPage: false, details: {}, files: {} };
 const form = document.querySelector('#wizard');
 const question = document.querySelector('#question');
@@ -251,7 +251,7 @@ function summary() {
   ]);
   summaryCards(question, [
     ['Negocio', [['Nombre y giro', `${state.details.business} · ${state.details.sector}`], ['Correo privado del pedido', state.details.email], ['Público', state.details.audience]]],
-    ['Diseño y materiales', [['Estilo', state.details.style], ...brandQuestions.map(([key, title]) =>
+    ['Diseño y materiales', [['Estilo', state.details.style], ['Tipografía preferida', state.details.typography], ...brandQuestions.map(([key, title]) =>
       [title, state.details[key] !== 'Sí' ? 'No' : {
         dominio: () => state.details['dominio-detalle'],
         logo: () => attachmentPreviews(state.files['logo-detalle']),
@@ -377,9 +377,10 @@ function render() {
   next.textContent = step === 3 ? 'Ver resumen' : 'Continuar';
   error.hidden = true;
   if (step === 0) {
-    question.innerHTML = heading('¿Qué quieres que vean tus visitantes al principio?', 'La presentación visual de tu negocio ya está incluida, junto con un bloque de contacto al final de la landing.') +
+    question.innerHTML = heading('¿Cómo quieres configurar tu landing?', 'La presentación visual de tu negocio ya está incluida, junto con un bloque de contacto al final de la landing.') +
       `<fieldset>
-        <legend>Elige también qué acción quieres que tomen tus visitantes (opcional)</legend>
+        <legend>¿Qué quieres que hagan tus visitantes?</legend>
+        <p class="help">Elige una opción para continuar.</p>
         <div class="goal-options">
           ${goals.map(([value, label, symbol]) => `
             <label class="goal-card">
@@ -403,7 +404,7 @@ function render() {
             <span class="placement-copy"><strong>En una página adicional</strong><small>Un botón de tu landing abre una página dedicada.</small></span>
           </label>
         </div>
-        <p class="help">Si eliges solo presentación visual, puedes usar la página adicional para el contacto.</p>
+        <p class="help">Si eliges «Solo presentar mi negocio», esta selección aplica al contacto.</p>
       </fieldset>`;
   }
   if (step === 1) {
@@ -494,6 +495,7 @@ function render() {
       field('Nombre del negocio', 'business') + field('Giro o actividad', 'sector') + field('¿A quién te diriges?', 'audience') +
       '<label class="field">Correo para comunicarnos contigo (privado)<input type="email" name="email" required maxlength="160"></label>' +
       `<label class="field">Estilo visual<select name="style" required><option value="">Elige un estilo</option>${styles.map(style => `<option>${style}</option>`).join('')}</select></label>
+      <label class="field">¿Tienes una tipografía preferida? (Opcional)<small class="quote-idea-hint">Escribe el nombre de la fuente, por ejemplo Inter o Montserrat. Si la indica tu manual de marca, puedes adjuntarlo abajo. Si lo dejas en blanco, elegiremos una que combine con tu diseño.</small><input name="typography" maxlength="120" placeholder="Por ejemplo, Inter"></label>
       ${brandFields('details')}
       <label class="field">Cuéntanos la idea general (mínimo ${ideaTextMinimum} caracteres)
         <small class="quote-idea-hint">Explícanos de qué trata tu proyecto, qué quieres destacar y cómo te imaginas el diseño.</small>
@@ -630,6 +632,10 @@ form.addEventListener('submit', event => {
     checkout.showModal();
     return;
   }
+  if (step === 0 && state.goal === null) {
+    showQuoteError('Elige qué quieres que hagan tus visitantes para continuar.', question.querySelector('[name=goal]'));
+    return;
+  }
   if (!previewMode && step === 2 && !state.channels.length) {
     showQuoteError('Elige al menos un medio de contacto.', question.querySelector('[name=channel]'));
     return;
@@ -714,7 +720,7 @@ const landingPaymentOrder = () => ({
     ['Propuestas solicitadas', ['Diseño de la landing con las secciones elegidas', ...missingBrandItems().map(([, label]) => label)].join(' · ')],
     ['Medios de contacto', state.channels.join(', ')],
     ['Giro', state.details.sector], ['Público', state.details.audience],
-    ['Estilo', state.details.style], ['Idea general', state.details.materials],
+    ['Estilo', state.details.style], ['Tipografía preferida', state.details.typography], ['Idea general', state.details.materials],
     ['Página de referencia', state.details.referencia],
     ...brandQuestions.map(([name, label]) => [label, [state.details[name], state.details[name + '-detalle']].filter(Boolean).join(' · ')]),
     ...channelFields.flatMap(([name, label], index) => state.channels.includes(channels[index]) ? [[label, state.details[name]]] : []),
