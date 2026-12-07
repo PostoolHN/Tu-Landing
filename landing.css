@@ -834,6 +834,8 @@
   background:#fff;
 }
 .client-review-actions h2{margin:0 0 16px;font-size:clamp(1.15rem,4vw,1.4rem)}
+.workflow-brand{display:inline-block}
+.workflow-brand img{display:block;height:auto}
 .client-review-buttons{display:flex;flex-wrap:wrap;gap:12px}
 .client-review-buttons a:not([hidden]){
   display:inline-flex;

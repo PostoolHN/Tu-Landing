@@ -3,50 +3,51 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Guía de entrega | tu landing.</title>
+  <meta name="google" content="notranslate">
+  <title>Guía de entrega | Tu Landing</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="guia-entrega.css">
 </head>
 <body>
   <main class="delivery-guide-page">
     <header class="guide-hero">
-      <a class="guide-brand" href="/landing.html" aria-label="Tu Landing, inicio"><img src="tu-landing-branding/logos/tu-landing-enfasis.svg" alt="tu landing."></a>
+      <a class="guide-brand notranslate" translate="no" href="/landing.html" aria-label="Tu Landing, inicio"><img src="tu-landing-branding/logos/tu-landing-enfasis.svg" alt="Tu Landing"></a>
       <div class="guide-art" aria-hidden="true"><i></i><b></b><span>✓</span></div>
       <h1>Guía de entrega <strong>y actualización.</strong></h1>
-      <p class="guide-intro">Elige cómo recibiste tu proyecto. Cada sección explica qué hacer para publicarlo, revisarlo o actualizar su contenido.</p>
+      <p class="guide-intro">Empieza por la opción que coincide con tu entrega. Si tu sitio ya está en línea, puedes ir directo a revisar la publicación o actualizar el contenido.</p>
       <p id="guide-order" hidden></p>
     </header>
+    <nav class="guide-nav" aria-label="Elige tu caso">
+      <a href="#zip">Tengo un ZIP</a><a href="#publicacion-asistida">Ya publicaron mi página</a><a href="#shopify">Recibí una tienda Shopify</a><a href="#landing">Quiero actualizar contenido</a>
+    </nav>
     <section class="panel guide-getting-started" id="antes-de-empezar">
       <h2>Antes de empezar</h2>
-      <p>Ten a la mano tu dominio y el acceso al panel donde administras sus registros DNS. El <strong>dominio</strong> es la dirección de tu sitio. El <strong>alojamiento</strong> guarda la página y te indica los valores para conectarla. Puedes tener cada servicio con un proveedor distinto.</p>
+      <p>El <strong>dominio</strong> es la dirección de tu sitio. El <strong>alojamiento</strong> guarda la página. El <strong>DNS</strong> conecta ambos. Si vas a publicar por tu cuenta, pide los valores al alojamiento y cópialos en el panel que administra el DNS del dominio.</p>
       <h3>¿Dónde está el menú de DNS?</h3>
       <ul class="guide-provider-list">
         <li><strong>Namecheap</strong> · Domain List → Manage → Advanced DNS → Host Records. <a href="https://www.namecheap.com/support/knowledgebase/article.aspx/434/2237/how-do-i-set-up-host-records-for-a-domain/">Ver ayuda</a></li>
         <li><strong>GoDaddy</strong> · Portafolio de dominios → tu dominio → DNS. <a href="https://www.godaddy.com/help/manage-dns-records-680">Ver ayuda</a></li>
         <li><strong>Cloudflare</strong> · Selecciona tu dominio → DNS → Records. <a href="https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/">Ver ayuda</a></li>
       </ul>
-      <p>Si usas otro proveedor, busca <strong>Administrar DNS</strong>, <strong>Registros DNS</strong> o <strong>Editor de zona</strong>. Si el menú no aparece, pide al proveedor del dominio que te indique dónde se administra el DNS. Si ya te entregamos el sitio publicado, puedes pasar directamente a comprobar que abre bien.</p>
+      <p>Si usas otro proveedor, busca <strong>Administrar DNS</strong>, <strong>Registros DNS</strong> o <strong>Editor de zona</strong>. Si el menú no aparece, pregunta al proveedor del dominio dónde se administran los registros. Si aún no tienes dominio, puedes conservar el ZIP y revisar <code>index.html</code> en tu computadora.</p>
     </section>
     <div class="guide-download-callout">
       <p><strong>¿Buscas el PDF de tu pedido?</strong> En Mi proyecto puedes descargar la guía de tu modalidad cuando se confirme la entrega.</p>
       <a href="/mi-proyecto.html">Abrir Mi proyecto</a>
     </div>
-    <nav class="guide-nav" aria-label="En esta guía">
-      <a href="#zip">Publicar con el ZIP</a><a href="#publicacion-asistida">Publicación asistida</a><a href="#shopify">Shopify</a><a href="#landing">Actualizar contenido</a>
-    </nav>
     <section class="panel" id="zip">
       <h2>Si recibiste el ZIP para publicar por tu cuenta</h2>
       <ol>
         <li>Descarga el ZIP desde Mi proyecto y guarda una copia. Descomprímelo y ubica <strong>index.html</strong> y las carpetas de recursos.</li>
-        <li>En tu alojamiento, busca <strong>Administrador de archivos</strong> o <strong>Archivos del sitio</strong>. Abre la carpeta pública asignada a tu dominio, que algunos proveedores llaman <code>public_html</code>. Respalda el sitio anterior si lo hay y sube <strong>index.html</strong> y sus recursos conservando la estructura. Guarda la documentación y el logo en tu copia privada.</li>
-        <li>Si el dominio aún no está conectado, pide a tu alojamiento el <strong>tipo, nombre y valor</strong> de cada registro para el dominio principal y <strong>www</strong>. En la pantalla de DNS usa <strong>Agregar registro</strong> o <strong>Editar</strong>, copia los valores indicados y conserva los registros del correo.</li>
-        <li>Cuando tu alojamiento confirme la conexión, activa o verifica HTTPS. Abre el dominio con y sin <strong>www</strong> y prueba los enlaces, formularios o agenda que incluya tu página.</li>
+        <li>En tu alojamiento, abre <strong>Administrador de archivos</strong> o <strong>Archivos del sitio</strong>. Busca la carpeta pública de tu dominio, a veces llamada <code>public_html</code>. Respalda el sitio anterior si existe y sube <code>index.html</code> y sus recursos conservando sus carpetas. Guarda la documentación y el logo aparte.</li>
+        <li>Si falta conectar el dominio, pide al alojamiento el <strong>tipo, nombre y valor</strong> de cada registro. Agrégalos o edítalos en el panel de DNS según te indique el proveedor y conserva los registros del correo.</li>
+        <li>Comprueba que el sitio abra con <strong>https://</strong> y sin aviso de seguridad. Usa la versión con <strong>www</strong> si también la configuraste. Prueba los botones, los formularios y la agenda que incluya tu página.</li>
       </ol>
     </section>
     <section class="panel" id="publicacion-asistida">
       <h2>Si Tu Landing publicó en tu dominio</h2>
       <ol>
-        <li>Abre el enlace de publicación en Mi proyecto y revisa la página en celular y computadora.</li>
+        <li>En <strong>Mi proyecto</strong>, abre el enlace de la página publicada. Revisa en celular y computadora que cargue con HTTPS y que funcionen los enlaces y medios de contacto.</li>
         <li>Conserva el acceso a tu proveedor y respalda la carpeta del sitio antes de modificarla. Si recibiste instrucciones específicas de alojamiento, consúltalas para ubicar los archivos.</li>
         <li>Durante el soporte, si necesitamos acceso para incorporar contenido, te pediremos una invitación temporal desde tu proveedor. Puedes retirarla cuando se confirme el ajuste.</li>
       </ol>
@@ -71,7 +72,7 @@
     <section class="panel" aria-labelledby="delivery-guide-support">
       <h2 id="delivery-guide-support">¿Necesitas ayuda con tu proyecto?</h2>
       <p>Consulta en Mi proyecto la fecha de cierre de tus siete días hábiles de soporte. Hasta entonces puedes subir contenido pendiente dentro del alcance acordado. Después puedes incorporarlo siguiendo esta guía.</p>
-      <p>Si te atoras con la configuración o al seguir algún paso de la guía, escribe a <a href="mailto:equipo@tulanding.mx?subject=Soporte%20de%20mi%20proyecto">equipo@tulanding.mx</a>. Incluye tu folio y dinos en qué paso te quedaste. El equipo de Tu Landing te ayudará a continuar.</p>
+      <p>Si te atoras, escribe a <a href="mailto:equipo@tulanding.mx?subject=Soporte%20de%20mi%20proyecto">equipo@tulanding.mx</a> con tu folio, el proveedor que usas y el paso donde te quedaste. Si aparece un error, puedes adjuntar una captura con tus contraseñas y claves ocultas.</p>
     </section>
   </main>
 </body>
