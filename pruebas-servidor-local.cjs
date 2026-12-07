@@ -72,6 +72,12 @@ test('El aviso de prueba apunta solo al buzón de prueba y usa una clave estable
     assert.match(content.text, /\/proyecto-local\?access=clave-de-ejemplo/);
     return Response.json({ id: 'aceptado-qa' });
   });
+  await sendTestEmail(hostedConfig, 'TL-L0001', { ...entry, projectAccessUntil: '2027-01-05T22:00:00Z' }, async (_, request) => {
+    const content = JSON.parse(request.body);
+    assert.match(content.text, /5 de enero de 2027/);
+    assert.match(content.text, /equipo@tulanding\.mx con tu folio/);
+    return Response.json({ id: 'aceptado-qa' });
+  });
   await assert.rejects(() => sendTestEmail(config, 'TL-L0001', entry, async () => new Response(null, { status: 403 })),
     { retryable: false });
 });
@@ -324,6 +330,16 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.ok(zip.includes(Buffer.from(order.folio + '-Guia-de-entrega.pdf')));
     assert.ok(zip.includes(Buffer.from('Documentacion/' + filename)) && zip.includes(pdf));
     assert.ok(zip.includes(Buffer.from('Logo/Logo.svg')) && zip.includes(logo));
+    assert.equal(Date.parse(client.projectAccessUntil) - Date.parse(client.deliveredAt), 30 * 86400000);
+    editRecord(order, record => { record.projectAccessUntil = '2000-01-01T00:00:00Z'; });
+    const expired = await (await request(clientPath(order), { status: 410 })).json();
+    assert.equal(expired.folio, order.folio);
+    for (const suffix of ['/preview', '/zip', '/guide.pdf', '/delivery-file']) {
+      await request(clientPath(order, suffix), { status: 410 });
+    }
+    const adminView = await (await request(adminPath(order), { admin: true })).json();
+    assert.equal(adminView.finalDeliveryFiles.length, 2);
+    await request('/api/project/login', { body: { folio: order.folio, code: adminView.projectCode }, status: 410 });
   });
 
   await t.test('Completa aísla borradores, conserva entrega anticipada y genera ZIP de versión 2', async () => {

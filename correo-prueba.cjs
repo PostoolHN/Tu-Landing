@@ -19,9 +19,14 @@ async function sendTestEmail(config, folio, email, transport = fetch) {
     ? new URL('/api/project/workflow/zip' + project.search, project) : null;
   const guide = project && email.template === 'entrega'
     ? new URL('/api/project/workflow/guide.pdf' + project.search, project) : null;
+  const accessDeadline = email.template === 'entrega' && Number.isFinite(Date.parse(email.projectAccessUntil))
+    ? new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Mexico_City' })
+      .format(new Date(email.projectAccessUntil)) : null;
   const text = [
     'Aviso de prueba de Tu Landing.',
     'Folio ' + folio + ' · ' + email.subject + '.',
+    accessDeadline ? 'Mi proyecto y sus descargas estarán disponibles hasta el ' + accessDeadline +
+      ' (hora del centro de México). Guarda tus archivos antes del cierre. Si necesitas ayuda después, escribe a equipo@tulanding.mx con tu folio.' : null,
     project && email.projectCode && ['pago', 'propuesta'].includes(email.template)
       ? 'Para entrar desde Mi proyecto en Tu Landing:\nFolio: ' + folio + '\nClave privada: ' + email.projectCode : null,
     zip ? 'Descarga tu ZIP con la guía y los archivos de entrega: ' + zip.href : null,

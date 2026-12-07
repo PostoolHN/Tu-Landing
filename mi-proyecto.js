@@ -5,6 +5,7 @@ const accessInput = accessForm.elements.accessLink;
 const codeForm = document.querySelector('#project-code-form');
 const codeInput = codeForm.elements.code;
 const codeToggle = document.querySelector('#toggle-project-code');
+const recoveryEmail = document.querySelector('#project-recovery-email');
 
 codeForm.hidden = !localOrderBackend;
 codeToggle.addEventListener('click', () => {
@@ -26,6 +27,9 @@ codeForm.addEventListener('submit', async event => {
     location.assign(url);
   } catch (error) {
     status.textContent = error.message || 'No pudimos verificar tu acceso. Intenta de nuevo.';
+    const folio = codeForm.elements.folio.value.trim().toUpperCase();
+    recoveryEmail.href = 'mailto:equipo@tulanding.mx?subject=' +
+      encodeURIComponent('Ayuda con mi proyecto' + (/^TL-L\d{4,12}$/.test(folio) ? ' ' + folio : ''));
     button.disabled = false;
   }
 });

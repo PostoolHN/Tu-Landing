@@ -535,6 +535,11 @@ async function renderServerEmailPreview(type) {
         : project.publicationUrl ? 'Confirmamos la publicación y entrega de tu landing.'
           : 'Ya puedes descargar el ZIP y la guía de publicación desde Mi proyecto.';
       set('#delivery-summary', summary);
+      if (project.projectAccessUntil) {
+        const accessDeadline = card.querySelector('#delivery-project-access');
+        accessDeadline.querySelector('strong').textContent = workflowDate(project.projectAccessUntil);
+        accessDeadline.hidden = false;
+      }
       action.nextElementSibling.hidden = true;
       action.href = project.publicationUrl || projectUrl;
       action.textContent = project.publicationUrl ? 'Ver mi landing publicada ↗' : 'Abrir mi entrega ↗';

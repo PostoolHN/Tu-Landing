@@ -232,6 +232,22 @@ function lookupWorkflow(url, admin) {
   return db.prepare('SELECT * FROM orders WHERE access_key = ?').get(url.searchParams.get('access') || '');
 }
 
+function clientAccessExpired(row) {
+  const expires = db.prepare("SELECT json_extract(payload, '$.projectAccessUntil') AS expires FROM orders WHERE id = ?")
+    .get(row.id)?.expires;
+  return Date.parse(expires) <= Date.now();
+}
+
+function unavailableProject(response, row, recovery = '') {
+  if (recovery) {
+    response.writeHead(303, { Location: recovery, 'Cache-Control': 'no-store' });
+    return response.end();
+  }
+  return json(response, row ? 410 : 404, row
+    ? { error: 'El acceso a este proyecto terminó.', folio: 'TL-L' + String(row.id).padStart(4, '0') }
+    : { error: 'No encontramos tu proyecto. Revisa la liga del correo o escríbenos con tu folio.' });
+}
+
 function shortProjectCode(accessKey) {
   const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
   const digest = createHmac('sha256', accessKey).update('Tu Landing project code v1').digest();
@@ -260,6 +276,7 @@ function openProjectWithCode(response, input) {
     return json(response, 401, invalid);
   }
   db.prepare('DELETE FROM project_login_attempts WHERE order_id = ?').run(row.id);
+  if (clientAccessExpired(row)) return unavailableProject(response, row);
   return json(response, 200, { url: '/proyecto-local?' + new URLSearchParams({ access: row.access_key }) });
 }
 
@@ -305,7 +322,8 @@ function workflowView(row, admin, uploadTicket = '') {
     deliveryProposals: record.deliveryProposals,
     reviewIssue: record.reviewIssue }
     : {};
-  return { folio, client, plan, stage, route, approvedAt, deliveredAt, publicationDomain, publicationUrl, published: published?.number,
+  return { folio, client, plan, stage, route, approvedAt, deliveredAt, projectAccessUntil: record.projectAccessUntil,
+    publicationDomain, publicationUrl, published: published?.number,
     uploadOpen: Boolean(admin ? uploadOpen : canUploadMaterials(record, uploadTicket)),
     uploadRequest: (admin ? uploadOpen : canUploadMaterials(record, uploadTicket)) ? record.uploadRequest : undefined,
     approvalMethod: record.approvalMethod, deliveryFallbackAt: record.deliveryFallbackAt,
@@ -348,9 +366,11 @@ function startDelivery(record, delivered = new Date()) {
   record.stage = 'delivered';
   record.deliveredAt = delivered.toISOString();
   record.supportUntil = supportDeadline(delivered);
+  record.projectAccessUntil = new Date(delivered.getTime() + 30 * 86400000).toISOString();
   queueTestEmail(record, 'delivery', 'entrega',
     record.plan === 'Shopify Inicial' ? 'Entrega final de tu tienda Shopify' : 'Entrega final de tu landing',
     { at: record.deliveredAt });
+  record.testEmailOutbox.delivery.projectAccessUntil = record.projectAccessUntil;
 }
 
 function reviewIssueOpen(record) {
@@ -909,6 +929,7 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && route === '/api/project/billing') {
       const row = lookupWorkflow(url, false);
       if (!row) return json(response, 404, { error: 'Pedido no disponible para facturación.' });
+      if (clientAccessExpired(row)) return unavailableProject(response, row);
       const { folio, client, plan, total, paidDemo } = project(row);
       if (!paidDemo) return json(response, 404, { error: 'Pedido no disponible para facturación.' });
       return json(response, 200, { folio, client, plan, total });
@@ -917,7 +938,12 @@ const server = createServer(async (request, response) => {
       '/api/admin/workflow/file', '/api/admin/workflow/delivery-file', '/api/project/workflow/zip', '/api/project/workflow/guide',
       '/api/project/workflow/guide.pdf', '/api/project/workflow/delivery-file'].includes(route)) {
       const row = lookupWorkflow(url, admin);
-      if (!row) return json(response, 404, { error: 'Proyecto no encontrado.' });
+      if (!row || (!admin && clientAccessExpired(row))) {
+        const recovery = !admin && request.method === 'GET' && !route.endsWith('/workflow') &&
+          request.headers['sec-fetch-mode'] === 'navigate'
+          ? '/proyecto-local?' + new URLSearchParams({ access: url.searchParams.get('access') || '' }) : '';
+        return unavailableProject(response, row, recovery);
+      }
       if (request.method === 'POST' && route.endsWith('/workflow')) {
         if (!request.headers['content-type']?.startsWith('application/json') ||
             !permitsRequestOrigin(request)) {
@@ -925,7 +951,7 @@ const server = createServer(async (request, response) => {
         }
         const input = await body(request);
         const current = lookupWorkflow(url, admin);
-        if (!current) return json(response, 404, { error: 'Proyecto no encontrado.' });
+        if (!current || (!admin && clientAccessExpired(current))) return unavailableProject(response, current);
         return json(response, 200, await updateWorkflow(settleDeadlines(current), input, admin, url.searchParams.get('carga') || ''));
       }
       if (request.method === 'GET' && route.endsWith('/workflow')) {
@@ -994,7 +1020,7 @@ const server = createServer(async (request, response) => {
         return response.end(await readFile(path.join(root, 'flujo-local.html')));
       }
       const row = db.prepare('SELECT * FROM orders WHERE access_key = ?').get(url.searchParams.get('access') || '');
-      if (!row) return json(response, 404, { error: 'Proyecto no encontrado.' });
+      if (!row || clientAccessExpired(row)) return unavailableProject(response, row);
       const { folio, client, plan, stage, paidAt } = project(row);
       return json(response, 200, { folio, client, plan, stage, paidAt });
     }
