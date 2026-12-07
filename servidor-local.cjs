@@ -468,6 +468,7 @@ function workflowView(row, admin, uploadTicket = '') {
     : {};
   return { folio, client, plan, stage, route, approvedAt, deliveredAt, projectAccessUntil: record.projectAccessUntil,
     publicationDomain, publicationUrl, published: published?.number, shopifyScopeNote: record.shopifyScopeNote,
+    ...(record.cancellation?.rejectedAt && { cancellationStatus: 'Cancelación rechazada · Sin reembolso' }),
     ...(record.cancellation?.approvedAt && { cancellationStatus: record.cancellation.submittedAt ? 'Reembolso tramitado' :
       record.cancellation.amountCents ? 'Reembolso aprobado · Pendiente de tramitar' : 'Cancelación confirmada' }),
     uploadOpen: !record.cancellation?.approvedAt && Boolean(admin ? uploadOpen : canUploadMaterials(record, uploadTicket)),
@@ -728,10 +729,12 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     };
   } else if (admin && input.action === 'approve-cancellation') {
     const cancellation = record.cancellation;
-    if (!cancellation || cancellation.approvedAt || cancellation.percent === null) reject('Revisa la solicitud y confirma primero el porcentaje aplicable.');
-    cancellation.approvedAt = new Date().toISOString();
-    const subject = cancellation.amountCents ? 'Aprobamos tu reembolso' : 'Confirmamos la cancelación de tu proyecto';
-    queueTestEmail(record, 'refund-approved', 'reembolso', subject, { at: cancellation.approvedAt, params: { aviso: 'refund-approved' } });
+    if (!cancellation || cancellation.approvedAt || cancellation.rejectedAt || cancellation.percent === null) reject('Revisa la solicitud y confirma primero el porcentaje aplicable.');
+    const decidedAt = new Date().toISOString();
+    const rejected = cancellation.percent === 0;
+    cancellation[rejected ? 'rejectedAt' : 'approvedAt'] = decidedAt;
+    const subject = rejected ? 'No procede tu solicitud de cancelación' : 'Aprobamos tu cancelación y reembolso';
+    queueTestEmail(record, 'refund-approved', 'reembolso', subject, { at: decidedAt, params: { aviso: 'refund-approved' } });
     const refund = { amountCents: cancellation.amountCents, percent: cancellation.percent, basis: cancellation.basis, method: cancellation.refundMethod };
     record.testEmailOutbox['refund-approved'].refund = { ...refund, message: refundMessage(refund) };
   } else if (admin && input.action === 'record-refund-submitted') {

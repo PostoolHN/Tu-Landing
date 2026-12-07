@@ -311,12 +311,13 @@ function render(data) {
       ...(cancellation.amountCents && cancellation.refundMethod === 'stripe-card' ? ['Tarjeta por Stripe: el abono suele verse entre 5 y 10 días hábiles desde que se inicia el reembolso.'] : []),
       ...(cancellation.submittedAt ? ['Trámite registrado: ' + dateLabel(cancellation.submittedAt), 'Referencia: ' + cancellation.reference] :
         cancellation.approvedAt && cancellation.amountCents ? ['Aprobado · Pendiente de tramitar'] :
-        cancellation.approvedAt ? ['Cancelación confirmada'] : ['Pendiente de revisión y aprobación']),
+        cancellation.approvedAt ? ['Cancelación confirmada'] :
+        cancellation.rejectedAt ? ['Cancelación rechazada · Sin reembolso'] : ['Pendiente de decisión']),
     ].join('\n');
   }
   const approveRefund = byId('approve-refund');
-  approveRefund.hidden = !cancellation || cancellation.percent === null || Boolean(cancellation.approvedAt);
-  approveRefund.textContent = cancellation?.amountCents === 0 ? 'Confirmar cancelación y avisar' : 'Aprobar reembolso y avisar';
+  approveRefund.hidden = !cancellation || cancellation.percent === null || Boolean(cancellation.approvedAt || cancellation.rejectedAt);
+  approveRefund.textContent = cancellation?.percent === 0 ? 'Rechazar solicitud y avisar' : 'Aprobar cancelación y avisar';
   byId('refund-submitted-form').hidden = !cancellation?.approvedAt || !cancellation.amountCents || Boolean(cancellation.submittedAt);
   byId('refund-method').textContent = data.payment?.paymentSource === 'stripe-test'
     ? 'Inicia la devolución desde el pago original en Stripe Sandbox.' +

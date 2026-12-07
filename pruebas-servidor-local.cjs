@@ -391,6 +391,10 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.equal(after.cancellation.percent, 0);
     const decision = await adminAction(sent, 'approve-cancellation');
     assert.match(decision.testEmails.find(mail => mail.key === 'refund-approved').subject, /cancelación/);
+    assert.ok(decision.cancellation.rejectedAt);
+    assert.equal(decision.cancellation.approvedAt, undefined);
+    assert.equal(decision.canApprove, true);
+    assert.match(decision.testEmails.find(mail => mail.key === 'refund-approved').refund.message, /Motivo:.*primera propuesta/);
   });
 
   await t.test('Esencial manual espera confirmación, cierra la liga y conserva el plazo al reintentar', async () => {

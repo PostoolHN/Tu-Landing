@@ -550,6 +550,9 @@ async function renderServerEmailPreview(type) {
       }
       if (type === 'pago' && action) {
         const paymentNotice = project.testEmails?.find(item => item.key === 'payment');
+        const paymentTitle = paymentNotice?.subject || (order.paymentSource === 'external' ? 'Registramos tu pago' : 'Confirmamos tu pago');
+        subject.querySelector('strong').textContent = paymentTitle;
+        set('h1', paymentTitle);
         if (paymentNotice?.paymentStartNote) set('#shopify-intro', paymentNotice.paymentStartNote);
         action.href = 'facturar-pedido.html?' + new URLSearchParams({ folio: project.folio }) +
           '#' + new URLSearchParams({ access: project.access });
@@ -701,7 +704,53 @@ function showUnavailableLegacyEmail() {
 }
 
 const orderPreviewType = document.body.dataset.orderPreview;
-if (orderPreviewType === 'factura' && /^TL-L\d+$/.test(demoFolio)) {
+const emailSample = new URLSearchParams(location.search).get('muestra');
+const paymentSamples = {
+  cotizador: ['TL-L0001', 'Estudio Olivo', 'Confirmamos tu pago',
+    'Al confirmarse tu pago, iniciamos la preparación de tu primera propuesta. El plazo indicado en tu pedido comienza en ese momento.',
+    '4 a 5 días hábiles desde el pago'],
+  manual: ['TL-L0002', 'Estudio Sauzal', 'Registramos tu pago',
+    'Registramos tu pago. Empezaremos a preparar tu primera propuesta cuando registremos la recepción de tus materiales completos.',
+    '4 a 5 días hábiles desde la confirmación de materiales'],
+};
+const cancellationSamples = {
+  aprobada: ['TL-L0003', 'Estudio Olivo', 'Aprobamos tu cancelación y reembolso',
+    'Aprobamos devolver $1,739.42 MXN (50 % del importe pagado) al medio de pago original. Te avisaremos cuando se inicie el trámite.\nMotivo: La solicitud llegó después de iniciar el proyecto y antes de enviar la primera propuesta.'],
+  rechazada: ['TL-L0004', 'Estudio Sauzal', 'No procede tu solicitud de cancelación',
+    'No procede la solicitud de cancelación con reembolso. El importe a devolver es $0.00 MXN (0 %). Tu proyecto sigue disponible en Mi proyecto.\nMotivo: La solicitud llegó al momento de enviar la primera propuesta o después.'],
+};
+const samples = orderPreviewType === 'pago' ? paymentSamples : orderPreviewType === 'reembolso' ? cancellationSamples : {};
+if (Object.hasOwn(samples, emailSample)) {
+  const [folio, client, subject, message, window] = samples[emailSample];
+  const card = document.querySelector('.email-card');
+  const set = (selector, value) => document.querySelectorAll(selector).forEach(el => { el.textContent = value; });
+  const notice = document.createElement('p');
+  notice.className = 'help';
+  notice.textContent = 'Muestra con datos ficticios. El enlace abre el acceso general a Mi proyecto.';
+  document.querySelector('main').prepend(notice);
+  set('.email-subject strong, .email-card h1', subject);
+  set('[data-order-client]', client);
+  set('[data-order-reference]', folio + ' · Esencial');
+  set('#shopify-intro, #refund-email-body', message);
+  const projectLink = card.querySelector('#payment-customer-project') || card.querySelector('.preview-action');
+  projectLink.href = 'mi-proyecto.html';
+  projectLink.hidden = false;
+  if (orderPreviewType === 'pago') {
+    set('[data-order-window]', window);
+    set('#payment-date dd', '7 de diciembre de 2026');
+    card.querySelector('#payment-date').hidden = false;
+    const invoice = card.querySelector('.preview-action');
+    invoice.removeAttribute('href');
+    invoice.hidden = invoice.previousElementSibling.hidden = emailSample === 'manual';
+    if (emailSample === 'manual') set('[data-order-total]', '$3,478.84 MXN');
+    const login = document.createElement('p');
+    login.className = 'email-project-access';
+    login.textContent = 'Acceso de ejemplo · Folio: ' + folio + ' · Clave privada: DEMO-1234';
+    invoice.after(login);
+  }
+  document.querySelector('.email-subject').hidden = false;
+  card.hidden = false;
+} else if (orderPreviewType === 'factura' && /^TL-L\d+$/.test(demoFolio)) {
   renderServerInvoice();
 } else if (orderPreviewType && /^TL-L\d+$/.test(demoFolio)) {
   renderServerEmailPreview(orderPreviewType);

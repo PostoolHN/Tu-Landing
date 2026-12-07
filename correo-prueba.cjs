@@ -15,7 +15,7 @@ function refundMessage(refund) {
   if (!refund.reference) return (refund.amountCents
     ? 'Aprobamos devolver ' + amount + ' (' + refund.percent + ' % del importe pagado) al medio de pago original. ' + (refund.method === 'bank-transfer'
       ? 'Enviaremos la transferencia dentro de los 2 días hábiles siguientes a la aprobación. ' : '') + 'Te avisaremos cuando se inicie el trámite.'
-    : 'Confirmamos la cancelación sin reembolso por cancelación voluntaria.') + '\nMotivo: ' + refund.basis;
+    : 'No procede la solicitud de cancelación con reembolso. El importe a devolver es $0.00 MXN (0 %). Tu proyecto sigue disponible en Mi proyecto.') + '\nMotivo: ' + refund.basis;
   return 'Iniciamos la devolución de ' + amount + ' al medio de pago original.\nReferencia: ' + refund.reference + '\n' +
     (refund.method === 'stripe-card'
       ? 'Para pagos con tarjeta, el abono suele verse entre 5 y 10 días hábiles desde el inicio del reembolso, según tu banco.'
