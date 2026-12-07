@@ -36,6 +36,12 @@
 .payment-summary dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; }
 .payment-summary dd { margin: 0; font-variant-numeric: tabular-nums; }
 .payment-summary dl > .payment-total { margin-top: 6px; border-top: 1px solid #d8d5f6; font-weight: 750; padding-top: 14px; }
+.payment-details { margin-top: 14px; border-top: 1px solid #d8d5f6; padding-top: 14px; font-size: .9rem; }
+.payment-details summary { cursor: pointer; font-weight: 650; color: var(--payment-accent); }
+.payment-details details { margin-top: 10px; border: 1px solid var(--payment-border); border-radius: 10px; background: #fff; padding: 10px; }
+.payment-details dl > div { display: block; }
+.payment-details dt { color: #4b5069; font-weight: 650; }
+.payment-details dd { margin-top: 3px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .payment-card-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .payment-card-heading span { padding: 4px 10px; border-radius: 20px; background: #eeecff; color: #3e2b9a; font-size: .8rem; font-weight: 650; }
 .payment-note { font-size: .9rem; }

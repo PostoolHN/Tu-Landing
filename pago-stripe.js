@@ -47,6 +47,29 @@ function showRetry(label) {
   refreshPayment.hidden = false;
 }
 
+function showOrderSections(sections) {
+  const panel = document.querySelector('#payment-details');
+  if (!sections?.length) return;
+  document.querySelector('#payment-detail-sections').replaceChildren(...sections.map(([title, rows]) => {
+    const group = document.createElement('details');
+    const heading = document.createElement('summary');
+    const list = document.createElement('dl');
+    heading.textContent = title;
+    for (const [label, value] of rows) {
+      const row = document.createElement('div');
+      const term = document.createElement('dt');
+      const description = document.createElement('dd');
+      term.textContent = label;
+      description.textContent = value;
+      row.append(term, description);
+      list.append(row);
+    }
+    group.append(heading, list);
+    return group;
+  }));
+  panel.hidden = false;
+}
+
 async function openPayment() {
   refreshPayment.hidden = true;
   paymentStatus.hidden = false;
@@ -57,6 +80,7 @@ async function openPayment() {
     document.querySelector('#payment-subtotal').textContent = money.format(session.subtotal / 100);
     document.querySelector('#payment-tax').textContent = money.format(session.tax / 100);
     document.querySelector('#payment-total').textContent = money.format((session.subtotal + session.tax) / 100);
+    showOrderSections(session.sections);
     document.querySelector('#payment-summary').hidden = false;
     if (session.plan === 'Shopify Inicial') document.querySelector('#payment-back').href = '/cotizar-shopify.html';
     if (session.status === 'confirmation') return checkPayment();

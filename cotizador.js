@@ -702,6 +702,7 @@ window.addEventListener('hashchange', showLogoPreview);
 
 const landingPaymentOrder = () => ({
   termsAcceptedAt: new Date().toISOString(),
+  reviewSummary: paymentSummarySections(question),
   client: state.details.business, email: state.details.email, plan: quote().name, total: quote().price,
   pricing: quote().pricing,
   proposalWindow: quote().delivery + ' desde la confirmación del pago',

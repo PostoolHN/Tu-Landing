@@ -139,3 +139,16 @@ function summaryCards(container, groups, collapsible = false) {
   }
   container.append(grid);
 }
+
+function paymentSummarySections(container) {
+  return [...container.querySelectorAll('.summary-grid > :is(section,details)')].map(card => [
+    card.querySelector('h3, summary').textContent,
+    [...card.querySelectorAll('dl > div')].map(row => {
+      const value = row.querySelector('dd');
+      const items = value.querySelectorAll('li');
+      return [row.querySelector('dt').textContent, items.length
+        ? [...items].map(item => item.textContent.trim()).join(', ')
+        : value.textContent.trim()];
+    }),
+  ]);
+}
