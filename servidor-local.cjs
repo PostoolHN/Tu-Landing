@@ -987,18 +987,7 @@ const server = createServer(async (request, response) => {
       const pending = db.prepare('SELECT * FROM stripe_test_checkouts WHERE receipt = ?').get(url.searchParams.get('pedido') || '');
       if (!pending) return json(response, 404, { error: 'Pedido de prueba no encontrado.' });
       const quote = JSON.parse(pending.payload);
-      const summary = Array.isArray(quote.reviewSummary) && quote.reviewSummary.length ? quote.reviewSummary : [
-        ['Negocio', [['Nombre', quote.client], ['Correo del pedido', quote.email]]],
-        ['Datos del pedido', Array.isArray(quote.quoteDetails) ? quote.quoteDetails : []],
-      ];
-      const sections = summary.slice(0, 12).flatMap(group => {
-        if (!Array.isArray(group) || typeof group[0] !== 'string' || !Array.isArray(group[1])) return [];
-        const rows = group[1].slice(0, 120).filter(row =>
-          Array.isArray(row) && typeof row[0] === 'string' && typeof row[1] === 'string');
-        return rows.length ? [[group[0].slice(0, 120), rows.map(([label, value]) =>
-          [label.slice(0, 160), value.slice(0, 4000)])]] : [];
-      });
-      const details = { plan: quote.plan, subtotal: pending.base_cents, tax: pending.tax_cents, sections };
+      const details = { plan: quote.plan, subtotal: pending.base_cents, tax: pending.tax_cents };
       if (pending.order_id || pending.checkout_url) return json(response, 200, { ...details, status: 'confirmation' });
       if (!pending.session_id || !/^pk_test_/.test(stripeTestPublicKey || '')) {
         return json(response, 503, { error: 'El formulario de pago de prueba no está disponible.' });

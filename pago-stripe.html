@@ -25,17 +25,14 @@
     </div>
     <div class="payment-layout">
       <aside class="payment-summary" id="payment-summary" aria-labelledby="payment-summary-title" hidden>
-        <h2 id="payment-summary-title">Resumen del pedido</h2>
-        <p id="payment-plan"></p>
+        <h2 id="payment-summary-title"></h2>
+        <p id="payment-proposal-window"></p>
+        <ul id="payment-benefits" class="payment-benefits"></ul>
         <dl>
           <div><dt>Subtotal</dt><dd id="payment-subtotal"></dd></div>
           <div><dt>IVA 16 %</dt><dd id="payment-tax"></dd></div>
           <div class="payment-total"><dt>Total</dt><dd id="payment-total"></dd></div>
         </dl>
-        <details id="payment-details" class="payment-details" hidden>
-          <summary>Ver resumen completo</summary>
-          <div id="payment-detail-sections"></div>
-        </details>
       </aside>
       <section class="payment-card" aria-labelledby="payment-title">
         <div class="payment-card-heading">

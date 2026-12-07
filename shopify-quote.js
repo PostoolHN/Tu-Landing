@@ -366,7 +366,6 @@ show(demoParam === 'resumen' ? steps.length - 1 : 0, false);
 
 const shopifyPaymentOrder = () => ({
   termsAcceptedAt: new Date().toISOString(),
-  reviewSummary: paymentSummarySections(summary),
   client: fields.marca.value, email: fields.correo.value, plan: 'Shopify Inicial', total: shopifyTotal, pricing: shopifyPricing,
   proposalWindow: shopifyDelivery,
   materialFiles: [

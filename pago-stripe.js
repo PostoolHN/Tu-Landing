@@ -4,6 +4,21 @@ const refreshPayment = document.querySelector('#payment-refresh');
 const receipt = new URLSearchParams(location.search).get('pedido') || '';
 const paymentForm = document.querySelector('#payment-form');
 const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', currencyDisplay: 'code' });
+const landingBenefits = 'Diseño adaptable a celular y computadora, bloque de contacto y una ronda de ajustes.';
+const planSummary = new Map([
+  ['Esencial', {
+    name: 'Tu Landing Esencial', proposalWindow: '4 a 5 días hábiles',
+    benefits: ['Hasta 5 secciones, incluida la portada.', 'Diseño con tu dominio, logo y paleta ya definidos.', landingBenefits],
+  }],
+  ['Completa', {
+    name: 'Tu Landing Completa', proposalWindow: '6 a 7 días hábiles',
+    benefits: ['Hasta 8 secciones, incluida la portada.', 'Ideas de dominio, concepto de logo o propuesta de paleta, según lo que necesites.', landingBenefits],
+  }],
+  ['Shopify Inicial', {
+    name: 'Shopify Inicial', proposalWindow: '7 a 14 días hábiles',
+    benefits: ['Tienda nueva con un tema adaptado a tu marca.', 'Configuración de 10 productos, 3 colecciones y una integración compatible si la necesitas.', 'Dos rondas de ajustes, accesos y guía de catálogo.'],
+  }],
+]);
 let checkout;
 let confirming = false;
 let checksRemaining = 8;
@@ -47,27 +62,16 @@ function showRetry(label) {
   refreshPayment.hidden = false;
 }
 
-function showOrderSections(sections) {
-  const panel = document.querySelector('#payment-details');
-  if (!sections?.length) return;
-  document.querySelector('#payment-detail-sections').replaceChildren(...sections.map(([title, rows]) => {
-    const group = document.createElement('details');
-    const heading = document.createElement('summary');
-    const list = document.createElement('dl');
-    heading.textContent = title;
-    for (const [label, value] of rows) {
-      const row = document.createElement('div');
-      const term = document.createElement('dt');
-      const description = document.createElement('dd');
-      term.textContent = label;
-      description.textContent = value;
-      row.append(term, description);
-      list.append(row);
-    }
-    group.append(heading, list);
-    return group;
+function showPackage(plan) {
+  const summary = planSummary.get(plan);
+  document.querySelector('#payment-summary-title').textContent = summary?.name || plan;
+  document.querySelector('#payment-proposal-window').textContent = summary
+    ? 'Primera propuesta en ' + summary.proposalWindow : '';
+  document.querySelector('#payment-benefits').replaceChildren(...(summary?.benefits || []).map(benefit => {
+    const item = document.createElement('li');
+    item.textContent = benefit;
+    return item;
   }));
-  panel.hidden = false;
 }
 
 async function openPayment() {
@@ -76,11 +80,10 @@ async function openPayment() {
   paymentStatus.textContent = 'Cargando el formulario de pago…';
   try {
     const session = await paymentRequest('session');
-    document.querySelector('#payment-plan').textContent = session.plan;
+    showPackage(session.plan);
     document.querySelector('#payment-subtotal').textContent = money.format(session.subtotal / 100);
     document.querySelector('#payment-tax').textContent = money.format(session.tax / 100);
     document.querySelector('#payment-total').textContent = money.format((session.subtotal + session.tax) / 100);
-    showOrderSections(session.sections);
     document.querySelector('#payment-summary').hidden = false;
     if (session.plan === 'Shopify Inicial') document.querySelector('#payment-back').href = '/cotizar-shopify.html';
     if (session.status === 'confirmation') return checkPayment();
