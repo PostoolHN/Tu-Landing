@@ -10,10 +10,20 @@ byId('project-access-back').hidden = adminView;
 document.body.classList.toggle('admin-workspace-page', adminView);
 if (!adminView) {
   document.body.classList.add('client-workspace-page');
+  byId('client-current-stage').append(byId('version'), byId('preparation-guidance'), byId('workflow-deadline'));
+  byId('client-material-request').append(byId('upload-closed'), byId('upload-form'));
+  byId('client-delivery').append(byId('delivery-status'), byId('publication-domain'), byId('shopify-handoff'),
+    byId('publication-link-row'), byId('delivery-downloads'), byId('final-delivery-downloads'), byId('project-access-deadline'));
+  byId('client-original-materials').append(byId('files'));
+  byId('client-delivery').before(byId('client-review-actions'));
+  byId('client-original-materials').before(byId('delivery-support'));
+  byId('client-session-footer').before(byId('delivery-content-guide-row'));
+  byId('client-session-footer').prepend(byId('refresh'));
+  byId('support-upload-panel').append(byId('support-upload'));
   byId('client-review-buttons').prepend(byId('published'));
   byId('client-review-buttons').after(byId('delivery-route'), byId('approve'));
   byId('approve').after(byId('adjust-form'));
-  byId('client-review-actions').append(byId('issue-panel'), byId('issue-pending'));
+  byId('client-review-actions').append(byId('issue-panel'), byId('issue-pending'), byId('client-start-guide'));
   byId('published-row').hidden = true;
   const published = byId('published');
   const preview = byId('client-proposal-preview');
@@ -75,6 +85,7 @@ function workflowUrl(suffix = '', extra = {}) {
 
 function showProjectRecovery(status, folio = '') {
   byId('workflow').hidden = true;
+  byId('project-access-back').hidden = false;
   byId('project-session-close').hidden = true;
   byId('project-recovery').hidden = false;
   byId('project-recovery-title').textContent = status === 410 ? 'El acceso a tu proyecto terminó'
@@ -120,6 +131,7 @@ function render(data) {
   byId('order').textContent = data.folio + ' · ' + data.client + ' · ' + data.plan;
   byId('workflow').hidden = false;
   byId('project-session-close').hidden = adminView;
+  if (!adminView) byId('project-access-back').hidden = true;
   const delivered = data.stage === 'delivered';
   const approved = delivered || data.stage === 'approved';
   const awaitingMaterials = data.awaitingManualMaterials === true;
@@ -129,7 +141,7 @@ function render(data) {
       : data.published > 1 ? 'Propuesta revisada publicada · Versión ' : 'Primera propuesta publicada · Versión ') + data.published
     : awaitingMaterials ? 'Esperando materiales completos' : 'Primera propuesta en preparación';
   byId('preparation-guidance').hidden = adminView || Boolean(data.published);
-  byId('client-start-guide').hidden = adminView || !data.published;
+  byId('client-start-guide').hidden = adminView || !data.canApprove;
   byId('client-guide-delivery').textContent = data.plan === 'Shopify Inicial'
     ? 'Entrega. Después de aprobar, acepta la invitación de transferencia de Shopify para recibir la tienda.'
     : 'Entrega. Elige si prefieres recibir el ZIP con la guía o pedir que Tu Landing publique la página en tu dominio.';
@@ -163,6 +175,7 @@ function render(data) {
     : 'La propuesta fue aprobada. Elige cómo quieres recibir tu landing.');
   const deliveryForm = byId('delivery-route');
   deliveryForm.hidden = adminView || (!approved && !data.published) || delivered || data.plan === 'Shopify Inicial';
+  if (!adminView) renderClientOrder(data, approved, delivered, awaitingMaterials);
   byId('delivery-downloads').hidden = adminView || !delivered || data.route !== 'self';
   if (!adminView && delivered && data.route === 'self') {
     byId('delivery-zip').href = workflowUrl('/zip');
@@ -213,16 +226,21 @@ function render(data) {
   byId('published').hidden = !data.published;
   byId('published').href = workflowUrl('/preview');
   byId('client-review-actions').hidden = adminView || !data.published;
-  if (!adminView && data.published && location.hash === '#client-review-actions' && firstRender) {
-    requestAnimationFrame(() => byId('client-review-actions').scrollIntoView());
+  if (!adminView && firstRender && /^#[a-z-]+$/.test(location.hash)) {
+    const target = byId(location.hash.slice(1));
+    if (target) requestAnimationFrame(() => {
+      if (target.getClientRects().length) target.scrollIntoView();
+    });
   }
   byId('client-adjustments').hidden = adminView || !data.canRequestChanges;
   const pendingAdjustments = !adminView && data.adjustmentsPending;
   byId('client-adjustments-pending').hidden = !pendingAdjustments;
-  byId('client-review-title').textContent = pendingAdjustments ? 'Tu propuesta se está actualizando' : 'Revisa tu propuesta';
+  byId('client-review-title').textContent = approved ? 'Tu propuesta aprobada'
+    : pendingAdjustments ? 'Tu propuesta se está actualizando' : 'Revisa tu propuesta';
   if (!adminView) byId('published').textContent = pendingAdjustments ? 'Ver versión actual' : 'Ver propuesta';
   if (!data.canRequestChanges) byId('client-adjustments').setAttribute('aria-expanded', 'false');
-  const fileItems = data.files.map(({ name, label, index }) => {
+  const supportFiles = adminView ? new Set() : new Set(data.supportSubmissions.flatMap(submission => submission.files));
+  const fileItems = data.files.filter(({ index }) => !supportFiles.has(index)).map(({ name, label, index }) => {
     const item = document.createElement('li');
     if (adminView) {
       const link = document.createElement('a');
@@ -235,11 +253,13 @@ function render(data) {
     return item;
   });
   byId('files').replaceChildren(...fileItems);
-  byId('files-heading').hidden = !fileItems.length;
+  byId('files-heading').hidden = !adminView || !fileItems.length;
+  byId('client-original-materials').hidden = adminView || !fileItems.length;
   renderSupport(data);
   renderShopify(data);
   byId('upload-form').hidden = adminView || !data.uploadOpen;
   byId('upload-closed').hidden = adminView || !params.has('carga') || data.uploadOpen;
+  byId('client-material-request').hidden = adminView || (!data.uploadOpen && !params.has('carga'));
   byId('upload-request-description').textContent = data.uploadRequest?.description || '';
   byId('upload-request-description').hidden = !data.uploadRequest?.description;
   byId('adjust-form').hidden = adminView || !data.canRequestChanges ||
@@ -345,6 +365,31 @@ function render(data) {
   byId('publish').textContent = data.published ? 'Enviar versión revisada' : 'Enviar propuesta';
 }
 
+function renderClientOrder(data, approved, delivered, awaitingMaterials) {
+  byId('client-workspace').hidden = false;
+  const stage = byId('client-current-stage');
+  stage.classList.toggle('client-stage-complete', delivered);
+  byId('client-stage-title').textContent = delivered ? 'Proyecto entregado'
+    : approved ? 'Preparando tu entrega'
+    : data.adjustmentsPending ? 'Ajustes recibidos'
+    : data.published ? 'Propuesta disponible'
+    : awaitingMaterials || data.uploadOpen ? 'Esperamos tus materiales' : 'Estamos preparando tu propuesta';
+  const review = byId('client-review-actions');
+  const delivery = byId('client-delivery');
+  const route = byId('delivery-route');
+  delivery.hidden = !approved;
+  byId('client-delivery-title').textContent = delivered ? 'Tu entrega'
+    : data.plan === 'Shopify Inicial' ? 'Entrega de tu tienda' : 'Forma de entrega';
+  if (approved && delivery.nextElementSibling !== review) {
+    delivery.after(review);
+    byId('delivery-status').after(route);
+  }
+  if (!approved && review.nextElementSibling !== delivery) {
+    delivery.before(review);
+    byId('approve').before(route);
+  }
+}
+
 function renderReceivedQuote(data) {
   byId('received-quote').hidden = false;
   const copy = (data.sectionCopy || []).filter(row => Array.isArray(row) && row[1]);
@@ -444,16 +489,29 @@ function renderShopify({ shopify, stage }) {
   byId('shopify-resume').hidden = adminView || done || shopify.status !== 'expired' || Boolean(shopify.requestedAt);
   byId('shopify-accept').hidden = !adminView || done || !['pending', 'expired'].includes(shopify.status);
   byId('shopify-deliver').hidden = !adminView || done || shopify.status !== 'accepted';
-  byId('shopify-guide-row').hidden = !done;
+  byId('shopify-guide-row').hidden = !adminView || !done;
 }
 
 function renderSupport(data) {
   byId('delivery-support').hidden = !data.supportUntil;
+  byId('support-upload-panel').hidden = adminView || !data.supportOpen;
   byId('support-upload').hidden = adminView || !data.supportOpen;
   if (!data.supportUntil) return;
   const deadline = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(data.supportUntil));
   byId('support-status').textContent = data.supportOpen ? 'Carga de contenido disponible hasta el ' + deadline
     : 'El plazo para subir contenido terminó el ' + deadline + '. Los envíos recibidos siguen disponibles.';
+  if (!adminView) {
+    byId('delivery-support-heading').textContent = 'Ayuda después de la entrega';
+    byId('support-explanation').hidden = false;
+    byId('support-explanation').textContent = data.supportOpen
+      ? 'Tienes 7 días hábiles desde la entrega para resolver dudas de puesta en marcha o reportar fallas. Si quedó pendiente un aviso, una imagen o un texto acordado, puedes subirlo aquí para que lo incorporemos.'
+      : 'El soporte incluido terminó. Puedes consultar tus envíos y usar las guías al final para actualizar el contenido por tu cuenta.';
+    byId('support-contact').hidden = !data.supportOpen;
+    byId('support-contact-link').href = 'mailto:equipo@tulanding.mx?subject=' +
+      encodeURIComponent('Soporte de entrega · ' + data.folio);
+  }
+  byId('support-submissions-heading').hidden = adminView || !data.supportSubmissions.length;
+  byId('support-submissions').hidden = !data.supportSubmissions.length;
   byId('support-submissions').replaceChildren(...data.supportSubmissions.map((submission, index) => {
     const item = document.createElement('li');
     const names = submission.files.map(index => data.files.find(file => file.index === index)?.name).filter(Boolean);
@@ -577,6 +635,10 @@ function restoreWorkflowFocus(previous, fallback, action) {
     byId('client-adjustments-pending').focus();
     return;
   }
+  if (action === 'approve' && !adminView && !byId('client-delivery').hidden) {
+    byId('client-delivery-title').focus();
+    return;
+  }
   if (!previous || previous === document.body) return;
   const usable = element => element?.isConnected && !element.disabled && element.getClientRects().length > 0;
   if (usable(previous)) return;
@@ -683,7 +745,8 @@ bindForm('draft-form', async form => {
 }, 'Borrador guardado. Abre «Revisar borrador privado» debajo de este formulario.', draftFeedback);
 bindForm('upload-form', async form => ({ action: 'files', files: await Promise.all([...form.elements.attachments.files].map(encode)) }), 'Archivos recibidos por Tu Landing.');
 bindForm('support-upload', async form => ({ action: 'support-files', notes: form.elements.notes.value,
-  files: await Promise.all([...form.elements.attachments.files].map(encode)) }), 'Contenido recibido en soporte.');
+  files: await Promise.all([...form.elements.attachments.files].map(encode)) }),
+'Recibimos tu contenido. Puedes ver el estado del envío en esta sección.', byId('support-upload-feedback'));
 byId('client-adjustments').addEventListener('click', event => {
   const button = event.currentTarget;
   const form = byId('adjust-form');

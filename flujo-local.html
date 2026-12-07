@@ -17,8 +17,7 @@
 <article class="panel email-card">
   <a href="/landing.html" class="workflow-brand notranslate" translate="no" aria-label="Tu Landing, inicio"><img src="/tu-landing-branding/logos/tu-landing-enfasis.svg" width="150" alt="Tu Landing"></a>
   <h1 id="heading">Mi proyecto</h1>
-  <p id="project-access-back" hidden><a href="/mi-proyecto.html">← Regresar a Mi proyecto</a></p>
-  <button id="project-session-close" class="secondary" type="button" hidden>Cerrar acceso</button>
+  <p id="project-access-back" hidden><a href="/mi-proyecto.html">← Volver al ingreso de proyectos</a></p>
   <p id="order"></p>
   <p id="status" role="status" tabindex="-1">Cargando…</p>
   <section id="project-recovery" class="client-review-actions" hidden>
@@ -231,15 +230,40 @@
       <button>Guardar dominio</button>
     </form>
     <section id="delivery-support" hidden>
-      <h2>Soporte de entrega</h2>
+      <h2 id="delivery-support-heading">Soporte de entrega</h2>
+      <p id="support-explanation" hidden></p>
       <p id="support-status"></p>
+      <h3 id="support-submissions-heading" hidden>Contenido enviado</h3>
       <ul id="support-submissions"></ul>
+      <details id="support-upload-panel" hidden>
+        <summary>Subir contenido pendiente</summary>
+      </details>
       <form id="support-upload" hidden>
         <label class="field">Documentos o contenido pendiente<input name="attachments" type="file" multiple required></label>
-        <label class="field">Indicaciones (opcional)<textarea name="notes" maxlength="4000" rows="3"></textarea></label>
+        <label class="field">¿Dónde quieres que incorporemos el contenido? (opcional)<textarea name="notes" maxlength="4000" rows="3"></textarea></label>
         <button>Enviar contenido pendiente</button>
+        <p id="support-upload-feedback" class="help" role="status" tabindex="-1"></p>
       </form>
+      <p id="support-contact" hidden>Si tienes dudas sobre la puesta en marcha o algo de la entrega no funciona, <a id="support-contact-link" href="mailto:equipo@tulanding.mx">escríbenos con tu folio</a>.</p>
     </section>
+    <div id="client-workspace" hidden>
+      <section id="client-current-stage" class="client-stage-card" aria-labelledby="client-stage-title">
+        <h2 id="client-stage-title"></h2>
+      </section>
+      <section id="client-material-request" class="client-review-actions" hidden>
+        <h2>Material pendiente</h2>
+      </section>
+      <section id="client-delivery" class="client-review-actions" aria-labelledby="client-delivery-title" hidden>
+        <h2 id="client-delivery-title" tabindex="-1">Entrega de tu proyecto</h2>
+      </section>
+      <details id="client-original-materials" class="client-review-actions" hidden>
+        <summary>Archivos que compartiste</summary>
+      </details>
+      <footer id="client-session-footer">
+        <button id="project-session-close" class="secondary" type="button" hidden>Cerrar sesión de este proyecto</button>
+        <p>Úsalo si terminaste de revisar el pedido o si estás en un dispositivo compartido.</p>
+      </footer>
+    </div>
   </div>
 </article>
 </main>

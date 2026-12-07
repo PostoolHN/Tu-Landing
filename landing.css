@@ -859,7 +859,30 @@
 .client-adjustments-check{flex:0 0 28px;display:grid;place-items:center;height:28px;border-radius:50%;background:#d9f1e2;font-weight:800}
 .client-adjustments-pending p{margin:4px 0 0;color:inherit}
 .client-review-actions textarea{resize:none}
-.client-workspace-page #refresh{margin-block:16px;font-size:.875rem}
+.client-workspace-page .email-preview{max-width:760px}
+.client-workspace-page .email-card{background:linear-gradient(130deg,#f5f1ff,#fff 260px)}
+.client-workspace-page #order{margin:0 0 16px;color:#525978;font-size:.91rem}
+.client-workspace-page #status:empty{display:none}
+.client-stage-card{margin:0 0 16px;padding:16px 19px;border:1px solid #ded5fd;border-radius:14px;background:#f3efff}
+.client-stage-card.client-stage-complete{border-color:#bbdfcd;background:#edf9f2}
+.client-stage-card h2{font-size:1.16rem;margin:0 0 6px}
+.client-stage-card p{margin:0;color:#424c68}
+.client-stage-card p+p:not([hidden]){margin-top:6px}
+.client-workspace-page .client-review-actions{margin:14px 0}
+.client-workspace-page #delivery-support:not([hidden]){margin:14px 0;padding:clamp(16px,4vw,25px);border:1px solid #cce8d9;border-radius:16px;background:#f5fbf7}
+.client-workspace-page #delivery-support h2{margin-top:0;font-size:1.25rem}
+.client-workspace-page #delivery-support h3,.client-workspace-page #final-delivery-downloads h2{margin:16px 0 8px;font-size:1rem}
+.client-workspace-page #support-status{font-weight:650;color:#2c624d}
+.client-workspace-page #support-upload{margin-top:14px;padding-top:14px;border-top:1px solid #d4e9de}
+.client-workspace-page #support-upload-panel{margin-block:12px}
+.client-workspace-page #support-upload-panel summary{display:list-item;width:fit-content;max-width:100%;padding:8px 12px;border:1px solid #bedacb;border-radius:9px;background:#fff;color:#264a39;font-weight:700;cursor:pointer}
+.client-workspace-page #client-original-materials summary,.client-workspace-page #client-start-guide summary{cursor:pointer;color:#3929b0;font-weight:650}
+.client-workspace-page #delivery-route:not([hidden]){margin-top:16px}
+.client-workspace-page #approve:not([hidden]){margin-top:12px}
+.client-workspace-page #project-access-deadline:not([hidden]){margin:12px 0 0;color:#424c68;font-size:.9rem}
+.client-workspace-page #client-session-footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:20px;padding-top:14px;border-top:1px solid #e7e2fb}
+.client-workspace-page #client-session-footer button{min-height:38px;font-size:.83rem}
+.client-workspace-page #client-session-footer p{flex-basis:100%;margin:0;color:#626b83;font-size:.8rem}
 #client-proposal-preview[open]{box-sizing:border-box;display:grid;grid-template-rows:auto minmax(0,1fr);width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0}
 #client-proposal-preview header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid var(--border)}
 #client-proposal-preview h2{margin:0;font-size:1rem}
