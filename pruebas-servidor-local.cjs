@@ -59,17 +59,17 @@ test('El aviso de prueba apunta solo al buzón de prueba y usa una clave estable
   await sendTestEmail(hostedConfig, 'TL-L0001', { ...entry, projectAccess: 'clave-de-ejemplo' }, async (url, request) => {
     const content = JSON.parse(request.body);
     assert.deepEqual(content.to, ['qa@example.com']);
-    assert.match(content.text, /https:\/\/pruebas\.example\.test\/proyecto-local\?access=clave-de-ejemplo/);
+    assert.match(content.text, /https:\/\/pruebas\.example\.test\/proyecto-local#access=clave-de-ejemplo/);
     assert.doesNotMatch(content.text, /correo-entrega|admin/);
     assert.doesNotMatch(content.text, /workflow\/zip/);
-    assert.match(content.text, /workflow\/guide\.pdf\?access=clave-de-ejemplo/);
+    assert.match(content.text, /#access=clave-de-ejemplo&anchor=descarga-guia/);
     assert.match(content.text, /guia-contenido-entrega\.html/);
     return Response.json({ id: 'aceptado-qa' });
   });
   await sendTestEmail(hostedConfig, 'TL-L0001', { ...entry, projectAccess: 'clave-de-ejemplo', includeZipLink: true }, async (url, request) => {
     const content = JSON.parse(request.body);
-    assert.match(content.text, /https:\/\/pruebas\.example\.test\/api\/project\/workflow\/zip\?access=clave-de-ejemplo/);
-    assert.match(content.text, /\/proyecto-local\?access=clave-de-ejemplo/);
+    assert.match(content.text, /\/proyecto-local#access=clave-de-ejemplo&anchor=descarga-zip/);
+    assert.match(content.text, /\/proyecto-local#access=clave-de-ejemplo/);
     return Response.json({ id: 'aceptado-qa' });
   });
   await sendTestEmail(hostedConfig, 'TL-L0001', { ...entry, projectAccessUntil: '2027-01-05T22:00:00Z' }, async (_, request) => {
@@ -106,10 +106,37 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     exited.then(() => reject(new Error('El servidor local no inició.')));
   });
   const authorization = 'Basic ' + Buffer.from('admin:' + password).toString('base64');
-  async function request(path, { admin = false, body, status = 200 } = {}) {
+  const sessions = new Map();
+  async function sessionFor(access) {
+    if (sessions.has(access)) return sessions.get(access);
+    const response = await fetch(origin + '/api/project/session', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ access }),
+    });
+    if (!response.ok) return { response };
+    const session = {
+      folio: new URL((await response.json()).url, origin).searchParams.get('folio'),
+      cookie: response.headers.get('set-cookie').split(';')[0],
+    };
+    sessions.set(access, session);
+    return session;
+  }
+  async function request(path, { admin = false, body, status = 200, cookie } = {}) {
     const headers = admin ? { Authorization: authorization } : {};
     if (body) headers['Content-Type'] = 'application/json';
-    const response = await fetch(origin + path, { headers, method: body ? 'POST' : 'GET', body: JSON.stringify(body) });
+    const url = new URL(path, origin);
+    const access = url.searchParams.get('access');
+    if (!admin && access) {
+      const session = await sessionFor(access);
+      if (session.response) {
+        assert.equal(session.response.status, status, path);
+        return session.response;
+      }
+      headers.Cookie = session.cookie;
+      url.searchParams.delete('access');
+      url.searchParams.set('folio', session.folio);
+    }
+    if (cookie) headers.Cookie = cookie;
+    const response = await fetch(url, { headers, method: body ? 'POST' : 'GET', body: JSON.stringify(body) });
     assert.equal(response.status, status, path);
     return response;
   }
@@ -148,8 +175,10 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.match(projectCode, /^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
     assert.equal((await (await request(clientPath(order))).json()).projectCode, undefined);
     const login = code => ({ body: { folio: order.folio, code } });
-    const result = await (await request('/api/project/login', login(projectCode.toLowerCase().replace('-', '')))).json();
-    assert.equal(new URL(result.url, origin).searchParams.get('access'), order.customerAccessKey);
+    const opened = await request('/api/project/login', login(projectCode.toLowerCase().replace('-', '')));
+    const result = await opened.json();
+    assert.equal(result.url, '/proyecto-local?folio=' + order.folio);
+    assert.match(opened.headers.get('set-cookie'), /HttpOnly; SameSite=Lax; Max-Age=28800/);
     const wrong = (projectCode[0] === 'A' ? 'B' : 'A') + projectCode.slice(1);
     for (let attempt = 0; attempt < 8; attempt++) await request('/api/project/login', { ...login(wrong), status: 401 });
     await request('/api/project/login', { ...login(projectCode), status: 429 });
@@ -180,16 +209,35 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const client = await (await request(clientPath(updated))).json();
     assert.equal(client.accessRotatedAt, undefined);
     assert.equal(client.projectCode, undefined);
-    const unrelatedFolio = await (await request(clientPath(b) + '&folio=' + a.folio)).json();
-    assert.equal(unrelatedFolio.folio, b.folio);
+    const sessionB = await sessionFor(b.customerAccessKey);
+    await request('/api/project/workflow?folio=' + a.folio, { cookie: sessionB.cookie, status: 404 });
     assert.equal(await (await request(clientPath(b, '/preview'))).text(), second);
     const restored = await (await request('/api/project/login', { body: { folio: a.folio, code: rotated.projectCode } })).json();
-    assert.equal(new URL(restored.url, origin).searchParams.get('access'), rotated.access);
-    const foreign = await fetch(origin + clientPath(updated), {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://otro.example' },
+    assert.equal(restored.url, '/proyecto-local?folio=' + a.folio);
+    const sessionA = await sessionFor(updated.customerAccessKey);
+    const foreign = await fetch(origin + '/api/project/workflow?folio=' + a.folio, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://otro.example', Cookie: sessionA.cookie },
       body: JSON.stringify({ action: 'adjustments', version: 1, notes: 'Solicitud de otro origen' }),
     });
     assert.equal(foreign.status, 403);
+  });
+  await t.test('La liga anterior abre una sesión limpia, que puede cerrarse y vence', async () => {
+    const order = await (await request('/api/demo/payments', { body: fixture('Esencial', 'Sesión QA'), status: 201 })).json();
+    const oldLink = origin + '/proyecto-local?access=' + order.customerAccessKey;
+    const redirect = await fetch(oldLink, { redirect: 'manual' });
+    assert.equal(redirect.status, 303);
+    assert.equal(redirect.headers.get('location'), '/proyecto-local?folio=' + order.folio);
+    const cookie = redirect.headers.get('set-cookie').split(';')[0];
+    const route = '/api/project/workflow?folio=' + order.folio;
+    await request(route, { status: 404 });
+    assert.equal((await (await request(route, { cookie })).json()).folio, order.folio);
+    await request('/api/project/logout', { body: { folio: order.folio }, cookie });
+    await request(route, { cookie, status: 404 });
+    const secondLogin = await sessionFor(order.customerAccessKey);
+    const database = new DatabaseSync(join(data, 'orders.sqlite'));
+    database.prepare('UPDATE project_sessions SET expires_at = 0 WHERE order_id = ?').run(Number(order.folio.slice(4)));
+    database.close();
+    await request(route, { cookie: secondLogin.cookie, status: 404 });
   });
   function editRecord(order, edit) {
     const db = new DatabaseSync(join(data, 'orders.sqlite'));

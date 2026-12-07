@@ -12,7 +12,7 @@ async function checkPayment() {
     const payment = await response.json();
     if (payment.status === 'paid') {
       paymentStatus.textContent = 'Pago confirmado · ' + payment.folio + ' · ' + payment.total + ' MXN';
-      projectLink.href = '/proyecto-local?' + new URLSearchParams({ access: payment.access });
+      projectLink.href = '/proyecto-local#' + new URLSearchParams({ access: payment.access });
       projectLink.hidden = false;
       refreshPayment.hidden = true;
       return;

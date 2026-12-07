@@ -13,12 +13,15 @@ function testMailConfig(env) {
 async function sendTestEmail(config, folio, email, transport = fetch) {
   const preview = config.previewOrigin && ['http:', 'https:'].includes(config.previewOrigin.protocol)
     ? new URL('/correo-' + email.template + '.html?' + new URLSearchParams({ folio, ...email.params }), config.previewOrigin) : null;
-  const project = config.previewOrigin?.protocol === 'https:' && email.projectAccess
-    ? new URL('/proyecto-local?' + new URLSearchParams({ access: email.projectAccess }), config.previewOrigin) : null;
+  const entry = (anchor = '', options = {}) => config.previewOrigin?.protocol === 'https:' && email.projectAccess
+    ? new URL('/proyecto-local#' + new URLSearchParams({ access: email.projectAccess,
+      ...(anchor ? { anchor } : {}), ...options }), config.previewOrigin) : null;
+  const project = email.params?.carga ? entry('upload-form', { carga: email.params.carga })
+    : entry(['propuesta', 'final', 'correccion', 'recordatorio'].includes(email.template) ? 'client-review-actions' : '');
   const zip = project && email.template === 'entrega' && email.includeZipLink
-    ? new URL('/api/project/workflow/zip' + project.search, project) : null;
+    ? entry('descarga-zip') : null;
   const guide = project && email.template === 'entrega'
-    ? new URL('/api/project/workflow/guide.pdf' + project.search, project) : null;
+    ? entry('descarga-guia') : null;
   const accessDeadline = email.template === 'entrega' && Number.isFinite(Date.parse(email.projectAccessUntil))
     ? new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Mexico_City' })
       .format(new Date(email.projectAccessUntil)) : null;

@@ -38,6 +38,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS orders (
 db.exec(`CREATE TABLE IF NOT EXISTS project_login_attempts (
   order_id INTEGER PRIMARY KEY, window_start INTEGER NOT NULL, failures INTEGER NOT NULL
 )`);
+db.exec(`CREATE TABLE IF NOT EXISTS project_sessions (
+  token_hash TEXT PRIMARY KEY, order_id INTEGER NOT NULL, expires_at INTEGER NOT NULL
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS project_sessions_order ON project_sessions(order_id, expires_at)');
 db.exec(`CREATE TABLE IF NOT EXISTS stripe_test_checkouts (
   receipt TEXT PRIMARY KEY, payment_key TEXT UNIQUE NOT NULL, payload TEXT NOT NULL,
   base_cents INTEGER NOT NULL, tax_cents INTEGER NOT NULL, session_id TEXT, checkout_url TEXT, order_id INTEGER
@@ -196,14 +200,14 @@ function createOrder(input, manual, stripePayment) {
   return { row: db.prepare('SELECT * FROM orders WHERE id = ?').get(insert.lastInsertRowid), created: true };
 }
 
-function project(row, includeFiles = false) {
+function project(row, includeInternalNote = false) {
   const { files, totalCents, draft, published, adjustments, internalNote, testEmailOutbox, finalDelivery, deliveryProposals, generatedDeliveryPdf, ...details } = JSON.parse(row.payload);
   return {
     ...details, folio: 'TL-L' + String(row.id).padStart(4, '0'),
     total: new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(totalCents / 100),
     customerAccessKey: row.access_key,
     materials: files.map(({name, label}) => ({name, label})),
-    ...(includeFiles ? { files, internalNote } : {}),
+    ...(includeInternalNote ? { internalNote } : {}),
   };
 }
 
@@ -224,12 +228,65 @@ function editOrderDetails(row, input) {
   return { ...project({ ...row, payload }), internalNote };
 }
 
-function lookupWorkflow(url, admin) {
+const projectSessionSeconds = 8 * 60 * 60;
+
+function orderFolio(id) {
+  return 'TL-L' + String(id).padStart(4, '0');
+}
+
+function projectCookieName(id) {
+  return (previewOrigin ? '__Host-' : '') + 'tl_proyecto_' + id;
+}
+
+function projectSessionHash(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function projectCookie(request, id) {
+  const prefix = projectCookieName(id) + '=';
+  const pair = (request.headers.cookie || '').split(';').map(value => value.trim()).find(value => value.startsWith(prefix));
+  const token = pair?.slice(prefix.length);
+  return /^[\w-]{43}$/.test(token || '') ? token : '';
+}
+
+function setProjectCookie(response, id, token, seconds) {
+  response.setHeader('Set-Cookie', projectCookieName(id) + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
+    seconds + (previewOrigin ? '; Secure' : ''));
+}
+
+function mintProjectSession(request, response, row) {
+  const now = Date.now();
+  const token = randomBytes(32).toString('base64url');
+  const previous = projectCookie(request, row.id);
+  db.prepare('DELETE FROM project_sessions WHERE expires_at <= ?').run(now);
+  if (previous) db.prepare('DELETE FROM project_sessions WHERE order_id = ? AND token_hash = ?').run(row.id, projectSessionHash(previous));
+  db.prepare('INSERT INTO project_sessions VALUES (?, ?, ?)').run(projectSessionHash(token), row.id, now + projectSessionSeconds * 1000);
+  db.prepare(`DELETE FROM project_sessions WHERE order_id = ? AND token_hash NOT IN
+    (SELECT token_hash FROM project_sessions WHERE order_id = ? ORDER BY rowid DESC LIMIT 16)`).run(row.id, row.id);
+  setProjectCookie(response, row.id, token, projectSessionSeconds);
+}
+
+function projectSessionUrl(id, ticket) {
+  const query = new URLSearchParams({ folio: orderFolio(id) });
+  if (/^[\w-]{16,80}$/.test(ticket || '')) query.set('carga', ticket);
+  return '/proyecto-local?' + query;
+}
+
+function projectEntryOrder(access) {
+  return typeof access === 'string' && /^[\w-]{32}$/.test(access)
+    ? db.prepare('SELECT id FROM orders WHERE access_key = ?').get(access) : null;
+}
+
+function lookupWorkflow(url, admin, request) {
+  const folio = /^TL-L(\d{4,12})$/.exec(url.searchParams.get('folio') || '');
+  if (!folio) return null;
+  const id = Number(folio[1]);
   if (admin) {
-    const folio = /^TL-L(\d+)$/.exec(url.searchParams.get('folio') || '');
-    return folio && db.prepare('SELECT * FROM orders WHERE id = ?').get(Number(folio[1]));
+    return db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
   }
-  return db.prepare('SELECT * FROM orders WHERE access_key = ?').get(url.searchParams.get('access') || '');
+  const token = projectCookie(request, id);
+  return token && db.prepare(`SELECT orders.* FROM project_sessions JOIN orders ON orders.id = project_sessions.order_id
+    WHERE orders.id = ? AND token_hash = ? AND expires_at > ?`).get(id, projectSessionHash(token), Date.now());
 }
 
 function clientAccessExpired(row) {
@@ -248,6 +305,22 @@ function unavailableProject(response, row, recovery = '') {
     : { error: 'No encontramos tu proyecto. Revisa la liga del correo o escríbenos con tu folio.' });
 }
 
+function acceptLegacyProjectLink(request, response, url) {
+  const row = projectEntryOrder(url.searchParams.get('access'));
+  if (!row || clientAccessExpired(row)) {
+    const query = new URLSearchParams({ estado: row ? 'expirado' : 'no-encontrado' });
+    if (row) query.set('folio', orderFolio(row.id));
+    const recovery = (url.pathname === '/proyecto-local' || request.headers['sec-fetch-mode'] === 'navigate')
+      ? '/proyecto-local?' + query : '';
+    return unavailableProject(response, row, recovery);
+  }
+  mintProjectSession(request, response, row);
+  url.searchParams.delete('access');
+  url.searchParams.set('folio', orderFolio(row.id));
+  response.writeHead(303, { Location: url.pathname + url.search, 'Cache-Control': 'no-store' });
+  return response.end();
+}
+
 function shortProjectCode(accessKey) {
   const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
   const digest = createHmac('sha256', accessKey).update('Tu Landing project code v1').digest();
@@ -255,7 +328,7 @@ function shortProjectCode(accessKey) {
   return code.slice(0, 4) + '-' + code.slice(4);
 }
 
-function openProjectWithCode(response, input) {
+function openProjectWithCode(request, response, input) {
   const folio = /^TL-L(\d{4,12})$/.exec(String(input?.folio ?? '').trim().toUpperCase());
   const code = String(input?.code ?? '').trim().toUpperCase().replace(/-/g, '');
   const row = folio && db.prepare('SELECT id, access_key FROM orders WHERE id = ?').get(Number(folio[1]));
@@ -277,7 +350,8 @@ function openProjectWithCode(response, input) {
   }
   db.prepare('DELETE FROM project_login_attempts WHERE order_id = ?').run(row.id);
   if (clientAccessExpired(row)) return unavailableProject(response, row);
-  return json(response, 200, { url: '/proyecto-local?' + new URLSearchParams({ access: row.access_key }) });
+  mintProjectSession(request, response, row);
+  return json(response, 200, { url: projectSessionUrl(row.id) });
 }
 
 function canUploadMaterials(record, ticket) {
@@ -768,7 +842,10 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
   const saved = db.prepare('UPDATE orders SET payload = ?, access_key = ? WHERE id = ? AND payload = ? AND access_key = ?')
     .run(payload, accessKey, row.id, row.payload, row.access_key);
   if (!saved.changes) reject('El pedido cambió mientras se guardaba. Actualiza Seguimiento e intenta de nuevo.');
-  if (accessKey !== row.access_key) db.prepare('DELETE FROM project_login_attempts WHERE order_id = ?').run(row.id);
+  if (accessKey !== row.access_key) {
+    db.prepare('DELETE FROM project_login_attempts WHERE order_id = ?').run(row.id);
+    db.prepare('DELETE FROM project_sessions WHERE order_id = ?').run(row.id);
+  }
   return workflowView({ ...row, access_key: accessKey, payload }, admin, uploadTicket);
 }
 
@@ -862,6 +939,10 @@ const server = createServer(async (request, response) => {
       response.setHeader('WWW-Authenticate', 'Basic realm="Tu Landing pruebas"');
       return json(response, 401, { error: 'Acceso a la vista de pruebas requerido.' });
     }
+    if (request.method === 'GET' && url.searchParams.has('access') &&
+        (route === '/proyecto-local' || /^\/api\/project(?:\/billing|\/workflow(?:\/(?:preview|zip|guide(?:\.pdf)?|delivery-file))?)?$/.test(route))) {
+      return acceptLegacyProjectLink(request, response, url);
+    }
     if (stripeTestEnabled && request.method === 'POST' && route === '/api/stripe-test/checkout') {
       return await startStripeCheckout(request, response);
     }
@@ -921,13 +1002,27 @@ const server = createServer(async (request, response) => {
       if (!row) return json(response, 404, { error: 'Proyecto no encontrado.' });
       return json(response, 200, editOrderDetails(row, input));
     }
-    if (request.method === 'POST' && route === '/api/project/login') {
+    if (request.method === 'POST' && ['/api/project/login', '/api/project/session', '/api/project/logout'].includes(route)) {
       if (!permitsRequestOrigin(request)) return json(response, 403, { error: 'Origen no autorizado.' });
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
-      return openProjectWithCode(response, await body(request, 2048));
+      const input = await body(request, 2048);
+      if (route.endsWith('/login')) return openProjectWithCode(request, response, input);
+      if (route.endsWith('/logout')) {
+        const folio = /^TL-L(\d{4,12})$/.exec(String(input?.folio ?? ''));
+        if (!folio) return json(response, 400, { error: 'Folio no válido.' });
+        const id = Number(folio[1]);
+        const token = projectCookie(request, id);
+        if (token) db.prepare('DELETE FROM project_sessions WHERE order_id = ? AND token_hash = ?').run(id, projectSessionHash(token));
+        setProjectCookie(response, id, '', 0);
+        return json(response, 200, { closed: true });
+      }
+      const row = projectEntryOrder(input?.access);
+      if (!row || clientAccessExpired(row)) return unavailableProject(response, row);
+      mintProjectSession(request, response, row);
+      return json(response, 200, { url: projectSessionUrl(row.id, input.carga) });
     }
     if (request.method === 'GET' && route === '/api/project/billing') {
-      const row = lookupWorkflow(url, false);
+      const row = lookupWorkflow(url, false, request);
       if (!row) return json(response, 404, { error: 'Pedido no disponible para facturación.' });
       if (clientAccessExpired(row)) return unavailableProject(response, row);
       const { folio, client, plan, total, paidDemo } = project(row);
@@ -937,11 +1032,11 @@ const server = createServer(async (request, response) => {
     if (['/api/admin/workflow', '/api/project/workflow', '/api/admin/workflow/preview', '/api/project/workflow/preview',
       '/api/admin/workflow/file', '/api/admin/workflow/delivery-file', '/api/project/workflow/zip', '/api/project/workflow/guide',
       '/api/project/workflow/guide.pdf', '/api/project/workflow/delivery-file'].includes(route)) {
-      const row = lookupWorkflow(url, admin);
+      const row = lookupWorkflow(url, admin, request);
       if (!row || (!admin && clientAccessExpired(row))) {
         const recovery = !admin && request.method === 'GET' && !route.endsWith('/workflow') &&
           request.headers['sec-fetch-mode'] === 'navigate'
-          ? '/proyecto-local?' + new URLSearchParams({ access: url.searchParams.get('access') || '' }) : '';
+          ? '/proyecto-local?' + new URLSearchParams({ folio: url.searchParams.get('folio') || '' }) : '';
         return unavailableProject(response, row, recovery);
       }
       if (request.method === 'POST' && route.endsWith('/workflow')) {
@@ -950,7 +1045,7 @@ const server = createServer(async (request, response) => {
           return json(response, 403, { error: 'Solicitud no autorizada.' });
         }
         const input = await body(request);
-        const current = lookupWorkflow(url, admin);
+        const current = lookupWorkflow(url, admin, request);
         if (!current || (!admin && clientAccessExpired(current))) return unavailableProject(response, current);
         return json(response, 200, await updateWorkflow(settleDeadlines(current), input, admin, url.searchParams.get('carga') || ''));
       }
@@ -1017,9 +1112,10 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && ['/api/project', '/proyecto-local', '/seguimiento-local'].includes(route)) {
       if (route !== '/api/project') {
         response.writeHead(200, { 'Content-Type': mime['.html'], 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
-        return response.end(await readFile(path.join(root, 'flujo-local.html')));
+        const html = await readFile(path.join(root, 'flujo-local.html'), 'utf8');
+        return response.end(html.replace('<head>', '<head><meta name="tulanding-local-backend" content="enabled">'));
       }
-      const row = db.prepare('SELECT * FROM orders WHERE access_key = ?').get(url.searchParams.get('access') || '');
+      const row = lookupWorkflow(url, false, request);
       if (!row || clientAccessExpired(row)) return unavailableProject(response, row);
       const { folio, client, plan, stage, paidAt } = project(row);
       return json(response, 200, { folio, client, plan, stage, paidAt });

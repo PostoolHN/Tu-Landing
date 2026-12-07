@@ -1,7 +1,6 @@
 const adminView = location.pathname === '/seguimiento-local';
 const params = new URLSearchParams(location.search);
-const key = adminView ? 'folio' : 'access';
-const query = new URLSearchParams([[key, params.get(key) || '']]);
+const query = new URLSearchParams({ folio: params.get('folio') || '' });
 if (!adminView && params.has('carga')) query.set('carga', params.get('carga'));
 const endpoint = adminView ? '/api/admin/workflow' : '/api/project/workflow';
 const byId = id => document.getElementById(id);
@@ -74,12 +73,53 @@ function workflowUrl(suffix = '', extra = {}) {
   return endpoint + suffix + '?' + search;
 }
 
+function showProjectRecovery(status, folio = '') {
+  byId('workflow').hidden = true;
+  byId('project-session-close').hidden = true;
+  byId('project-recovery').hidden = false;
+  byId('project-recovery-title').textContent = status === 410 ? 'El acceso a tu proyecto terminó'
+    : folio ? 'Vuelve a ingresar a tu proyecto' : 'No encontramos tu proyecto';
+  byId('project-recovery-contact').href = 'mailto:equipo@tulanding.mx?subject=' +
+    encodeURIComponent('Ayuda con mi proyecto' + (/^TL-L\d{4,12}$/.test(folio) ? ' ' + folio : ''));
+  statusLine.textContent = '';
+}
+
+async function openClientWorkspace() {
+  const entry = new URLSearchParams(location.hash.slice(1));
+  if (entry.has('access')) {
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      const { url } = await localOrderRequest('/api/project/session', { access: entry.get('access'), carga: entry.get('carga') });
+      const anchor = entry.get('anchor');
+      const allowed = ['client-review-actions', 'client-start-guide', 'delivery-status', 'delivery-support',
+        'shopify-handoff', 'upload-form', 'descarga-zip', 'descarga-guia'];
+      location.replace(url + (allowed.includes(anchor) ? '#' + anchor : ''));
+    } catch (error) {
+      if ([404, 410].includes(error.status)) showProjectRecovery(error.status, error.folio);
+      else statusLine.textContent = error.message || 'No se pudo iniciar el acceso. Vuelve a abrir la liga de tu correo.';
+    }
+    return;
+  }
+  if (params.has('estado')) {
+    showProjectRecovery(params.get('estado') === 'expirado' ? 410 : 404, params.get('folio'));
+    return;
+  }
+  const loaded = await perform(null, '');
+  const download = { '#descarga-zip': 'delivery-zip', '#descarga-guia': 'delivery-guide' }[location.hash];
+  if (loaded && download) {
+    history.replaceState(null, '', location.pathname + location.search);
+    const link = byId(download);
+    if (link.hasAttribute('href')) link.click();
+  }
+}
+
 function render(data) {
   const firstRender = !workflow;
   workflow = data;
   byId('heading').textContent = adminView ? 'Ventana de trabajo' : 'Mi proyecto';
   byId('order').textContent = data.folio + ' · ' + data.client + ' · ' + data.plan;
   byId('workflow').hidden = false;
+  byId('project-session-close').hidden = adminView;
   const delivered = data.stage === 'delivered';
   const approved = delivered || data.stage === 'approved';
   const awaitingMaterials = data.awaitingManualMaterials === true;
@@ -144,7 +184,7 @@ function render(data) {
   if (adminView && delivered) {
     const deliveryMethod = { self: 'ZIP y guía de publicación', assisted: 'Publicación asistida', shopify: 'Transferencia de Shopify' }[data.route];
     byId('admin-delivery-receipt-summary').textContent = [deliveryMethod, data.published && 'Versión aprobada ' + data.published].filter(Boolean).join(' · ');
-    byId('admin-delivery-client-link').href = '/proyecto-local?' + new URLSearchParams({ access: data.access });
+    byId('admin-delivery-client-link').href = projectEntryLink(data.access);
     byId('admin-delivery-receipt-files').replaceChildren(...finalFiles.map(({ name }) => {
       const item = document.createElement('li');
       item.textContent = name;
@@ -258,7 +298,7 @@ function render(data) {
   byId('zip-handoff').hidden = data.stage !== 'approved' || data.route !== 'self';
   byId('assisted-handoff').hidden = data.stage !== 'approved' || data.route !== 'assisted' || !data.publicationDomain;
   byId('back-to-order').href = '/admin.html?' + new URLSearchParams({ folio: data.folio }) + '#paid-order';
-  byId('client-link').href = '/proyecto-local?' + new URLSearchParams({ access: data.access });
+  byId('client-link').href = projectEntryLink(data.access);
   byId('admin-project-code').textContent = data.projectCode || '';
   const adminAccessDeadline = byId('admin-project-access-deadline');
   adminAccessDeadline.hidden = !data.projectAccessUntil;
@@ -285,9 +325,8 @@ function render(data) {
   byId('request-files').textContent = data.uploadOpen ? 'Liga de carga habilitada' : 'Habilitar liga de carga';
   byId('material-request-actions').hidden = !data.uploadOpen;
   if (data.uploadOpen) {
-    const uploadLink = new URLSearchParams({ access: data.access });
-    if (data.uploadTicket) uploadLink.set('carga', data.uploadTicket);
-    byId('material-request-link').href = '/proyecto-local?' + uploadLink + '#upload-form';
+    const uploadOptions = { anchor: 'upload-form', ...(data.uploadTicket ? { carga: data.uploadTicket } : {}) };
+    byId('material-request-link').href = projectEntryLink(data.access, uploadOptions);
     const emailLink = new URLSearchParams({ folio: data.folio });
     if (data.uploadTicket) emailLink.set('carga', data.uploadTicket);
     byId('material-request-email').href = '/correo-material.html?' + emailLink;
@@ -491,13 +530,7 @@ async function perform(makePayload, success, quiet = false, feedback = statusLin
     const data = await response.json();
     if (!adminView && [404, 410].includes(response.status)) {
       if (controller?.signal.aborted) return false;
-      byId('workflow').hidden = true;
-      byId('project-recovery').hidden = false;
-      byId('project-recovery-title').textContent = response.status === 410
-        ? 'El acceso a tu proyecto terminó' : 'No encontramos tu proyecto';
-      byId('project-recovery-contact').href = 'mailto:equipo@tulanding.mx?subject=' +
-        encodeURIComponent('Ayuda con mi proyecto' + (data.folio ? ' ' + data.folio : ''));
-      statusLine.textContent = '';
+      showProjectRecovery(response.status, data.folio || params.get('folio'));
       return false;
     }
     if (!response.ok) throw new Error(data.error);
@@ -586,7 +619,8 @@ document.addEventListener('input', event => {
 });
 document.addEventListener('reset', event => editedForms.delete(event.target));
 function refreshVisibleWorkflow() {
-  if (!document.hidden && !confirmDialog.open && !editedForms.size && byId('project-recovery').hidden) perform(null, '', true);
+  if (params.has('folio') && !document.hidden && !confirmDialog.open && !editedForms.size &&
+      byId('project-recovery').hidden) perform(null, '', true);
 }
 window.setInterval(refreshVisibleWorkflow, 5000);
 window.addEventListener('focus', refreshVisibleWorkflow);
@@ -683,4 +717,16 @@ bindForm('delivery-quality', form => ({ action: 'confirm-quality', version: work
   fallbackReady: !byId('fallback-quality').hidden && form.elements.fallbackReady.checked }), 'Control de calidad guardado.');
 bindForm('assisted-handoff', form => ({ action: 'confirm-publication', version: workflow.published,
   url: form.elements.url.value, verified: form.elements.verified.checked }), 'Publicación y entrega confirmadas.');
-perform(null, '');
+byId('project-session-close').onclick = async () => {
+  const button = byId('project-session-close');
+  button.disabled = true;
+  try {
+    await localOrderRequest('/api/project/logout', { folio: workflow.folio });
+    location.replace('/mi-proyecto.html');
+  } catch (error) {
+    statusLine.textContent = error.message || 'No se pudo cerrar el acceso. Intenta de nuevo.';
+    button.disabled = false;
+  }
+};
+if (adminView) perform(null, '');
+else openClientWorkspace();

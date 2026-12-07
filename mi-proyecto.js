@@ -54,10 +54,12 @@ accessForm.addEventListener('submit', event => {
     const page = link.pathname.slice(directory.pathname.length);
     const isProjectLink = link.pathname === '/proyecto-local';
     const isPublishedPreview = link.pathname === '/api/project/workflow/preview';
+    const entry = new URLSearchParams(link.hash.slice(1));
     if (localOrderBackend && link.origin === directory.origin && (isProjectLink || isPublishedPreview)
-      && link.searchParams.get('access') && !link.username && !link.password) {
+      && (link.searchParams.get('access') || (isProjectLink && (entry.get('access') || link.searchParams.get('folio'))))
+      && !link.username && !link.password) {
       location.assign(isPublishedPreview
-        ? '/proyecto-local?' + new URLSearchParams({ access: link.searchParams.get('access') })
+        ? projectEntryLink(link.searchParams.get('access'))
         : link.href);
       return;
     }

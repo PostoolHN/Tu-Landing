@@ -1,4 +1,9 @@
 const projectStorageKey = 'tulanding:admin-projects';
+const localOrderBackend = Boolean(document.querySelector('meta[name="tulanding-local-backend"]'));
+let hostedProjectState = { sequence: 0, projects: [] };
+if (localOrderBackend) {
+  try { localStorage.removeItem(projectStorageKey); } catch { /* Storage can be unavailable in private contexts. */ }
+}
 const projectTaxRate = 0.16;
 const projectMoney = new Intl.NumberFormat('es-MX', {
   style: 'currency', currency: 'MXN', currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2,
@@ -17,7 +22,13 @@ const demoSampleMaterials = [
 ];
 
 function readDemoProjects() {
+  if (localOrderBackend) return hostedProjectState;
   return JSON.parse(localStorage.getItem(projectStorageKey) || '{"sequence":0,"projects":[]}');
+}
+
+function saveDemoProjects(data) {
+  if (localOrderBackend) hostedProjectState = data;
+  else localStorage.setItem(projectStorageKey, JSON.stringify(data));
 }
 
 function hasProjectWorkflow(project) {
@@ -82,10 +93,14 @@ function demoProjectLink(page, folio) {
 
 function demoCustomerProjectLink(project) {
   if (/^TL-L\d+$/.test(project.folio)) {
-    return '/proyecto-local?' + new URLSearchParams({ access: project.customerAccessKey });
+    return projectEntryLink(project.customerAccessKey);
   }
   const link = demoProjectLink('revision-demo.html', project.folio);
   return project.customerAccessKey ? link + '&acceso=' + encodeURIComponent(project.customerAccessKey) : link;
+}
+
+function projectEntryLink(access, options = {}) {
+  return '/proyecto-local#' + new URLSearchParams({ access, ...options });
 }
 
 function firstDesignRequest(project) {
@@ -222,20 +237,18 @@ async function writeDemoProjects(update) {
   async function save() {
     const data = readDemoProjects();
     const result = await update(data);
-    localStorage.setItem(projectStorageKey, JSON.stringify(data));
+    saveDemoProjects(data);
     return result;
   }
   return navigator.locks ? navigator.locks.request(projectStorageKey, save) : save();
 }
-
-const localOrderBackend = Boolean(document.querySelector('meta[name="tulanding-local-backend"]'));
 
 async function localOrderRequest(path, details) {
   const response = await fetch(path, details ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details),
   } : {});
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error);
+  if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status, folio: data.folio });
   return data;
 }
 
@@ -342,7 +355,7 @@ function enableDemoPayment(dialog, order) {
       emailLink.hidden = false;
       link.href = demoProjectLink('admin.html', paidProject.folio);
       link.hidden = false;
-      customerLink.href = localOrderBackend ? '/proyecto-local?access=' + encodeURIComponent(paidProject.customerAccessKey)
+      customerLink.href = localOrderBackend ? projectEntryLink(paidProject.customerAccessKey)
         : demoCustomerProjectLink(paidProject);
       customerLink.hidden = false;
     } catch {
@@ -381,13 +394,19 @@ async function renderServerInvoice() {
   const status = document.querySelector('#billing-order-status');
   card.hidden = true;
   try {
-    const access = new URLSearchParams({ access: new URLSearchParams(location.search).get('acceso') || '' });
-    const project = await localOrderRequest('/api/project/billing?' + access);
+    const query = new URLSearchParams({ folio: demoFolio });
+    const entry = new URLSearchParams(location.hash.slice(1)).get('access') ||
+      new URLSearchParams(location.search).get('acceso');
+    if (entry) {
+      history.replaceState(null, '', location.pathname + '?' + query);
+      await localOrderRequest('/api/project/session', { access: entry });
+    }
+    const project = await localOrderRequest('/api/project/billing?' + query);
     if (project.folio !== demoFolio) throw new Error('Folio incorrecto.');
     setEmailIdentity(card, project);
     card.querySelector('[data-order-total]').textContent = project.total + ' MXN (IVA incluido)';
     const back = card.querySelector('a[href="correo-pago.html"]');
-    back.href = '/proyecto-local?' + access;
+    back.href = '/proyecto-local?' + query;
     back.textContent = 'Volver a Mi proyecto';
     card.hidden = false;
   } catch {
@@ -409,8 +428,8 @@ async function renderServerEmailPreview(type) {
     const query = new URLSearchParams({ folio: demoFolio });
     const project = await localOrderRequest('/api/admin/workflow?' + query);
     if (project.folio !== demoFolio || !project.access) throw new Error('Pedido no disponible.');
-    const access = new URLSearchParams({ access: project.access });
-    const projectUrl = '/proyecto-local?' + access;
+    const entryLink = (anchor = '', options = {}) => projectEntryLink(project.access, { ...(anchor ? { anchor } : {}), ...options });
+    const projectUrl = entryLink();
     const action = card.querySelector('.preview-action');
     const review = ['propuesta', 'final', 'correccion', 'recordatorio'].includes(type);
     const set = (selector, text) => card.querySelectorAll(selector).forEach(el => { el.textContent = text; });
@@ -436,7 +455,7 @@ async function renderServerEmailPreview(type) {
         status.textContent = 'Aún no se ha publicado la versión correspondiente a este aviso.';
         return;
       }
-      action.href = projectUrl + '#client-review-actions';
+      action.href = entryLink('client-review-actions');
       const shopify = project.plan === 'Shopify Inicial';
       if (type === 'propuesta') {
         set('#shopify-intro', shopify
@@ -479,7 +498,8 @@ async function renderServerEmailPreview(type) {
         set('#shopify-intro', 'Recibimos tu pago y comenzamos a preparar tu tienda Shopify.');
       }
       if (type === 'pago' && action) {
-        action.href = 'facturar-pedido.html?' + new URLSearchParams({ folio: project.folio, acceso: project.access });
+        action.href = 'facturar-pedido.html?' + new URLSearchParams({ folio: project.folio }) +
+          '#' + new URLSearchParams({ access: project.access });
         action.hidden = order.paymentSource === 'external';
         action.previousElementSibling.hidden = action.hidden;
       }
@@ -488,7 +508,7 @@ async function renderServerEmailPreview(type) {
         status.textContent = 'Este pedido todavía no tiene ajustes recibidos.';
         return;
       }
-      action.href = projectUrl + '#client-start-guide';
+      action.href = entryLink('client-start-guide');
       action.textContent = 'Consultar mi proyecto ↗';
     } else if (['aprobacion', 'publicacion'].includes(type)) {
       if (!project.approvedAt || (type === 'publicacion' && project.stage !== 'approved')) {
@@ -496,7 +516,7 @@ async function renderServerEmailPreview(type) {
         return;
       }
       const shopify = project.plan === 'Shopify Inicial';
-      action.href = projectUrl + (shopify ? '#shopify-handoff' : '#delivery-status');
+      action.href = entryLink(shopify ? 'shopify-handoff' : 'delivery-status');
       if (shopify) {
         set('#shopify-intro', 'Tu tienda Shopify está aprobada. Consulta el estado de la transferencia desde tu pedido.');
         set('#shopify-next', 'La invitación de transferencia se enviará al correo de la cuenta propietaria acordada.');
@@ -514,7 +534,7 @@ async function renderServerEmailPreview(type) {
       }
       set('#shopify-pause-folio', project.folio);
       set('#shopify-invite-deadline', 'Fecha de vencimiento de la invitación: ' + workflowDate(project.shopify.expiresAt) + '.');
-      if (type === 'shopify-pausa') action.href = projectUrl + '#shopify-handoff';
+      if (type === 'shopify-pausa') action.href = entryLink('shopify-handoff');
     } else if (type === 'acceso-soporte') {
       const index = Number(new URLSearchParams(location.search).get('envio')) - 1;
       const submission = project.supportSubmissions?.[index];
@@ -545,15 +565,15 @@ async function renderServerEmailPreview(type) {
       action.textContent = project.publicationUrl ? 'Ver mi landing publicada ↗' : 'Abrir mi entrega ↗';
       if (project.route === 'self') {
         const archive = card.querySelector('#delivery-download');
-        archive.querySelector('a').href = '/api/project/workflow/zip?' + access;
+        archive.querySelector('a').href = entryLink('descarga-zip');
         archive.hidden = false;
       }
       const guide = card.querySelector('#delivery-guide-download');
-      guide.querySelector('a').href = '/api/project/workflow/guide.pdf?' + access;
+      guide.querySelector('a').href = entryLink('descarga-guia');
       guide.hidden = false;
       card.querySelector('#delivery-shopify-guide').hidden = project.route !== 'shopify';
       card.querySelector('#delivery-support-upload').hidden = !project.supportOpen;
-      if (project.supportOpen) card.querySelector('#delivery-support-upload').href = projectUrl + '#delivery-support';
+      if (project.supportOpen) card.querySelector('#delivery-support-upload').href = entryLink('delivery-support');
       if (project.supportUntil) {
         const deadline = card.querySelector('#delivery-support-deadline');
         deadline.hidden = false;
@@ -597,14 +617,13 @@ async function renderServerEmailPreview(type) {
         set('#material-intro', 'Comparte el contenido y los archivos para el pedido ' + project.folio + '.');
         action.textContent = 'Subir mi contenido ↗';
       }
-      if (project.uploadTicket) access.set('carga', project.uploadTicket);
-      action.href = '/proyecto-local?' + access + '#upload-form';
+      action.href = entryLink('upload-form', project.uploadTicket ? { carga: project.uploadTicket } : {});
     } else if (action?.tagName === 'A' && type !== 'shopify-pausa') {
       action.href = projectUrl;
     }
     const projectLink = card.querySelector('#payment-customer-project') || document.createElement('a');
-    projectLink.href = projectUrl + (type === 'acceso-soporte' ? '#delivery-support'
-      : type === 'shopify-invitacion-demo' ? '#shopify-handoff' : '');
+    projectLink.href = entryLink(type === 'acceso-soporte' ? 'delivery-support'
+      : type === 'shopify-invitacion-demo' ? 'shopify-handoff' : '');
     projectLink.hidden = false;
     if (!projectLink.isConnected) {
       projectLink.textContent = 'Abrir Mi proyecto ↗';

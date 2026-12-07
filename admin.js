@@ -40,7 +40,7 @@ let materialUrls = [];
 let manualOrderRequest;
 
 function readProjects() {
-  return JSON.parse(localStorage.getItem(storageKey) || '{"sequence":0,"projects":[]}');
+  return readDemoProjects();
 }
 
 function deliveryBlock(project) {
@@ -1765,7 +1765,7 @@ form.addEventListener('submit', async event => {
       recordProjectEvent(project, 'Tu Landing', 'Proyecto manual creado y pago externo registrado');
       data.projects.unshift(project);
     }
-    localStorage.setItem(storageKey, JSON.stringify(data));
+    saveDemoProjects(data);
   }
   saveButton.disabled = true;
   try {
@@ -1796,7 +1796,7 @@ form.addEventListener('submit', async event => {
   }
 });
 window.addEventListener('storage', event => {
-  if (event.key !== storageKey) return;
+  if (localOrderBackend || event.key !== storageKey) return;
   const current = readProjects().projects.find(project => project.folio === selected);
   if (JSON.stringify(current) !== JSON.stringify(activeProject)) selectProject(current);
   else renderList();
@@ -1971,7 +1971,6 @@ if (localOrderBackend) {
       });
     });
     for (const project of orders) {
-      delete project.files;
       if (readProjects().projects.some(item => item.folio === project.folio)) {
         await writeDemoProjects(data => {
           const local = data.projects.find(item => item.folio === project.folio);

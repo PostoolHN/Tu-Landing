@@ -160,10 +160,12 @@ El código de Stripe Sandbox está preparado para la vista privada de Tu Landing
 
 La vista de pruebas usa accesos separados para administración y revisión. Cada pedido tiene una liga y una clave propias. En Seguimiento, **Acceso privado del proyecto → Reemplazar liga y clave** invalida las credenciales anteriores. Comparte las nuevas por el canal habitual tras verificar al destinatario.
 
+En Render, los pedidos viven en el servidor y la interfaz solo conserva una copia en memoria mientras está abierta. El cliente puede entrar por liga o por folio y clave. Cada folio usa una sesión independiente de hasta ocho horas con cookie de acceso no disponible para JavaScript. La liga anterior sigue funcionando como entrada y la dirección luego muestra el folio sin la clave. Reemplazar el acceso del proyecto también revoca las sesiones abiertas.
+
 Antes de recibir datos de clientes en producción:
 
 1. Sustituir el acceso administrativo de pruebas por cuentas individuales con verificación en dos pasos y registro de acciones. Activar verificación en dos pasos en GitHub, Render, el proveedor de dominio, el correo y Stripe. Guardar las credenciales en los gestores de secretos de cada servicio.
-2. Cambiar el acceso por liga a un canje de corta duración que abra una sesión con cookie segura. Evitar que las claves queden en las direcciones del navegador, los registros técnicos y el seguimiento de clics. Probar recuperación, vencimiento y cierre de sesiones.
+2. Sustituir en producción las ligas reutilizables del correo por enlaces de acceso de un solo uso y vigencia limitada. Revisar la interacción con los escáneres de correo y deshabilitar el seguimiento de clics para las ligas privadas.
 3. Usar almacenamiento privado de archivos con límites por pedido, verificación de formatos y revisión de archivos antes de abrirlos. Separar los archivos por folio y preparar respaldos cifrados con una prueba documentada de restauración.
 4. Mantener las vistas de propuestas bajo un origen aislado de administración. Verificar con dos pedidos independientes que cada cliente solo vea sus versiones enviadas, archivos, correos y acciones.
 5. Definir qué datos se conservan, cuándo se eliminan y quién atiende solicitudes de privacidad. Alinear el aviso, el uso de proveedores y el acceso del equipo a esa política. Evitar datos reales en pruebas y entregar a las herramientas de trabajo solo los archivos del folio correspondiente.
