@@ -3,8 +3,18 @@ const accessStatus = document.querySelector('#project-access-status');
 const projectPages = new Set(['revision-demo.html', 'propuesta-horizonte.html', 'correo-entrega.html', 'subir-material.html']);
 const accessInput = accessForm.elements.accessLink;
 const codeForm = document.querySelector('#project-code-form');
+const codeInput = codeForm.elements.code;
+const codeToggle = document.querySelector('#toggle-project-code');
 
 codeForm.hidden = !localOrderBackend;
+codeToggle.addEventListener('click', () => {
+  const showCode = codeInput.type === 'password';
+  codeInput.type = showCode ? 'text' : 'password';
+  const label = showCode ? 'Ocultar clave privada' : 'Mostrar clave privada';
+  codeToggle.setAttribute('aria-label', label);
+  codeToggle.title = label;
+  document.querySelector('#project-code-eye-strike').setAttribute('visibility', showCode ? 'visible' : 'hidden');
+});
 codeForm.addEventListener('submit', async event => {
   event.preventDefault();
   const status = document.querySelector('#project-code-status');

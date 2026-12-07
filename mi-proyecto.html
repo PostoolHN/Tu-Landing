@@ -23,8 +23,17 @@
       <h1>Mi proyecto</h1>
       <form id="project-code-form" hidden>
         <p>Ingresa el folio y la clave privada que recibiste por correo.</p>
-        <label class="field">Folio<input name="folio" placeholder="TL-L0004" required maxlength="16" autocomplete="off" spellcheck="false"></label>
-        <label class="field">Clave privada<input name="code" type="password" required maxlength="9" autocomplete="off" aria-describedby="project-code-status"></label>
+        <label class="field">Folio<input name="folio" required maxlength="16" autocomplete="off" spellcheck="false"></label>
+        <div class="field">
+          <label for="project-code">Clave privada</label>
+          <div class="project-code-entry">
+            <input id="project-code" name="code" type="password" required maxlength="9" autocomplete="off" spellcheck="false" aria-describedby="project-code-help project-code-status">
+            <button type="button" id="toggle-project-code" aria-label="Mostrar clave privada" title="Mostrar clave privada" aria-controls="project-code">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/><path id="project-code-eye-strike" d="m4 4 16 16" visibility="hidden"/></svg>
+            </button>
+          </div>
+          <small id="project-code-help">Son 8 caracteres. Puedes escribirlos con o sin guion.</small>
+        </div>
         <button type="submit">Entrar a mi proyecto</button>
         <p id="project-code-status" role="status"></p>
       </form>

@@ -1011,6 +1011,11 @@
 .project-access-back:hover,.project-access-back:focus-visible{background:#eae2ff}
 .project-access-art{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
 .project-access-art span{position:absolute;border:1px solid #a99aee}
+.project-code-entry{position:relative}
+.project-code-entry input{width:100%;padding-inline-end:3.5rem}
+.project-code-entry #toggle-project-code{position:absolute;inset-inline-end:.3rem;inset-block-start:50%;transform:translateY(-50%);display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;color:#4939c7;box-shadow:none;cursor:pointer}
+.project-code-entry #toggle-project-code:hover{background:#f0edff}
+.project-code-entry #toggle-project-code:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
 .project-access-art span:nth-child(1){top:13%;left:10%;width:50px;height:32px;border-radius:7px;box-shadow:6px 6px 0 #ddd2fa;transform:rotate(-12deg)}
 .project-access-art span:nth-child(2){top:29%;left:18%;width:9px;height:9px;border-radius:50%;background:#c9bafb}
 .project-access-art span:nth-child(3){top:51%;left:7%;width:26px;border-width:0 0 2px;transform:rotate(-20deg)}
