@@ -2,14 +2,24 @@ const paymentStatus = document.querySelector('#payment-status');
 const projectLink = document.querySelector('#payment-project');
 const refreshPayment = document.querySelector('#payment-refresh');
 const receipt = new URLSearchParams(location.search).get('pedido') || '';
+const paymentForm = document.querySelector('#payment-form');
+const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', currencyDisplay: 'code' });
+let checkout;
+let confirming = false;
 let checksRemaining = 8;
 
+async function paymentRequest(endpoint) {
+  const response = await fetch('/api/stripe-test/' + endpoint + '?' + new URLSearchParams({ pedido: receipt }));
+  const payment = await response.json();
+  if (!response.ok) throw new Error(payment.error || 'No pudimos consultar el pago de prueba.');
+  return payment;
+}
+
 async function checkPayment() {
+  confirming = true;
   refreshPayment.disabled = true;
   try {
-    const response = await fetch('/api/stripe-test/status?' + new URLSearchParams({ pedido: receipt }));
-    if (!response.ok) throw new Error('No pudimos consultar el pago de prueba.');
-    const payment = await response.json();
+    const payment = await paymentRequest('status');
     if (payment.status === 'paid') {
       paymentStatus.textContent = 'Pago confirmado · ' + payment.folio + ' · ' + payment.total + ' MXN';
       projectLink.href = '/proyecto-local#' + new URLSearchParams({ access: payment.access });
@@ -19,12 +29,53 @@ async function checkPayment() {
     }
     paymentStatus.textContent = 'Stripe todavía no confirma el pago. El pedido aparecerá cuando llegue la confirmación.';
     if (--checksRemaining > 0) setTimeout(checkPayment, 2500);
+    else showRetry('Actualizar estado');
   } catch (error) {
     paymentStatus.textContent = error.message;
+    showRetry('Actualizar estado');
   } finally {
     refreshPayment.disabled = false;
   }
 }
 
-refreshPayment.addEventListener('click', checkPayment);
-checkPayment();
+function showRetry(label) {
+  refreshPayment.textContent = label;
+  refreshPayment.hidden = false;
+}
+
+async function openPayment() {
+  refreshPayment.hidden = true;
+  paymentStatus.hidden = false;
+  paymentStatus.textContent = 'Cargando el formulario de pago…';
+  try {
+    const session = await paymentRequest('session');
+    document.querySelector('#payment-plan').textContent = session.plan;
+    document.querySelector('#payment-subtotal').textContent = money.format(session.subtotal / 100);
+    document.querySelector('#payment-tax').textContent = money.format(session.tax / 100);
+    document.querySelector('#payment-total').textContent = money.format((session.subtotal + session.tax) / 100);
+    document.querySelector('#payment-summary').hidden = false;
+    if (session.plan === 'Shopify Inicial') document.querySelector('#payment-back').href = '/cotizar-shopify.html';
+    if (session.status === 'confirmation') return checkPayment();
+    if (typeof window.Stripe !== 'function') throw new Error('No pudimos cargar el formulario de tarjeta. Intenta de nuevo.');
+    checkout = await window.Stripe(session.key, { locale: 'es' }).createEmbeddedCheckoutPage({
+      clientSecret: session.clientSecret,
+      onComplete: () => {
+        checkout?.destroy();
+        paymentForm.hidden = true;
+        paymentStatus.hidden = false;
+        paymentStatus.textContent = 'Confirmando tu pago…';
+        checkPayment();
+      },
+    });
+    checkout.mount(paymentForm);
+    paymentStatus.hidden = true;
+  } catch (error) {
+    checkout?.destroy();
+    checkout = undefined;
+    paymentStatus.textContent = error.message;
+    showRetry('Reintentar');
+  }
+}
+
+refreshPayment.addEventListener('click', () => confirming ? checkPayment() : openPayment());
+openPayment();

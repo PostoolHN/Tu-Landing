@@ -8,7 +8,7 @@ const { once } = require('node:events');
 const { test } = require('node:test');
 const { DatabaseSync } = require('node:sqlite');
 const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
-const { signedStripeEvent, createStripeTestSession } = require('./stripe-pruebas.cjs');
+const { signedStripeEvent, createStripeTestSession, retrieveStripeTestSession } = require('./stripe-pruebas.cjs');
 
 test('Stripe Sandbox conserva el importe y rechaza avisos alterados o vencidos', async () => {
   const raw = Buffer.from('{"livemode":false,"type":"checkout.session.completed"}');
@@ -24,12 +24,22 @@ test('Stripe Sandbox conserva el importe y rechaza avisos alterados o vencidos',
     quote: { email: 'qa@example.test', plan: 'Completa' }, totalCents: 463884,
   }, async (url, request) => {
     assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions');
-    assert.equal(request.headers['Idempotency-Key'], 'tulanding-qa/pedido-qa');
+    assert.equal(request.headers['Idempotency-Key'], 'tulanding-embedded-qa/pedido-qa');
+    assert.equal(request.body.get('ui_mode'), 'embedded_page');
+    assert.equal(request.body.get('redirect_on_completion'), 'never');
+    assert.equal(request.body.get('payment_method_types[0]'), 'card');
+    assert.equal(request.body.has('success_url'), false);
     assert.equal(request.body.get('line_items[0][price_data][unit_amount]'), '463884');
     assert.equal(request.body.get('line_items[0][price_data][currency]'), 'mxn');
-    return Response.json({ id: 'cs_test_ejemplo', url: 'https://checkout.stripe.com/c/pay/cs_test_ejemplo' });
+    return Response.json({ id: 'cs_test_ejemplo', client_secret: 'cs_test_ejemplo_secret_ficticio' });
   });
   assert.equal(session.id, 'cs_test_ejemplo');
+  const retrieved = await retrieveStripeTestSession('sk_test_ejemplo', session.id, async (url, request) => {
+    assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions/cs_test_ejemplo');
+    assert.equal(request.headers['Stripe-Version'], '2026-03-25.dahlia');
+    return Response.json({ ...session, livemode: false, ui_mode: 'embedded_page', status: 'open' });
+  });
+  assert.equal(retrieved.client_secret, session.client_secret);
 });
 
 test('El aviso de prueba apunta solo al buzón de prueba y usa una clave estable', async () => {

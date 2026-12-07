@@ -11,13 +11,16 @@ function signedStripeEvent(raw, header, secret, now = Date.now()) {
   catch { return null; }
 }
 
-async function createStripeTestSession({ key, intent, origin, quote, totalCents }, transport = fetch) {
+async function createStripeTestSession({ key, intent, quote, totalCents }, transport = fetch) {
   const params = new URLSearchParams({
     mode: 'payment',
+    ui_mode: 'embedded_page',
+    redirect_on_completion: 'never',
+    'payment_method_types[0]': 'card',
+    'branding_settings[display_name]': 'Tu Landing',
+    'branding_settings[button_color]': '#4637F0',
     client_reference_id: intent,
     customer_email: quote.email,
-    success_url: origin + '/pago-stripe.html?pedido=' + encodeURIComponent(intent),
-    cancel_url: origin + (quote.plan === 'Shopify Inicial' ? '/cotizar-shopify.html' : '/index.html'),
     'line_items[0][price_data][currency]': 'mxn',
     'line_items[0][price_data][product_data][name]': 'Tu Landing · ' + quote.plan + ' (IVA incluido)',
     'line_items[0][price_data][unit_amount]': String(totalCents),
@@ -25,16 +28,27 @@ async function createStripeTestSession({ key, intent, origin, quote, totalCents 
   });
   const response = await transport('https://api.stripe.com/v1/checkout/sessions', {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + key, 'Idempotency-Key': 'tulanding-qa/' + intent },
+    headers: { Authorization: 'Bearer ' + key, 'Stripe-Version': '2026-03-25.dahlia', 'Idempotency-Key': 'tulanding-embedded-qa/' + intent },
     body: params,
     signal: AbortSignal.timeout(12000),
   });
   const session = response.ok ? await response.json() : null;
-  if (!session?.id?.startsWith('cs_test_') || !session.url ||
-      !session.url.startsWith('https://checkout.stripe.com/')) {
+  if (!session?.id?.startsWith('cs_test_') || !session.client_secret?.startsWith(session.id + '_secret_')) {
     throw Object.assign(new Error('No se pudo abrir Stripe en modo de prueba.'), { status: 502 });
   }
   return session;
 }
 
-module.exports = { signedStripeEvent, createStripeTestSession };
+async function retrieveStripeTestSession(key, id, transport = fetch) {
+  const response = await transport('https://api.stripe.com/v1/checkout/sessions/' + encodeURIComponent(id), {
+    headers: { Authorization: 'Bearer ' + key, 'Stripe-Version': '2026-03-25.dahlia' },
+    signal: AbortSignal.timeout(12000),
+  });
+  const session = response.ok ? await response.json() : null;
+  if (!session || session.id !== id || session.livemode !== false || session.ui_mode !== 'embedded_page') {
+    throw Object.assign(new Error('No se pudo cargar el formulario de pago. Intenta de nuevo.'), { status: 502 });
+  }
+  return session;
+}
+
+module.exports = { signedStripeEvent, createStripeTestSession, retrieveStripeTestSession };

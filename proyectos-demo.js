@@ -310,7 +310,7 @@ function enableDemoPayment(dialog, order) {
   const [emailLink, customerLink, link] = area.querySelectorAll('a');
   const stripeTest = Boolean(document.querySelector('meta[name="tulanding-stripe-test"]'));
   if (stripeTest) {
-    button.textContent = 'Abrir Stripe en modo de prueba';
+    button.textContent = 'Ir al pago de prueba';
     dialog.querySelector('[data-checkout-note]').textContent = 'Usa una tarjeta de prueba de Stripe. Este pago no mueve dinero.';
   }
   button.addEventListener('click', async () => {

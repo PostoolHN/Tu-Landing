@@ -10,7 +10,7 @@ const { buildDeliveryGuide, deliveryGuideFilename } = require('./entrega-zip.js'
 const { buildProposalsPdf } = require('./propuestas-entrega.cjs');
 const { buildDeliveryGuidePdf } = require('./guia-entrega-pdf.cjs');
 const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
-const { signedStripeEvent, createStripeTestSession } = require('./stripe-pruebas.cjs');
+const { signedStripeEvent, createStripeTestSession, retrieveStripeTestSession } = require('./stripe-pruebas.cjs');
 const testMail = testMailConfig(process.env);
 
 const root = __dirname;
@@ -57,6 +57,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS stripe_test_checkouts (
 )`);
 const stripeTestKey = process.env.TULANDING_STRIPE_TEST_KEY?.trim();
 const stripeTestSecret = process.env.TULANDING_STRIPE_TEST_WEBHOOK_SECRET?.trim();
+const stripeTestPublicKey = process.env.TULANDING_STRIPE_TEST_PUBLISHABLE_KEY?.trim();
 const stripeTestEnabled = Boolean(previewOrigin && /^sk_test_/.test(stripeTestKey || '') && /^whsec_/.test(stripeTestSecret || ''));
 const password = process.env.TULANDING_ADMIN_PASSWORD || randomBytes(18).toString('base64url');
 const auth = Buffer.from('Basic ' + Buffer.from('admin:' + password).toString('base64'));
@@ -900,13 +901,14 @@ async function startStripeCheckout(request, response) {
     .run(randomBytes(24).toString('base64url'), quote.paymentKey, payload, baseCents, Math.round(baseCents * .16));
   const pending = db.prepare('SELECT * FROM stripe_test_checkouts WHERE payment_key = ?').get(quote.paymentKey);
   if (pending.payload !== payload) return json(response, 409, { error: 'La cotización de este intento cambió.' });
-  if (pending.order_id) return json(response, 200, { url: '/pago-stripe.html?pedido=' + pending.receipt });
-  if (pending.checkout_url) return json(response, 200, { url: pending.checkout_url });
-  const session = await createStripeTestSession({ key: stripeTestKey, origin: previewOrigin.origin,
+  const url = '/pago-stripe.html?pedido=' + pending.receipt;
+  if (pending.order_id || (pending.session_id && !pending.checkout_url)) return json(response, 200, { url });
+  if (pending.checkout_url) return json(response, 409, { error: 'Este intento de pago corresponde a una sesión previa. Inicia una cotización nueva.' });
+  if (!/^pk_test_/.test(stripeTestPublicKey || '')) return json(response, 503, { error: 'El formulario de pago de prueba aún no está configurado.' });
+  const session = await createStripeTestSession({ key: stripeTestKey,
     intent: pending.receipt, quote, totalCents: pending.base_cents + pending.tax_cents });
-  db.prepare('UPDATE stripe_test_checkouts SET session_id = ?, checkout_url = ? WHERE receipt = ?')
-    .run(session.id, session.url, pending.receipt);
-  return json(response, 201, { url: session.url });
+  db.prepare('UPDATE stripe_test_checkouts SET session_id = ? WHERE receipt = ?').run(session.id, pending.receipt);
+  return json(response, 201, { url });
 }
 
 async function receiveStripeTestWebhook(request, response) {
@@ -980,6 +982,23 @@ const server = createServer(async (request, response) => {
     }
     if (stripeTestEnabled && request.method === 'POST' && route === '/api/stripe-test/checkout') {
       return await startStripeCheckout(request, response);
+    }
+    if (stripeTestEnabled && request.method === 'GET' && route === '/api/stripe-test/session') {
+      const pending = db.prepare('SELECT * FROM stripe_test_checkouts WHERE receipt = ?').get(url.searchParams.get('pedido') || '');
+      if (!pending) return json(response, 404, { error: 'Pedido de prueba no encontrado.' });
+      const quote = JSON.parse(pending.payload);
+      const details = { plan: quote.plan, subtotal: pending.base_cents, tax: pending.tax_cents };
+      if (pending.order_id || pending.checkout_url) return json(response, 200, { ...details, status: 'confirmation' });
+      if (!pending.session_id || !/^pk_test_/.test(stripeTestPublicKey || '')) {
+        return json(response, 503, { error: 'El formulario de pago de prueba no está disponible.' });
+      }
+      const session = await retrieveStripeTestSession(stripeTestKey, pending.session_id);
+      if (session.status === 'expired') return json(response, 410, { error: 'Esta sesión venció. Regresa al cotizador para iniciar un nuevo intento.' });
+      if (session.status === 'complete') return json(response, 200, { ...details, status: 'confirmation' });
+      if (session.status !== 'open' || !session.client_secret?.startsWith(pending.session_id + '_secret_')) {
+        return json(response, 502, { error: 'No se pudo cargar el formulario de pago. Intenta de nuevo.' });
+      }
+      return json(response, 200, { ...details, status: 'open', key: stripeTestPublicKey, clientSecret: session.client_secret });
     }
     if (request.method === 'GET' && route === '/api/stripe-test/status') {
       const pending = db.prepare('SELECT order_id FROM stripe_test_checkouts WHERE receipt = ?').get(url.searchParams.get('pedido') || '');

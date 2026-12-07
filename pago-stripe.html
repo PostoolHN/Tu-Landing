@@ -4,19 +4,47 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Pago de prueba | Tu Landing</title>
+  <title>Pago | Tu Landing</title>
   <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/landing.css">
+  <link rel="stylesheet" href="/pago-stripe.css">
+  <script src="https://js.stripe.com/dahlia/stripe.js" defer></script>
   <script src="/pago-stripe.js" defer></script>
 </head>
-<body class="home">
-  <main class="email-preview">
-    <section class="panel email-card">
-      <h1>Tu pago de prueba</h1>
-      <p id="payment-status" role="status">Esperando la confirmación de Stripe…</p>
-      <a id="payment-project" class="preview-action" hidden>Abrir Mi proyecto</a>
-      <button id="payment-refresh" type="button" class="secondary">Actualizar estado</button>
-    </section>
+<body class="payment-page">
+  <header class="payment-header">
+    <a href="/landing.html" aria-label="Tu Landing, inicio">
+      <img src="/tu-landing-branding/logos/tu-landing-enfasis.svg" width="158" alt="Tu Landing">
+    </a>
+    <span>Pago seguro</span>
+  </header>
+  <main class="payment-main">
+    <a class="payment-back" id="payment-back" href="/index.html">← Volver al cotizador</a>
+    <div class="payment-intro">
+      <h1>Completa tu pedido</h1>
+      <p>Revisa el total y paga con tarjeta. Cuando se confirme el pago, podrás entrar a Mi proyecto.</p>
+    </div>
+    <div class="payment-layout">
+      <aside class="payment-summary" id="payment-summary" aria-labelledby="payment-summary-title" hidden>
+        <h2 id="payment-summary-title">Resumen del pedido</h2>
+        <p id="payment-plan"></p>
+        <dl>
+          <div><dt>Subtotal</dt><dd id="payment-subtotal"></dd></div>
+          <div><dt>IVA 16 %</dt><dd id="payment-tax"></dd></div>
+          <div class="payment-total"><dt>Total</dt><dd id="payment-total"></dd></div>
+        </dl>
+      </aside>
+      <section class="payment-card" aria-labelledby="payment-title">
+        <div class="payment-card-heading">
+          <h2 id="payment-title">Pago con tarjeta</h2>
+          <span>Modo de prueba</span>
+        </div>
+        <p class="payment-note">Esta sesión usa una tarjeta de prueba y no genera un cargo real.</p>
+        <p id="payment-status" role="status">Cargando el formulario de pago…</p>
+        <div id="payment-form"></div>
+        <a id="payment-project" class="payment-action" hidden>Abrir Mi proyecto</a>
+        <button id="payment-refresh" type="button" class="secondary" hidden>Reintentar</button>
+      </section>
+    </div>
   </main>
 </body>
 </html>
