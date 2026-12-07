@@ -361,7 +361,7 @@ document.querySelector('#use-catalog-count').addEventListener('click', () => {
   fields.coleccionesPrevistas.value = catalog.collections;
   syncShopifyChecklist();
   updatePrice();
-  catalogStatus.textContent += '\nCantidades actualizadas con los datos del Excel.';
+  catalogStatus.textContent = `Cantidades actualizadas con los datos del Excel: ${catalog.products} productos y ${catalog.collections} colecciones.`;
 });
 csvDownload.addEventListener('click', () => {
   if (!previewMode || !catalog) return;
