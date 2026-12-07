@@ -17,7 +17,7 @@ const channelFields = [
   ['whatsapp', 'Número de WhatsApp con lada', 'tel'],
   ['phone', 'Teléfono que quieres publicar', 'tel'],
   ['publicEmail', 'Correo que quieres publicar', 'email'],
-  ['booking', 'Enlace público a tu agenda', 'url'],
+  ['booking', 'Enlace público a tu agenda externa', 'url'],
   ['formEmail', 'Correo privado donde recibirás los mensajes del formulario', 'email'],
 ];
 const styles = ['Minimalista', 'Elegante o de lujo', 'Corporativo', 'Cálido', 'Moderno', 'Llamativo', 'Quiero una sugerencia'];
