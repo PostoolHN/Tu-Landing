@@ -314,7 +314,10 @@ form.addEventListener('submit', event => {
     return;
   }
   if (current < steps.length - 1) show(current + 1);
-  else if (!scopeReasons().length && fields.acceptTerms.reportValidity()) shopCheckout.showModal();
+  else if (!scopeReasons().length && fields.acceptTerms.reportValidity()) {
+    if (directShopifyPayment) directShopifyPayment();
+    else shopCheckout.showModal();
+  }
 });
 back.addEventListener('click', () => show(current - 1));
 if (previewMode) {
@@ -361,7 +364,7 @@ updateTemplateMode();
 updateOperationOptions();
 show(demoParam === 'resumen' ? steps.length - 1 : 0, false);
 
-if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(shopCheckout, () => ({
+const shopifyPaymentOrder = () => ({
   termsAcceptedAt: new Date().toISOString(),
   client: fields.marca.value, email: fields.correo.value, plan: 'Shopify Inicial', total: shopifyTotal, pricing: shopifyPricing,
   proposalWindow: shopifyDelivery,
@@ -385,4 +388,8 @@ if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(
     return value.trim() ? [[label, value.trim()]] : [];
     }),
   ],
-}));
+});
+const directShopifyPayment = stripeTestCheckoutAvailable()
+  ? createDirectStripePayment(shopCheckoutActions, shopifyPaymentOrder) : null;
+if (directShopifyPayment) shopCheckoutActions.querySelector('[data-demo-payment-note]').hidden = true;
+else if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(shopCheckout, shopifyPaymentOrder);

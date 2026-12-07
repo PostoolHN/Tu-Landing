@@ -621,6 +621,10 @@ form.addEventListener('submit', event => {
   event.preventDefault();
   if (step === 4) {
     if (!form.elements.acceptTerms.reportValidity()) return;
+    if (directLandingPayment) {
+      directLandingPayment();
+      return;
+    }
     const { name, price, delivery } = quote();
     checkout.querySelector('#checkout-total').textContent = `${name} · ${price} MXN (IVA incluido) · Primera propuesta: ${delivery} a partir de la confirmación del pago.`;
     checkout.showModal();
@@ -696,7 +700,7 @@ window.addEventListener('hashchange', showLogoPreview);
   }
 }
 
-if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(checkout, () => ({
+const landingPaymentOrder = () => ({
   termsAcceptedAt: new Date().toISOString(),
   client: state.details.business, email: state.details.email, plan: quote().name, total: quote().price,
   pricing: quote().pricing,
@@ -725,4 +729,8 @@ if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(
     ...sectionCopy(),
     ...materialGroups().map(([label, files]) => ['Adjuntos · ' + label, files.map(file => file.name).join(', ')])
   ]
-}));
+});
+const directLandingPayment = stripeTestCheckoutAvailable()
+  ? createDirectStripePayment(checkoutActions, landingPaymentOrder) : null;
+if (directLandingPayment) checkoutActions.querySelector('[data-demo-payment-note]').hidden = true;
+else if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(checkout, landingPaymentOrder);

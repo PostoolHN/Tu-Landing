@@ -298,6 +298,47 @@ function demoMaterialFiles(key, files) {
   });
 }
 
+function stripeTestCheckoutAvailable() {
+  return localOrderBackend && Boolean(document.querySelector('meta[name="tulanding-stripe-test"]'));
+}
+
+function createDirectStripePayment(actions, order) {
+  const button = actions.querySelector('button[type="submit"]');
+  const status = actions.querySelector('[data-payment-status]');
+  let attempt;
+
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    button.disabled = false;
+    status.textContent = '';
+  });
+
+  return async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    status.textContent = 'Abriendo el pago seguro…';
+    try {
+      const { materialFiles = [], termsAcceptedAt, ...details } = order();
+      const files = await Promise.all(materialFiles.map(encodeLocalOrderFile));
+      const payload = { ...details, files };
+      const signature = JSON.stringify(payload);
+      if (attempt?.signature !== signature) {
+        attempt = { signature, payload: { ...payload, termsAcceptedAt, paymentKey: crypto.randomUUID() } };
+      }
+      const session = await localOrderRequest('/api/stripe-test/checkout', attempt.payload);
+      const url = new URL(session.url, location.origin);
+      if (url.origin !== location.origin || url.pathname !== '/pago-stripe.html' || !url.searchParams.has('pedido')) {
+        throw new Error('No pudimos abrir la página de pago de Tu Landing.');
+      }
+      location.assign(url.href);
+    } catch (error) {
+      status.textContent = error.status ? (error.message || 'No pudimos abrir el pago. Intenta de nuevo.')
+        : 'No pudimos abrir el pago. Intenta de nuevo.';
+      button.disabled = false;
+    }
+  };
+}
+
 function enableDemoPayment(dialog, order) {
   let paidProject;
   let paymentRequest;
@@ -308,11 +349,6 @@ function enableDemoPayment(dialog, order) {
   const button = area.querySelector('button');
   const status = area.querySelector('p');
   const [emailLink, customerLink, link] = area.querySelectorAll('a');
-  const stripeTest = Boolean(document.querySelector('meta[name="tulanding-stripe-test"]'));
-  if (stripeTest) {
-    button.textContent = 'Ir al pago de prueba';
-    dialog.querySelector('[data-checkout-note]').textContent = 'Usa una tarjeta de prueba de Stripe. Este pago no mueve dinero.';
-  }
   button.addEventListener('click', async () => {
     button.disabled = true;
     try {
@@ -321,11 +357,6 @@ function enableDemoPayment(dialog, order) {
           const { materialFiles = [], ...details } = order();
           paymentRequest = { materialFiles, details: { ...details, paymentKey: crypto.randomUUID(),
             files: await Promise.all(materialFiles.map(encodeLocalOrderFile)) } };
-        }
-        if (stripeTest) {
-          const session = await localOrderRequest('/api/stripe-test/checkout', paymentRequest.details);
-          location.assign(session.url);
-          return;
         }
         const project = await localOrderRequest('/api/demo/payments', paymentRequest.details);
         paidProject = await importLocalOrder(project);

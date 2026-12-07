@@ -105,6 +105,7 @@ dd{margin:2px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
 .summary-detail dl{margin-top:10px}
 .checkout-actions:not([hidden]){display:grid;gap:8px;margin-top:16px}
 .checkout-actions p{font-size:.875rem;color:#e1e6ff}
+.checkout-actions [data-payment-status]:empty{display:none}
 :is(#checkout-preview,#workflow-confirm){max-width:min(440px,calc(100% - 32px));border:1px solid var(--border);border-radius:16px;padding:24px;color:#192348}
 :is(#checkout-preview,#workflow-confirm)::backdrop{background:#192348a0}
 @media(max-width:740px){.layout:has(.checkout-actions:not([hidden])) .estimate{grid-row:auto}}
