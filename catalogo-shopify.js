@@ -101,15 +101,17 @@ function convertCatalog(rows) {
     throw new Error('Revisa los encabezados de las variantes y conserva los nombres de la plantilla.');
   }
   const products = new Map();
+  const usedSkus = new Set();
   const errors = [];
   const number = value => /^\d+(?:[.,]\d+)?$/.test(value) ? Number(value.replace(',', '.')) : NaN;
   for (const row of rows.filter(row => row.number > 5)) {
     const values = catalogHeaders.map(name => row.cells.get(columnsByName.get(name)) || {});
     const optionCells = variantColumns.map(({ column }) => row.cells.get(column) || {});
-    if (![...values, ...optionCells].some(cell => cell.value || cell.formula)) continue;
+    const productId = row.cells.get(columnsByName.get('ID de producto')) || {};
+    if (![...values, ...optionCells, productId].some(cell => cell.value || cell.formula)) continue;
     const [title, description, collection, price, sku, variant, inventory, weight, length, width, height, photos, notes, option, vendor, type, tags, image] = values.map(cell => cell.value || '');
     const issues = [];
-    if ([...values, ...optionCells].some(cell => cell.formula)) issues.push('pega los valores en lugar de usar fórmulas');
+    if ([...values, ...optionCells, productId].some(cell => cell.formula)) issues.push('pega los valores en lugar de usar fórmulas');
     if (!title) issues.push('falta el nombre del producto');
     if (!Number.isSafeInteger(Math.round(number(price) * 100)) || !/^\d+(?:[.,]\d{1,2})?$/.test(price)) issues.push('indica un precio válido en MXN con hasta dos decimales');
     if (inventory && (!/^\d+$/.test(inventory) || !Number.isSafeInteger(Number(inventory)))) issues.push('el inventario debe ser un entero no negativo');
@@ -120,11 +122,14 @@ function convertCatalog(rows) {
     if (option && !variant) issues.push('falta el valor de la variante');
     if (image && !/^https?:\/\/[^\s/]+\/[^\s]+$/i.test(image)) issues.push('la imagen debe tener una URL pública http o https');
     if (collection.length > 255) issues.push('el nombre de colección supera 255 caracteres');
+    const skuKey = sku.toLowerCase();
+    if (sku && usedSkus.has(skuKey)) issues.push('el SKU está repetido');
+    if (sku) usedSkus.add(skuKey);
     if (issues.length) {
       errors.push('Fila ' + row.number + ': ' + issues.join(', '));
       continue;
     }
-    const key = title.toLowerCase();
+    const key = productId.value ? 'id:' + productId.value.toLowerCase() : 'title:' + title.toLowerCase();
     if (!products.has(key)) products.set(key, []);
     products.get(key).push({ row:row.number, title, description, collection, price:number(price).toFixed(2), sku, variant, optionValues: optionCells.map(cell => cell.value || ''), inventory, weight:weight ? String(number(weight)) : '', photos, notes, length, width, height, option, vendor, type, tags, image });
   }
@@ -138,6 +143,7 @@ function convertCatalog(rows) {
     }
     const keys = new Set();
     for (const item of items) {
+      if (item.title.toLowerCase() !== first.title.toLowerCase()) errors.push('Fila ' + item.row + ': usa el mismo nombre para el mismo ID de producto.');
       if (variantColumns.length) {
         item.options = activeColumns.map(({ name, index }) => ({
           name,
@@ -194,6 +200,12 @@ function convertCatalog(rows) {
   const csv = [columns.map(([label]) => label), ...output].map(row => row.filter((_, i) => used[i]).map(escape).join(',')).join('\n') + '\n';
   const optionNames = [...new Set([...products.values()].flatMap(items => items[0].options.map(option => option.name)))];
   return { csv, optionNames, products:products.size, collections:collections.size, collectionNames:[...collections], variants:output.length,
+    content: [...products.values()].map(items => ({
+      title: items[0].title,
+      description: Boolean(items[0].description),
+      image: items.some(item => Boolean(item.image)),
+      photoNames: [...new Set(items.flatMap(item => item.photos.split(/[;,\n]/).map(name => name.trim()).filter(Boolean)))],
+    })),
     pendingMedia:[...products.values()].flat().some(item => item.photos && !item.image),
     manualDetails:[...products.values()].flat().some(item => {
       const supplied = [item.length, item.width, item.height].filter(Boolean).length;

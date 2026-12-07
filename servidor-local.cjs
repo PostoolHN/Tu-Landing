@@ -11,6 +11,7 @@ const { buildProposalsPdf } = require('./propuestas-entrega.cjs');
 const { buildDeliveryGuidePdf } = require('./guia-entrega-pdf.cjs');
 const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
 const { signedStripeEvent, createStripeTestSession, retrieveStripeTestSession } = require('./stripe-pruebas.cjs');
+const { validateShopifyQuote } = require('./validar-shopify.cjs');
 const testMail = testMailConfig(process.env);
 
 const root = __dirname;
@@ -53,8 +54,14 @@ db.exec(`CREATE TABLE IF NOT EXISTS project_sessions (
 db.exec('CREATE INDEX IF NOT EXISTS project_sessions_order ON project_sessions(order_id, expires_at)');
 db.exec(`CREATE TABLE IF NOT EXISTS stripe_test_checkouts (
   receipt TEXT PRIMARY KEY, payment_key TEXT UNIQUE NOT NULL, payload TEXT NOT NULL,
-  base_cents INTEGER NOT NULL, tax_cents INTEGER NOT NULL, session_id TEXT, checkout_url TEXT, order_id INTEGER
+  base_cents INTEGER NOT NULL, tax_cents INTEGER NOT NULL, session_id TEXT, checkout_url TEXT, order_id INTEGER,
+  created_at INTEGER
 )`);
+if (!db.prepare('PRAGMA table_info(stripe_test_checkouts)').all().some(column => column.name === 'created_at')) {
+  db.exec('ALTER TABLE stripe_test_checkouts ADD COLUMN created_at INTEGER');
+}
+db.prepare('UPDATE stripe_test_checkouts SET created_at = ? WHERE created_at IS NULL').run(Date.now());
+db.exec('CREATE INDEX IF NOT EXISTS stripe_unpaid_created ON stripe_test_checkouts(created_at) WHERE order_id IS NULL');
 const stripeTestKey = process.env.TULANDING_STRIPE_TEST_KEY?.trim();
 const stripeTestSecret = process.env.TULANDING_STRIPE_TEST_WEBHOOK_SECRET?.trim();
 const stripeTestPublicKey = process.env.TULANDING_STRIPE_TEST_PUBLISHABLE_KEY?.trim();
@@ -891,14 +898,18 @@ async function startStripeCheckout(request, response) {
   }
   const quote = await body(request);
   validateOrder(quote);
+  if (quote.plan === 'Shopify Inicial') {
+    try { validateShopifyQuote(quote); }
+    catch (error) { return json(response, 400, { error: error.message }); }
+  }
   if (!Number.isFinite(Date.parse(quote.termsAcceptedAt))) {
     return json(response, 400, { error: 'Confirma los términos antes de iniciar el pago.' });
   }
   const payload = JSON.stringify(quote);
   const baseCents = prices[quote.plan];
-  db.prepare(`INSERT INTO stripe_test_checkouts (receipt, payment_key, payload, base_cents, tax_cents)
-    VALUES (?, ?, ?, ?, ?) ON CONFLICT(payment_key) DO NOTHING`)
-    .run(randomBytes(24).toString('base64url'), quote.paymentKey, payload, baseCents, Math.round(baseCents * .16));
+  db.prepare(`INSERT INTO stripe_test_checkouts (receipt, payment_key, payload, base_cents, tax_cents, created_at)
+    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(payment_key) DO NOTHING`)
+    .run(randomBytes(24).toString('base64url'), quote.paymentKey, payload, baseCents, Math.round(baseCents * .16), Date.now());
   const pending = db.prepare('SELECT * FROM stripe_test_checkouts WHERE payment_key = ?').get(quote.paymentKey);
   if (pending.payload !== payload) return json(response, 409, { error: 'La cotización de este intento cambió.' });
   const url = '/pago-stripe.html?pedido=' + pending.receipt;
@@ -1217,8 +1228,16 @@ const server = createServer(async (request, response) => {
 });
 server.listen(port, listenHost, () => {
   const interval = Math.max(20, Number(process.env.TULANDING_DEADLINE_INTERVAL_MS) || 60000);
+  let nextCheckoutCleanup = 0;
   const sweep = () => {
-    try { runDeadlineSweep(); }
+    try {
+      runDeadlineSweep();
+      const now = Date.now();
+      if (now >= nextCheckoutCleanup) {
+        db.prepare('DELETE FROM stripe_test_checkouts WHERE order_id IS NULL AND created_at < ?').run(now - 30 * 86400000);
+        nextCheckoutCleanup = now + 3600000;
+      }
+    }
     catch (error) { console.error('No se pudieron procesar los vencimientos:', error.message); }
   };
   sweep();

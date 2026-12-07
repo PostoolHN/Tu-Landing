@@ -78,6 +78,7 @@ async function makeShopifyTemplate(optionNames, general = false) {
     if (label === 'Variante') return optionNames.map(name => ({ index, label: 'Variante: ' + name }));
     return [{ index, label }];
   });
+  columns.push({ index: catalogHeaders.indexOf('Notas'), label: 'ID de producto', blank: true });
   const widths = catalog.querySelector('cols');
   const originalWidths = [...widths.children];
   widths.replaceChildren(...columns.map(({ index }, target) => {
@@ -90,10 +91,14 @@ async function makeShopifyTemplate(optionNames, general = false) {
     const number = Number(row.getAttribute('r'));
     if (number < 5) continue;
     const originals = new Map([...row.children].map(cell => [cell.getAttribute('r'), cell]));
-    row.replaceChildren(...columns.map(({ index, label }, target) => {
+    row.replaceChildren(...columns.map(({ index, label, blank }, target) => {
       const cell = originals.get(columnLetter(index) + number).cloneNode(true);
       cell.setAttribute('r', columnLetter(target) + number);
       if (number === 5) cell.querySelector('t').textContent = label;
+      else if (blank) {
+        cell.removeAttribute('t');
+        cell.replaceChildren();
+      }
       return cell;
     }));
   }
@@ -105,7 +110,7 @@ async function makeShopifyTemplate(optionNames, general = false) {
     cell.setAttribute('ref', cell.getAttribute('ref').replace(/:[A-Z]+/, ':' + lastColumn));
   }
   catalog.querySelector('c[r="A2"] t').textContent =
-    'Indica producto, colección y precio. Usa una fila por combinación y repite el nombre del producto.';
+    'Indica producto, colección y precio. Repite el mismo ID de producto en sus variantes y usa otro ID si dos productos se llaman igual.';
   catalog.querySelector('c[r="A3"] t').textContent =
     'Completa hasta 10 productos y 3 colecciones para Shopify Inicial. Guarda el Excel y súbelo en Catálogo.';
   guide.querySelector('c[r="A5"] t').textContent = 'Columnas de variantes';

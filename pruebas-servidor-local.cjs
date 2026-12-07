@@ -9,6 +9,33 @@ const { test } = require('node:test');
 const { DatabaseSync } = require('node:sqlite');
 const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
 const { signedStripeEvent, createStripeTestSession, retrieveStripeTestSession } = require('./stripe-pruebas.cjs');
+const { validateShopifyQuote } = require('./validar-shopify.cjs');
+
+test('Shopify concilia el catálogo procesado y bloquea el pago cuando el alcance no es válido', async () => {
+  const workbook = await require('node:fs/promises').readFile(join(__dirname, 'ejemplo-catalogo-shopify.xlsx'));
+  const csv = '"Title","URL handle","Description","Collection","Price"\n"Taza","taza","Descripción con \"\"comillas\"\"\ny un salto","Cocina","100.00"\n';
+  const quote = {
+    shopifyScope: { products: 1, collections: 1, type: 'fisicos', market: 'mexico', shipping: 'nacional',
+      payments: ['tarjeta'], integration: 'ninguna', acceptPending: false },
+    shopifyOwnerEmail: 'persona@example.com',
+    shopifyProductMedia: [['taza.png']],
+    files: [{ name: 'catalogo.xlsx', label: 'Excel de catálogo Shopify', content: workbook.toString('base64') },
+      { name: 'catalogo-para-shopify.csv', label: 'CSV interno de Shopify', content: Buffer.from(csv).toString('base64') }],
+  };
+  assert.throws(() => validateShopifyQuote(quote), /contenido pendiente/);
+  quote.shopifyScope.acceptPending = true;
+  assert.doesNotThrow(() => validateShopifyQuote(quote));
+  quote.shopifyScope.products = 2;
+  assert.throws(() => validateShopifyQuote(quote), /coincidir con el Excel/);
+  quote.shopifyScope.products = 1;
+  quote.shopifyScope.shipping = 'digital';
+  assert.throws(() => validateShopifyQuote(quote), /envío fuera del alcance/);
+  quote.shopifyScope.shipping = 'nacional';
+  quote.shopifyScope.integration = 'integracion';
+  quote.shopifyScope.integrationTiming = 'indispensable';
+  assert.throws(() => validateShopifyQuote(quote), /antes de la transferencia/);
+  assert.throws(() => validateShopifyQuote({ ...quote, files: quote.files.slice(1) }), /Adjunta el Excel válido/);
+});
 
 test('Stripe Sandbox conserva el importe y rechaza avisos alterados o vencidos', async () => {
   const raw = Buffer.from('{"livemode":false,"type":"checkout.session.completed"}');

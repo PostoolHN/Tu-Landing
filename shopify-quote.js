@@ -123,6 +123,7 @@ const internationalHelp = form.querySelector('#shop-international-help');
 const integrationDetails = form.querySelector('#shop-integration-details');
 const internationalShipping = [...form.querySelectorAll('[name=envios][value=internacional], [name=envios][value=nacionalInternacional]')];
 const operationMessage = document.querySelector('#shop-operation-error');
+const digitalShipping = fields.envios.length && [...fields.envios].find(input => input.value === 'digital');
 
 function updateOperationOptions(changed) {
   if (changed?.name === 'pagos' && changed.checked) {
@@ -139,13 +140,18 @@ function updateOperationOptions(changed) {
     if (option.disabled) option.checked = false;
   }
   internationalHelp.hidden = !hasInternationalMarket;
+  if (digitalShipping) {
+    digitalShipping.disabled = fields.tipo.value === 'fisicos';
+    digitalShipping.closest('label').hidden = digitalShipping.disabled;
+    if (digitalShipping.disabled) digitalShipping.checked = false;
+  }
 
   otherPayment.hidden = !paymentChoices.some(input => input.value === 'otro' && input.checked);
   fields.pagoOtro.disabled = otherPayment.hidden;
   fields.pagoOtro.required = !otherPayment.hidden;
 
   integrationDetails.hidden = fields.extra.value !== 'integracion';
-  for (const input of integrationDetails.querySelectorAll('input, textarea')) input.disabled = integrationDetails.hidden;
+  for (const input of integrationDetails.querySelectorAll('input, textarea, select')) input.disabled = integrationDetails.hidden;
 }
 
 const brandContainer = document.querySelector('#shop-brand-fields');
@@ -159,21 +165,71 @@ let catalog;
 let catalogRevision = 0;
 let current = 0;
 
+function shopifyScope() {
+  return {
+    products: Number(fields.productosPrevistos.value), collections: Number(fields.coleccionesPrevistas.value),
+    type: fields.tipo.value, market: fields.mercado.value, shipping: fields.envios.value,
+    payments: paymentChoices.filter(input => input.checked).map(input => input.value),
+    integration: fields.extra.value, integrationTiming: fields.integracionMomento.value,
+    integrationName: fields.integracionNombre.value.trim(), integrationDetails: fields.integracionDetalle.value.trim(),
+    acceptPending: fields.acceptPending.checked,
+  };
+}
+
 function scopeReasons() {
-  const reasons = [];
-  if (previewMode && !catalog) reasons.push('Catálogo pendiente de validar');
-  if (Number(fields.productosPrevistos.value) > 10 || catalog?.products > 10) reasons.push('Más de 10 productos');
-  if (Number(fields.coleccionesPrevistas.value) > 3 || catalog?.collections > 3) reasons.push('Más de 3 colecciones');
-  if (fields.tipo.value && fields.tipo.value !== 'fisicos') reasons.push('Entrega de productos digitales');
-  if (fields.mercado.value === 'internacional') reasons.push('Ventas internacionales');
-  return reasons;
+  return current === steps.length - 1
+    ? shopifyQuoteIssues(shopifyScope(), catalog && { ...catalog, pendingContent: pendingProducts().length > 0 })
+    : shopifyScopeReasons(shopifyScope(), catalog);
+}
+
+function shopifyUploads() {
+  return [...form.querySelectorAll('input[type="file"]')].flatMap(input =>
+    [...input.files].map(file => ({
+      file, label: input.name === 'logo-detalle' ? 'Logo'
+        : input.name === 'catalogo' ? 'Excel de catálogo Shopify' : 'Material de la tienda',
+    })));
+}
+
+function pendingProducts() {
+  const names = new Set([...fields.archivos.files].filter(file => file.type.startsWith('image/') ||
+    /\.(png|jpe?g|webp|gif|avif|svg|heic)$/i.test(file.name)).map(file => file.name.toLowerCase()));
+  return (catalog?.content || []).flatMap(product => {
+    const missing = [];
+    if (!product.description) missing.push('descripción');
+    const unmatched = product.photoNames.filter(name => !names.has(name.toLowerCase()));
+    if (unmatched.length) missing.push('fotos ' + unmatched.join(', '));
+    else if (!product.image && !product.photoNames.length) missing.push('foto');
+    return missing.length ? [product.title + ' (' + missing.join(', ') + ')'] : [];
+  });
+}
+
+function syncShopifyChecklist() {
+  const useCounts = document.querySelector('#use-catalog-count');
+  useCounts.hidden = !catalog || catalog.products > shopifyLimits.products || catalog.collections > shopifyLimits.collections ||
+    (Number(fields.productosPrevistos.value) === catalog.products && Number(fields.coleccionesPrevistas.value) === catalog.collections);
+  const pending = pendingProducts();
+  document.querySelector('#shop-pending-content').hidden = !pending.length;
+  document.querySelector('#shop-pending-products').textContent = pending.length ? 'Material pendiente por producto: ' + pending.join(' · ') : '';
+  fields.acceptPending.required = Boolean(pending.length);
+  if (!pending.length) fields.acceptPending.checked = false;
+  const files = shopifyUploads();
+  const bytes = files.reduce((total, { file }) => total + file.size, 0) + (catalog ? new Blob([catalog.csv]).size : 0);
+  const count = files.length + Number(Boolean(catalog));
+  const tooLarge = count > shopifyLimits.attachments || bytes > shopifyLimits.bytes;
+  document.querySelector('#shop-material-size').textContent =
+    `${(bytes / 1024 / 1024).toFixed(1)} de 20 MiB · ${count} de 50 archivos. Incluye el catálogo procesado.` +
+    (tooLarge ? ' Reduce el peso o el número de archivos para continuar.' : '');
+  fields.archivos.setCustomValidity(tooLarge ? 'Reduce los adjuntos a 20 MiB y 50 archivos en total.' : '');
+  return tooLarge;
 }
 
 function updatePrice() {
+  const special = shopifyScopeReasons(shopifyScope(), catalog);
+  document.querySelector('#shop-special-quote').hidden = !special.length;
   const reasons = scopeReasons();
   if (reasons.length) {
-    price.innerHTML = '<p class="quote-status">Cotización por confirmar</p><p>' + reasons.join(' · ') +
-      '</p><p>El precio y el plazo se confirman según el alcance.</p>';
+    price.innerHTML = '<p class="quote-status">' + (special.length ? 'Cotización especial' : 'Revisa tu pedido') +
+      '</p><p>' + reasons.join(' · ') + '</p>';
     return;
   }
   const confirmedScope = catalog && fields.tipo.value && fields.mercado.value && fields.extra.value &&
@@ -246,6 +302,7 @@ function show(index, focus = true) {
   if (shopCheckoutActions.hidden) fields.acceptTerms.checked = false;
   next.textContent = current === steps.length - 2 ? 'Ver resumen' : 'Continuar';
   if (current === 2) updateOperationOptions();
+  syncShopifyChecklist();
   updatePrice();
   if (next.hidden) renderSummary();
   if (focus) steps[current].querySelector('legend').focus();
@@ -262,10 +319,13 @@ form.addEventListener('input', event => {
     paymentChoices[0].removeAttribute('aria-describedby');
     updateOperationOptions(event.target);
   }
+  if (event.target.name === 'tipo' || event.target.name === 'mercado') updateOperationOptions(event.target);
   if (brandContainer.contains(event.target)) {
     if (handlePaletteInput(event.target)) return;
     updateBrandFields(brandContainer);
   }
+  if (event.target.name === 'archivos' || event.target.name === 'catalogo') fields.acceptPending.checked = false;
+  syncShopifyChecklist();
   updatePrice();
 });
 fields.catalogo.addEventListener('change', async () => {
@@ -292,7 +352,16 @@ fields.catalogo.addEventListener('change', async () => {
     fields.catalogo.setCustomValidity('Corrige el catálogo para continuar.');
     catalogStatus.textContent = message;
   }
+  syncShopifyChecklist();
   updatePrice();
+});
+document.querySelector('#use-catalog-count').addEventListener('click', () => {
+  if (!catalog) return;
+  fields.productosPrevistos.value = catalog.products;
+  fields.coleccionesPrevistas.value = catalog.collections;
+  syncShopifyChecklist();
+  updatePrice();
+  catalogStatus.textContent += '\nCantidades actualizadas con los datos del Excel.';
 });
 csvDownload.addEventListener('click', () => {
   if (!previewMode || !catalog) return;
@@ -305,7 +374,16 @@ csvDownload.addEventListener('click', () => {
 });
 form.addEventListener('submit', event => {
   event.preventDefault();
-  if (!previewMode && current === 1 && !catalog) return;
+  if (current === 0 && shopifyScopeReasons(shopifyScope(), catalog).length) return;
+  if (current === 1) {
+    if (!catalog) return;
+    if (shopifyScopeReasons(shopifyScope(), catalog).length) return;
+    if (Number(fields.productosPrevistos.value) !== catalog.products || Number(fields.coleccionesPrevistas.value) !== catalog.collections) {
+      catalogStatus.textContent = 'Las cantidades del formulario y del Excel son distintas. Usa las cantidades del Excel o corrige el archivo.';
+      document.querySelector('#use-catalog-count').focus();
+      return;
+    }
+  }
   if (!previewMode && current === 2 && !paymentChoices.some(input => input.checked)) {
     operationMessage.textContent = 'Elige al menos una forma de pago o marca «Por definir».';
     operationMessage.hidden = false;
@@ -313,8 +391,19 @@ form.addEventListener('submit', event => {
     paymentChoices[0].focus();
     return;
   }
+  if (current === 2 && shopifyScopeReasons(shopifyScope(), catalog).length) return;
+  if (current === 3 && syncShopifyChecklist()) {
+    fields.archivos.reportValidity();
+    return;
+  }
+  if (current === 3 && !fields.acceptPending.reportValidity()) return;
   if (current < steps.length - 1) show(current + 1);
   else if (!scopeReasons().length && fields.acceptTerms.reportValidity()) {
+    if (syncShopifyChecklist()) {
+      shopCheckoutActions.querySelector('[data-payment-status]').textContent =
+        'Los adjuntos superan el límite. Regresa a Tu negocio para reducirlos.';
+      return;
+    }
     if (directShopifyPayment) directShopifyPayment();
     else shopCheckout.showModal();
   }
@@ -335,6 +424,7 @@ if (previewMode) {
     extra: 'integracion',
     integracionNombre: 'App de reseñas (ejemplo)',
     integracionDetalle: 'Mostrar reseñas en las fichas de producto.',
+    integracionMomento: 'despues',
     marca: 'Óptica Horizonte',
     correo: 'contacto@example.com',
     correoPropietario: 'tienda@example.com',
@@ -356,6 +446,7 @@ if (previewMode) {
     cells: new Map(values.map((value, column) => [String.fromCharCode(65 + column), { value }])),
   }));
   catalog = convertCatalog(exampleRows);
+  fields.acceptPending.checked = true;
   catalogStatus.textContent = 'Catálogo de demostración: 2 productos y 2 colecciones.';
   csvDownload.hidden = false;
 }
@@ -368,9 +459,11 @@ const shopifyPaymentOrder = () => ({
   termsAcceptedAt: new Date().toISOString(),
   client: fields.marca.value, email: fields.correo.value, plan: 'Shopify Inicial', total: shopifyTotal, pricing: shopifyPricing,
   proposalWindow: shopifyDelivery,
+  shopifyOwnerEmail: fields.correoPropietario.value.trim(),
+  shopifyScope: shopifyScope(),
+  shopifyProductMedia: catalog?.content.map(product => product.photoNames) || [],
   materialFiles: [
-    ...[...form.querySelectorAll('input[type="file"]')].flatMap(input =>
-      Array.from(input.files, file => ({ file, label: input.name === 'logo-detalle' ? 'Logo' : 'Material de la tienda' }))),
+    ...shopifyUploads(),
     ...(catalog ? [{ file: new File([catalog.csv], 'catalogo-para-shopify.csv', { type: 'text/csv;charset=utf-8' }), label: 'CSV interno de Shopify' }] : []),
   ],
   quoteDetails: [
@@ -379,6 +472,7 @@ const shopifyPaymentOrder = () => ({
       ['Colecciones validadas', String(catalog.collections)],
       ['Categorías del catálogo', catalog.collectionNames.join(', ')],
       ['Variantes del catálogo', catalog.optionNames.join(', ')],
+      ['Material pendiente al confirmar el alcance', pendingProducts().join(' · ')],
     ] : []),
     ...[...form.querySelectorAll('input[name],select[name],textarea[name]')].flatMap(field => {
     if (['marca', 'correo'].includes(field.name)) return [];

@@ -7,6 +7,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 <script src="formulario.js" defer></script>
+<script src="alcance-shopify.js" defer></script>
 <script src="catalogo-shopify.js" defer></script>
 <script src="plantilla-shopify.js" defer></script>
 <script src="proyectos-demo.js" defer></script>
@@ -61,6 +62,8 @@
       <fieldset>
         <legend tabindex="-1">¿Qué quieres vender?</legend>
         <fieldset class="shop-option-group"><legend>Tipo de tienda</legend><div data-shop-options="categoria" class="choices"></div></fieldset>
+        <fieldset class="shop-option-group"><legend>¿Qué tipo de productos son?</legend><div data-shop-options="tipo" class="choices"></div></fieldset>
+        <fieldset class="shop-option-group"><legend>¿Dónde vas a vender?</legend><div data-shop-options="mercado" class="choices"></div></fieldset>
         <label class="field">¿Qué productos quieres vender? (Opcional)<textarea name="giro" rows="3" maxlength="500" placeholder="Por ejemplo, armazones oftálmicos y accesorios."></textarea></label>
         <p class="help">Shopify Inicial es para crear una tienda nueva. Las migraciones y los rediseños quedan fuera del paquete.</p>
         <details class="summary-detail" id="shop-access-guide">
@@ -76,7 +79,6 @@
       </fieldset>
       <fieldset hidden disabled>
         <legend tabindex="-1">Tu catálogo</legend>
-        <fieldset class="shop-option-group"><legend>¿Qué tipo de productos son?</legend><div data-shop-options="tipo" class="choices"></div></fieldset>
         <div class="shop-catalog-quantities">
           <label class="field">Productos que quieres que configuremos<input type="number" name="productosPrevistos" required min="1" max="100000" step="1"></label>
           <label class="field">Categorías o colecciones que quieres configurar<input type="number" name="coleccionesPrevistas" required min="1" max="100000" step="1"></label>
@@ -108,15 +110,15 @@
         <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Sube tu Excel ya lleno</span><input type="file" name="catalogo" accept=".xlsx" required aria-describedby="catalog-status"></label>
         <p class="help">Completa el nombre, el precio y la colección de cada producto. Escribe una combinación por fila: por ejemplo, Negro en Color y Mediana en Talla. Si un producto no usa alguna opción, deja vacía esa columna en todas las filas de ese producto.</p>
         <p id="catalog-status" class="catalog-status" role="status"></p>
+        <button class="secondary" id="use-catalog-count" type="button" hidden>Usar las cantidades del Excel</button>
         <button type="button" class="secondary" id="download-shopify-csv" hidden>Descargar CSV para Shopify</button>
         <p class="help" id="shop-csv-demo-note" hidden>CSV interno de prueba. Para importarlo, abre Productos → Importar en Shopify y selecciona el archivo generado. Haz las correcciones en el Excel y vuelve a generar el CSV.</p>
       </fieldset>
       <fieldset hidden disabled>
-        <legend tabindex="-1">Pagos, envíos y mercados</legend>
-        <fieldset class="shop-option-group"><legend>¿Dónde vas a vender?</legend><div data-shop-options="mercado" class="choices"></div></fieldset>
+        <legend tabindex="-1">Pagos y envíos</legend>
         <fieldset class="shop-option-group">
           <legend>¿Qué formas de pago quieres ofrecer?</legend>
-          <p class="help">Puedes elegir varias. La activación y las comisiones dependen del proveedor.</p>
+          <p class="help">Puedes elegir varias. La persona propietaria activa sus cuentas y completa su verificación después de recibir la tienda. Las comisiones dependen del proveedor.</p>
           <div data-shop-options="pagos" class="choices"></div>
           <p id="shop-operation-error" class="form-guidance" role="alert" hidden></p>
           <label class="field" id="shop-other-payment" hidden>¿Qué otro medio de pago?<input name="pagoOtro" maxlength="120" disabled></label>
@@ -134,6 +136,12 @@
           <div id="shop-integration-details" hidden>
             <label class="field">¿Qué app quieres integrar?<input name="integracionNombre" maxlength="120" disabled required></label>
             <label class="field">¿Qué necesitas que haga?<textarea name="integracionDetalle" rows="3" maxlength="600" disabled required></textarea></label>
+            <label class="field">¿Cuándo debe quedar activa?<select name="integracionMomento" disabled required>
+              <option value="">Elige una opción</option>
+              <option value="despues">Puede activarse después de transferir la tienda</option>
+              <option value="indispensable">Debe funcionar antes de la transferencia</option>
+            </select></label>
+            <p class="help">Primero verificamos la compatibilidad. Algunas apps se activan al recibir la tienda. Las licencias y comisiones se pagan al proveedor.</p>
           </div>
         </fieldset>
         <label class="field">Detalles adicionales de pagos o envíos (opcional)<textarea name="operacionDetalle" rows="3" maxlength="600"></textarea></label>
@@ -150,6 +158,11 @@
         <label class="field">Idea general e indicaciones<small class="quote-idea-hint">Explícanos con tus palabras de qué trata tu proyecto y qué quieres destacar. Si ya tienes un estilo en mente, cuéntanos cómo te imaginas tu tienda.</small><textarea name="materiales" rows="4" maxlength="1600" required placeholder="Por ejemplo, quiero una tienda clara, con fotos grandes y colecciones visibles desde la portada."></textarea></label>
         <label class="field">Página de referencia (opcional)<small class="quote-idea-hint">Escribe el enlace o el nombre de una página que te guste.</small><input name="referencia" type="text" maxlength="500" placeholder="Por ejemplo, https://ejemplo.mx"></label>
         <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Adjunta fotos, textos y políticas de tu tienda (opcional)</span><small>Si tienes un manual de marca, también puedes adjuntarlo aquí en PDF.</small><input type="file" name="archivos" accept="image/*,.pdf,.docx,.txt,.zip" multiple></label>
+        <p id="shop-material-size" class="help" role="status"></p>
+        <div id="shop-pending-content" class="form-guidance" hidden>
+          <p id="shop-pending-products"></p>
+          <label class="checkout-terms"><input type="checkbox" name="acceptPending"><span>Podemos comenzar la primera propuesta con estos materiales pendientes.</span></label>
+        </div>
         <p class="help">Adjunta los materiales de tu tienda. La transferencia se coordina con la persona propietaria mediante su propio correo.</p>
       </fieldset>
       <fieldset hidden disabled>
@@ -162,6 +175,10 @@
     <aside class="estimate" aria-label="Cotización">
       <p class="eyebrow">SHOPIFY INICIAL</p>
       <div id="shop-price" aria-live="polite"><p class="price">$4,999 <small>MXN</small></p><p><small>Subtotal antes de IVA</small></p><p>Pago único de implementación.</p><p><strong>Primera propuesta en 7 a 14 días hábiles</strong> a partir de la confirmación del pago, según el catálogo y la configuración.</p></div>
+      <div id="shop-special-quote" class="checkout-actions" hidden>
+        <a class="quote-scope-link" href="mailto:equipo@tulanding.mx">Solicitar cotización especial ↗</a>
+        <p>Puedes preguntar por el alcance especial antes de completar los materiales.</p>
+      </div>
       <div id="shop-checkout-actions" class="checkout-actions" hidden>
         <p class="help">Tienes 5 días hábiles para revisar cada versión. Si no respondes, el pedido pasa a transferencia por vencimiento. Acepta la invitación de Shopify dentro de 7 días naturales. Si vence, la entrega queda en pausa y puedes pedir el reenvío con tu folio. El soporte empieza cuando se confirma la transferencia.</p>
         <label class="checkout-terms"><input type="checkbox" name="acceptTerms" form="shop-quote" required disabled><span>He leído y acepto los <a href="legal.html#terminos" target="_blank" rel="noopener">Términos y condiciones</a>, incluida la política de cancelaciones y reembolsos.</span></label>
