@@ -171,25 +171,27 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
   }
   await t.test('La revisión de referencias protege la propuesta y el ZIP', async () => {
     const order = await (await request('/api/demo/payments', { body: fixture('Esencial', 'Control de archivos QA'), status: 201 })).json();
-    const dirty = await adminAction(order, 'draft', { html: '<!doctype html><html><!-- Chat&#71;PT --><p>Propuesta</p></html>' });
-    await adminAction(order, 'publish', { version: dirty.draft, referencesChecked: true }, 422);
-    const clean = await adminAction(order, 'draft', { html: '<!doctype html><html><style>a{cursor:pointer}</style><p>Propuesta</p></html>' });
-    await adminAction(order, 'publish', { version: clean.draft }, 409);
-    await adminAction(order, 'publish', { version: clean.draft, referencesChecked: true });
+    const dirty = await adminAction(order, 'draft', { html: '<!doctype html><html><p>ChatGPT</p></html>' });
+    await adminAction(order, 'publish', { version: dirty.draft }, 422);
+    const clean = await adminAction(order, 'draft', { html: '<!doctype html><html><!-- Chat&#71;PT --><meta name="generator" content="Codex"><style>a{cursor:pointer}</style><p>Propuesta</p></html>' });
+    await adminAction(order, 'publish', { version: clean.draft });
+    const publishedPage = await (await request(clientPath(order, '/preview'))).text();
+    assert.doesNotMatch(publishedPage, /Chat|Codex/i);
+    assert.match(publishedPage, /cursor:pointer/);
     await clientAction(order, 'approve', { version: clean.draft, route: 'self' });
-    const checklist = { version: clean.draft, route: 'self', contentChecked: true, handoffChecked: true, referencesChecked: true };
-    const svg = text => Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><metadata>' + text + '</metadata></svg>').toString('base64');
-    await adminAction(order, 'final-delivery-files', { version: clean.draft, logos: [{ name: 'Logo.svg', content: svg('OpenAI') }] });
+    const checklist = { version: clean.draft, route: 'self', contentChecked: true, handoffChecked: true };
+    const svg = text => Buffer.from('<svg xmlns="http://www.w3.org/2000/svg">' + text + '</svg>').toString('base64');
+    await adminAction(order, 'final-delivery-files', { version: clean.draft, logos: [{ name: 'Logo.svg', content: svg('<text>OpenAI</text>') }] });
     await adminAction(order, 'confirm-quality', checklist, 422);
     await adminAction(order, 'confirm-delivery', { version: clean.draft }, 409);
-    await adminAction(order, 'final-delivery-files', { version: clean.draft, logos: [{ name: 'Logo.svg', content: svg('Tu Landing') }] });
+    await adminAction(order, 'final-delivery-files', { version: clean.draft, logos: [{ name: 'Logo-OpenAI.svg', content: svg('<metadata>OpenAI</metadata><circle r="4"/>') }] });
     await request(clientPath(order, '/zip'), { status: 404 });
     const adminZip = '/api/admin/workflow/zip?folio=' + order.folio;
     await request(adminZip, { status: 401 });
     const zip = Buffer.from(await (await request(adminZip, { admin: true })).arrayBuffer());
     assert.equal(zip.subarray(0, 2).toString(), 'PK');
-    assert.ok(zip.includes(Buffer.from('Logo/Logo.svg')));
-    assert.doesNotMatch(zip.toString('latin1'), /Skia\/PDF|Chromium/i);
+    assert.ok(zip.includes(Buffer.from('Logo/Logo-1.svg')));
+    assert.doesNotMatch(zip.toString('latin1'), /Skia\/PDF|Chromium|ChatGPT|OpenAI|Codex/i);
     await adminAction(order, 'confirm-quality', checklist);
     await adminAction(order, 'confirm-delivery', { version: clean.draft });
     await request(clientPath(order, '/zip'));

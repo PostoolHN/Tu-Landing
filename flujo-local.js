@@ -365,13 +365,7 @@ function render(data) {
   byId('draft-preview').hidden = !data.draft;
   byId('draft-preview').href = workflowUrl('/preview', { draft: 1 });
   byId('publish').hidden = approved || !data.draft;
-  const referenceCheck = byId('proposal-references-checked');
-  if (referenceCheck.dataset.version !== String(data.draft)) {
-    referenceCheck.checked = false;
-    referenceCheck.dataset.version = String(data.draft);
-  }
   byId('proposal-reference-check').hidden = byId('publish').hidden;
-  byId('publish').disabled = !referenceCheck.checked;
   byId('publish').textContent = data.published ? 'Enviar versión revisada' : 'Enviar propuesta';
 }
 
@@ -710,9 +704,7 @@ byId('shopify-deliver').onclick = () => {
 bindForm('request-files-form', form => ({ action: 'request-files', description: form.elements.description.value }),
   'Liga de carga habilitada. Ya puedes revisar el correo de prueba.');
 byId('confirm-files').onclick = () => perform(() => ({ action: 'confirm-files' }), 'Materiales completos registrados.');
-byId('proposal-references-checked').onchange = event => { byId('publish').disabled = !event.target.checked; };
-byId('publish').onclick = () => perform(() => ({ action: 'publish', version: workflow.draft,
-  referencesChecked: byId('proposal-references-checked').checked }), 'Versión habilitada en Mi proyecto.');
+byId('publish').onclick = () => perform(() => ({ action: 'publish', version: workflow.draft }), 'Archivos verificados. Versión habilitada en Mi proyecto.');
 byId('confirm-delivery').onclick = () => {
   confirmWorkflow('¿Habilitar el ZIP y la guía de la versión aprobada en Mi proyecto?',
     { action: 'confirm-delivery', version: workflow.published }, 'Entrega confirmada. El cliente ya puede descargar sus archivos.');
@@ -789,8 +781,7 @@ bindForm('final-delivery-files', async form => {
 }, 'Archivos guardados. La entrega aún no está confirmada. Revisa la modalidad y completa el control de calidad.', byId('final-delivery-feedback'));
 bindForm('delivery-quality', form => ({ action: 'confirm-quality', version: workflow.published, route: workflow.route,
   contentChecked: form.elements.contentChecked.checked, handoffChecked: form.elements.handoffChecked.checked,
-  referencesChecked: form.elements.referencesChecked.checked,
-  fallbackReady: !byId('fallback-quality').hidden && form.elements.fallbackReady.checked }), 'Control de calidad guardado.');
+  fallbackReady: !byId('fallback-quality').hidden && form.elements.fallbackReady.checked }), 'Control de calidad guardado y referencias verificadas.');
 bindForm('assisted-handoff', form => ({ action: 'confirm-publication', version: workflow.published,
   url: form.elements.url.value, verified: form.elements.verified.checked }), 'Publicación y entrega confirmadas.');
 byId('project-session-close').onclick = async () => {

@@ -1,4 +1,5 @@
 const { launch } = require('puppeteer-core');
+const { cleanPdfMetadata } = require('./revision-entrega.cjs');
 
 async function printPdf(html, prepare) {
   const chromium = process.platform === 'linux' ? (await import('@sparticuz/chromium')).default : null;
@@ -13,12 +14,7 @@ async function printPdf(html, prepare) {
     await page.setContent(html, { waitUntil: 'load', timeout: 10000 });
     await prepare(page);
     const pdf = Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true, timeout: 10000 }));
-    // Preserve byte offsets in the PDF cross-reference table.
-    return Buffer.from(pdf.toString('latin1').replace(
-      /(\/(?:Producer|Creator)\s*\()(Skia\/PDF[^()\r\n]*|Chromium)(\))/g,
-      (_, prefix, value, suffix) => prefix + (value.length < 'Tu Landing'.length
-        ? ' '.repeat(value.length) : 'Tu Landing'.padEnd(value.length)) + suffix,
-    ), 'latin1');
+    return cleanPdfMetadata(pdf);
   } finally {
     await browser.close();
   }

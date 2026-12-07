@@ -5,7 +5,7 @@ const { mkdirSync } = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { crc32 } = require('node:zlib');
-const { flaggedDeliveryAssets } = require('./revision-entrega.cjs');
+const { flaggedDeliveryAssets, cleanProjectHtml, cleanDeliveryFile, cleanDeliveryFilename } = require('./revision-entrega.cjs');
 const { buildDeliveryGuide, deliveryGuideFilename } = require('./entrega-zip.js');
 const { buildProposalsPdf } = require('./propuestas-entrega.cjs');
 const { buildDeliveryGuidePdf } = require('./guia-entrega-pdf.cjs');
@@ -373,7 +373,7 @@ function finalDeliveryFiles(record) {
 }
 
 function deliveryQualityCurrent(record) {
-  return Boolean(record.deliveryQuality?.referencesChecked && record.deliveryQuality.version === record.published?.number
+  return Boolean(record.deliveryQuality?.automaticReferenceCheck && record.deliveryQuality.version === record.published?.number
     && record.deliveryQuality.route === record.route);
 }
 
@@ -414,7 +414,9 @@ function workflowView(row, admin, uploadTicket = '') {
     supportUntil, supportOpen: supportAvailable(stage, supportUntil), supportSubmissions, shopify: shopifyTransfer(record),
     finalDeliveryRequirements: admin ? finalDeliveryRequirements(record) : undefined,
     finalDeliveryFiles: admin || stage === 'delivered'
-      ? finalDeliveryFiles(record).map(({ name }, index) => ({ name, index })) : [],
+      ? finalDeliveryFiles(record).map((file, index) => ({
+        name: admin ? file.name : cleanDeliveryFilename(file.name, index), index,
+      })) : [],
     files: files.map(({ name, label }, index) => ({ index, name, label })), ...links };
 }
 
@@ -625,7 +627,6 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
   const reviewReferences = (html, files = []) => {
     const flagged = flaggedDeliveryAssets(html, files);
     if (flagged.length) reject('Se detectaron referencias internas en: ' + flagged.join(', ') + '. Reemplaza el contenido y vuelve a revisar.', 422);
-    if (input.referencesChecked !== true) reject('Confirma la revisión de créditos y metadatos antes de continuar.');
   };
   if (admin && ['confirm-delivery', 'confirm-publication', 'shopify-deliver'].includes(input.action) && !deliveryQualityCurrent(record)) {
     reject('Guarda primero el control de calidad de esta entrega.');
@@ -646,12 +647,14 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     if (!expected.length || Object.values(proposals).some(value => !value || value.length > 1000)) {
       reject('Completa cada propuesta solicitada con hasta 1,000 caracteres.', 400);
     }
+    reviewReferences(Object.values(proposals).join('\n'));
     const { folio } = project(row);
     const logos = record.finalDelivery?.logos || [];
     if (requirements.logo && !logos.length) reject('Guarda los archivos del logo antes de generar el PDF.', 400);
     let pdf;
     try {
-      pdf = await buildProposalsPdf({ folio, client: record.client, version: input.version, proposals, logos });
+      pdf = await buildProposalsPdf({ folio, client: record.client, version: input.version, proposals,
+        logos: logos.map(cleanDeliveryFile) });
     } catch (error) {
       console.error('No se pudo generar el PDF de propuestas:', error.name);
       reject('No se pudo generar el PDF. Revisa que el logo abra correctamente o adjunta un PDF propio.', 422);
@@ -696,8 +699,20 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     if ((requirements.pdf && !record.finalDelivery?.pdf) || (requirements.logo && !record.finalDelivery?.logos?.length)) {
       reject('Guarda el PDF y, si se solicitó, los archivos del logo antes del control de calidad.');
     }
-    reviewReferences(record.published.html, finalDeliveryFiles(record));
-    record.deliveryQuality = { version: input.version, route: input.route, at: new Date().toISOString(), referencesChecked: true,
+    const html = cleanProjectHtml(record.published.html);
+    const files = finalDeliveryFiles(record).map(cleanDeliveryFile);
+    reviewReferences(html, files);
+    if (new Set(files.map(file => file.name.toLowerCase())).size !== files.length) {
+      reject('Dos archivos de entrega tienen el mismo nombre. Guarda archivos con nombres distintos.');
+    }
+    record.published.html = html;
+    if (record.finalDelivery) {
+      record.finalDelivery = {
+        pdf: record.finalDelivery.pdf ? files[0] : undefined,
+        logos: files.slice(record.finalDelivery.pdf ? 1 : 0),
+      };
+    }
+    record.deliveryQuality = { version: input.version, route: input.route, at: new Date().toISOString(), automaticReferenceCheck: true,
       fallbackReady: record.plan !== 'Shopify Inicial' && input.fallbackReady === true };
   } else if (['shopify-invite', 'shopify-resume', 'shopify-accept', 'shopify-deliver'].includes(input.action)) {
     const shop = shopifyTransfer(record);
@@ -796,10 +811,11 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     if (record.paymentSource === 'external' && record.plan === 'Esencial' && !record.materialsRegisteredAt) {
       reject('Confirma primero los materiales completos.');
     }
-    reviewReferences(record.draft.html);
+    const html = cleanProjectHtml(record.draft.html);
+    reviewReferences(html);
     const correction = reviewIssueOpen(record);
     const revised = Boolean(record.published);
-    record.published = { ...record.draft, sentAt: new Date().toISOString() };
+    record.published = { ...record.draft, html, sentAt: new Date().toISOString() };
     record.firstProposalSentAt ||= record.published.sentAt;
     record.proposalSentAt = record.published.sentAt;
     if (correction) {
@@ -1067,8 +1083,12 @@ const server = createServer(async (request, response) => {
       const record = JSON.parse(row.payload);
       if (request.method === 'GET' && route.endsWith('/delivery-file')) {
         const index = url.searchParams.get('index');
-        const file = (admin || record.stage === 'delivered') && /^\d+$/.test(index || '') && finalDeliveryFiles(record)[Number(index)];
+        let file = (admin || record.stage === 'delivered') && /^\d+$/.test(index || '') && finalDeliveryFiles(record)[Number(index)];
         if (!file) return json(response, 404, { error: 'Archivo de entrega no disponible.' });
+        if (!admin) {
+          file = cleanDeliveryFile(file, Number(index));
+          if (flaggedDeliveryAssets('', [file]).length) return json(response, 409, { error: 'Archivo pendiente de verificación. Contacta a Tu Landing.' });
+        }
         response.writeHead(200, { 'Content-Type': 'application/octet-stream',
           'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(file.name),
           'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -1090,18 +1110,29 @@ const server = createServer(async (request, response) => {
           folio, client: record.client, route: previewZip ? 'self' : record.route, domain: record.publicationDomain,
           supportUntil: record.supportUntil || (record.deliveredAt && supportDeadline(new Date(record.deliveredAt))),
         });
+        const html = cleanProjectHtml(record.published.html);
+        const deliveryFiles = zip ? finalDeliveryFiles(record).map(cleanDeliveryFile) : [];
+        const reviewFiles = pdf ? [...deliveryFiles, { name: pdfName, content: pdf.toString('base64') }] : deliveryFiles;
+        if (flaggedDeliveryAssets(zip ? html : '', reviewFiles).length) {
+          return json(response, 409, { error: admin ? 'El paquete contiene referencias internas pendientes de corregir.'
+            : 'Archivo pendiente de verificación. Contacta a Tu Landing.' });
+        }
         response.writeHead(200, { 'Content-Type': zip ? 'application/zip' : pdfOnly ? 'application/pdf' : 'text/plain; charset=utf-8',
             'Content-Disposition': 'attachment; filename="' + (zip ? folio + '-Tu-Landing.zip' : pdfOnly ? pdfName : deliveryGuideFilename) + '"',
           'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-        const files = finalDeliveryFiles(record).map(file => [
+        const files = deliveryFiles.map(file => [
           (/\.pdf$/i.test(file.name) ? 'Documentacion/' : 'Logo/') + file.name, Buffer.from(file.content, 'base64'),
         ]);
-        return response.end(zip ? deliveryZip([['index.html', record.published.html], [pdfName, pdf], [deliveryGuideFilename, guide], ...files])
+        return response.end(zip ? deliveryZip([['index.html', html], [pdfName, pdf], [deliveryGuideFilename, guide], ...files])
           : pdfOnly ? pdf : guide);
       }
       if (request.method === 'GET' && route.endsWith('/preview')) {
         const version = admin && url.searchParams.get('draft') === '1' ? record.draft : record.published;
         if (!version) return json(response, 404, { error: 'Aún no hay propuesta disponible.' });
+        const html = admin ? version.html : cleanProjectHtml(version.html);
+        if (!admin && flaggedDeliveryAssets(html, []).length) {
+          return json(response, 409, { error: 'La propuesta está pendiente de verificación. Contacta a Tu Landing.' });
+        }
         response.writeHead(200, { 'Content-Type': mime['.html'], 'Cache-Control': 'no-store',
           'Content-Security-Policy': [
             'sandbox allow-scripts', "default-src 'none'", "script-src 'unsafe-inline' data:",
@@ -1110,7 +1141,7 @@ const server = createServer(async (request, response) => {
             "frame-ancestors 'self'",
           ].join('; '),
           'Referrer-Policy': 'no-referrer' });
-        return response.end(version.html);
+        return response.end(html);
       }
       if (request.method === 'GET' && route.endsWith('/file')) {
         const index = url.searchParams.get('index');

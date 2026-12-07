@@ -52,8 +52,57 @@ function fileHasReference({ name, content }) {
 }
 
 function flaggedDeliveryAssets(html, files) {
-  return [...(hasReference(html || '') ? ['HTML de la página'] : []),
+  const source = html || '';
+  const embeddedFiles = source.matchAll(/data:image\/(svg\+xml|png|jpeg|webp);base64,([a-z\d+/]+={0,2})/gi);
+  const extensions = { 'svg+xml': 'svg', png: 'png', jpeg: 'jpg', webp: 'webp' };
+  const flaggedHtml = hasReference(source) || Array.from(embeddedFiles).some(([, format, content]) =>
+    fileHasReference({ name: 'imagen.' + extensions[format.toLowerCase()], content }));
+  return [...(flaggedHtml ? ['HTML de la página'] : []),
     ...files.filter(fileHasReference).map(file => file.name)];
 }
 
-module.exports = { flaggedDeliveryAssets };
+function cleanProjectHtml(html) {
+  // Consume raw-text elements and quoted attributes whole so strings in scripts
+  // and attributes are never rewritten as if they were HTML comments.
+  return html.replace(/<(script|style|textarea|title)\b(?:[^"'<>]|"[^"]*"|'[^']*')*>[\s\S]*?(?:<\/\1\s*>|$)|<!--[\s\S]*?-->|<(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi,
+    (token, rawText) => {
+      if (rawText || !hasReference(token)) return token;
+      if (token.startsWith('<!--')) return '';
+      if (/^<meta\b/i.test(token)
+          && /\sname\s*=\s*(?:"(?:generator|author|creator|producer)"|'(?:generator|author|creator|producer)'|(?:generator|author|creator|producer)(?=[\s/>]))/i.test(token)) return '';
+      return token;
+    });
+}
+
+function cleanPdfMetadata(bytes) {
+  return Buffer.from(bytes.toString('latin1').replace(
+    /(\/(?:Producer|Creator|Author)\s*)(\((?:\\.|[^()\\])*\)|<[\da-f\s]+>)/gi,
+    (entry, key, value) => {
+      const inner = value.slice(1, -1);
+      const text = value[0] === '<' ? Buffer.from(inner.replace(/\s/g, ''), 'hex').toString('latin1') : inner;
+      if (!hasReference(text)) return entry;
+      // Keep the original byte offsets and use a valid empty literal string.
+      const brand = key.trim() === '/Producer' && inner.length >= 10 ? 'Tu Landing' : '';
+      return key + '(' + brand.padEnd(inner.length) + ')';
+    },
+  ), 'latin1');
+}
+
+function cleanDeliveryFilename(name, index) {
+  if (!hasReference(name)) return name;
+  const extension = /\.[a-z]+$/i.exec(name)?.[0] || '';
+  return /\.pdf$/i.test(extension) ? 'Propuestas.pdf' : 'Logo-' + (index + 1) + extension;
+}
+
+function cleanDeliveryFile(file, index) {
+  const name = cleanDeliveryFilename(file.name, index);
+  let bytes = Buffer.from(file.content, 'base64');
+  if (/\.pdf$/i.test(name)) bytes = cleanPdfMetadata(bytes);
+  if (/\.svg$/i.test(name)) {
+    bytes = Buffer.from(bytes.toString('utf8').replace(/<!--[\s\S]*?-->|<metadata\b[^>]*>[\s\S]*?<\/metadata\s*>/gi,
+      value => hasReference(value) ? '' : value));
+  }
+  return { ...file, name, content: bytes.toString('base64') };
+}
+
+module.exports = { flaggedDeliveryAssets, cleanProjectHtml, cleanDeliveryFile, cleanDeliveryFilename, cleanPdfMetadata };
