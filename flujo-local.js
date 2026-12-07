@@ -499,7 +499,7 @@ function renderSupport(data) {
   if (!data.supportUntil) return;
   const deadline = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(data.supportUntil));
   byId('support-status').textContent = data.supportOpen ? 'Carga de contenido disponible hasta el ' + deadline
-    : 'El plazo para subir contenido terminó el ' + deadline + '. Los envíos recibidos siguen disponibles.';
+    : 'La carga de contenido cerró el ' + deadline;
   if (!adminView) {
     byId('delivery-support-heading').textContent = 'Ayuda después de la entrega';
     byId('support-explanation').hidden = false;
