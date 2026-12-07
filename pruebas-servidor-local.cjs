@@ -189,7 +189,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const zip = Buffer.from(await (await request(adminZip, { admin: true })).arrayBuffer());
     assert.equal(zip.subarray(0, 2).toString(), 'PK');
     assert.ok(zip.includes(Buffer.from('Logo/Logo.svg')));
-    assert.ok(!zip.includes(Buffer.from('Skia/PDF')));
+    assert.doesNotMatch(zip.toString('latin1'), /Skia\/PDF|Chromium/i);
     await adminAction(order, 'confirm-quality', checklist);
     await adminAction(order, 'confirm-delivery', { version: clean.draft });
     await request(clientPath(order, '/zip'));

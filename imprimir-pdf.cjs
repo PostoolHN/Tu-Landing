@@ -15,8 +15,9 @@ async function printPdf(html, prepare) {
     const pdf = Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true, timeout: 10000 }));
     // Preserve byte offsets in the PDF cross-reference table.
     return Buffer.from(pdf.toString('latin1').replace(
-      /(\/(?:Producer|Creator)\s*\()(Skia\/PDF[^()\r\n]*)(\))/g,
-      (_, prefix, value, suffix) => prefix + 'Tu Landing'.padEnd(value.length).slice(0, value.length) + suffix,
+      /(\/(?:Producer|Creator)\s*\()(Skia\/PDF[^()\r\n]*|Chromium)(\))/g,
+      (_, prefix, value, suffix) => prefix + (value.length < 'Tu Landing'.length
+        ? ' '.repeat(value.length) : 'Tu Landing'.padEnd(value.length)) + suffix,
     ), 'latin1');
   } finally {
     await browser.close();
