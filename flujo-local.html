@@ -137,10 +137,10 @@
       <p id="issue-for-admin" hidden></p>
       <form id="delivery-proposals" hidden>
         <h2>Generar PDF de propuestas</h2>
-        <p class="help">Registra las propuestas acordadas. El PDF se guarda en el folio para que lo revises antes de confirmar la entrega.</p>
+        <p class="help">Registra las propuestas acordadas. Si el pedido incluye logo, guarda sus archivos en el bloque inferior antes de generar el PDF.</p>
         <label class="field" data-proposal="logo">Concepto de logo<textarea name="logo" rows="3" maxlength="1000" placeholder="Describe el concepto y sus usos."></textarea></label>
-        <label class="field" data-proposal="palette">Paleta de colores<textarea name="palette" rows="3" maxlength="1000" placeholder="Indica los códigos HEX y el uso de cada color."></textarea></label>
-        <label class="field" data-proposal="domain">Ideas de dominio<textarea name="domain" rows="3" maxlength="1000" placeholder="Escribe las opciones acordadas y las notas de registro."></textarea></label>
+        <label class="field" data-proposal="palette">Paleta de colores<textarea name="palette" rows="3" maxlength="1000" placeholder="Un color por línea. Ejemplo: Ultramar #4637F0 · Botones"></textarea></label>
+        <label class="field" data-proposal="domain">Ideas de dominio<textarea name="domain" rows="3" maxlength="1000" placeholder="Primera línea: dominio recomendado. Agrega debajo las alternativas y notas."></textarea></label>
         <button>Generar y guardar PDF</button>
         <p id="delivery-proposals-feedback" class="help" role="status" tabindex="-1"></p>
       </form>

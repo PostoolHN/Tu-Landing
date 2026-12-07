@@ -1,6 +1,7 @@
 /.local-preview-data/
 /tmp/
 /output/
+/node_modules/
 /solicitud-impi-tu-landing/
 /.aws/
 /.codex/

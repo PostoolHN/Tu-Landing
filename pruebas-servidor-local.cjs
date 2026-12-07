@@ -248,17 +248,17 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     await adminAction(order, 'confirm-quality', checklist, 409);
     await adminAction(order, 'generate-proposals-pdf', { version: 1, proposals: { logo: 'Brújula' } }, 400);
     const proposals = { logo: 'Brújula', palette: 'Ultramar #3C26C4', domain: 'brujula.example' };
+    await adminAction(order, 'generate-proposals-pdf', { version: 1, proposals }, 400);
+    await adminAction(order, 'final-delivery-files', { version: 1,
+      logos: [{ name: 'Logo.svg', content: logo.toString('base64') }] });
     const generated = await adminAction(order, 'generate-proposals-pdf', { version: 1, proposals });
     assert.deepEqual(generated.deliveryProposals, proposals);
     const pdf = Buffer.from(await (await request(
       '/api/admin/workflow/delivery-file?folio=' + order.folio + '&index=0', { admin: true },
     )).arrayBuffer());
-    assert.match(pdf.toString('ascii'), /^%PDF-1\.4/);
-    assert.ok(pdf.includes(Buffer.from('4272fa6a756c61')));
+    assert.match(pdf.toString('ascii', 0, 8), /^%PDF-1\./);
     const filename = order.folio + '-Propuestas.pdf';
-    const saved = await adminAction(order, 'final-delivery-files', { version: 1,
-      logos: [{ name: 'Logo.svg', content: logo.toString('base64') }] });
-    assert.deepEqual(saved.finalDeliveryFiles.map(file => file.name), [filename, 'Logo.svg']);
+    assert.deepEqual(generated.finalDeliveryFiles.map(file => file.name), [filename, 'Logo.svg']);
     const getFile = index => clientPath(order, '/delivery-file') + '&index=' + index;
     await request(getFile(0), { status: 404 });
     const beforeDelivery = await (await request(clientPath(order))).json();

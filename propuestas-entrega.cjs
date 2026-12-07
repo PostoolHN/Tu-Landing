@@ -1,66 +1,87 @@
-const sections = {
-  logo: 'Concepto de logo',
-  palette: 'Paleta de colores',
-  domain: 'Ideas de dominio',
-};
+const { readFile } = require('node:fs/promises');
+const { join } = require('node:path');
+const { launch } = require('puppeteer-core');
 
-function wrap(text, limit = 48) {
-  const segments = new RegExp(`.{1,${limit}}(?:\\s|$)|.{1,${limit}}`, 'gu');
-  return text.split(/\r?\n/).flatMap(line =>
-    line.trim().match(segments)?.map(part => part.trim()) || ['']);
+const logoTypes = { png: 'image/png', svg: 'image/svg+xml', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
+
+async function buildProposalsPdf({ folio, client, version, proposals, logos = [] }) {
+  const template = await readFile(join(__dirname, 'plantilla-editable-entrega-tu-landing.html'), 'utf8');
+  const chromium = process.platform === 'linux' ? (await import('@sparticuz/chromium')).default : null;
+  const executablePath = process.env.TULANDING_CHROME_PATH || (chromium
+    ? await chromium.executablePath()
+    : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
+  const browser = await launch({ executablePath, args: chromium?.args || [], headless: true, timeout: 15000 });
+  try {
+    const page = await browser.newPage();
+    await page.setRequestInterception(true);
+    page.on('request', request => request.url().startsWith('data:') ? request.continue() : request.abort());
+    await page.setContent(template, { waitUntil: 'load', timeout: 10000 });
+    const isInverse = ({ name }) => /invert|negativ|dark|oscuro/i.test(name);
+    const primary = logos.find(file => !isInverse(file)) || logos[0];
+    const inverse = logos.find(file => file !== primary && isInverse(file));
+    const images = [primary, inverse].filter(Boolean).map(({ name, content }) =>
+      'data:' + logoTypes[name.split('.').at(-1).toLowerCase()] + ';base64,' + content);
+    const palette = (proposals.palette || '').split('\n').flatMap(line => {
+      const color = line.match(/#[\da-f]{6}\b/i)?.[0];
+      if (!color) return [];
+      const [name, use] = line.split(color).map(part => part.trim().replace(/^[\s:·–—-]+|[\s:·–—-]+$/g, ''));
+      return [{ name, color: color.toUpperCase(), use }];
+    });
+    await page.addStyleTag({ content: '.desc{white-space:pre-wrap;overflow-wrap:anywhere}.address{overflow-wrap:anywhere}.swatch small{overflow-wrap:anywhere}' });
+    await page.evaluate(async ({ folio, client, version, proposals, images, palette }) => {
+      const sections = { logo: proposals.logo, paleta: proposals.palette, dominio: proposals.domain };
+      for (const checkbox of document.querySelectorAll('#editor input[type=checkbox]')) {
+        checkbox.checked = Boolean(sections[checkbox.value]);
+        checkbox.dispatchEvent(new Event('change'));
+      }
+      document.querySelector('[aria-label="Nombre del proyecto"]').textContent = client;
+      document.querySelector('footer span:last-child').textContent = folio + ' · Versión aprobada ' + version;
+      if (proposals.logo) {
+        const primary = document.getElementById('primary-logo');
+        primary.src = images[0];
+        await primary.decode();
+        primary.hidden = false;
+        document.querySelector('.upload-note').hidden = true;
+        if (images[1]) {
+          const inverse = document.getElementById('inverse-logo');
+          inverse.src = images[1];
+          await inverse.decode();
+          document.getElementById('inverse-card').hidden = false;
+          document.querySelector('.logos').classList.add('has-inverse');
+        }
+        document.querySelector('#logo .desc').textContent = proposals.logo;
+      }
+      if (proposals.palette) {
+        const swatches = [...document.querySelectorAll('#paleta .swatch')];
+        swatches.forEach((swatch, index) => {
+          const item = palette[index];
+          swatch.hidden = !item;
+          if (!item) return;
+          swatch.style.setProperty('--fill', item.color);
+          swatch.querySelector('b').textContent = item.name || 'Color ' + (index + 1);
+          swatch.querySelector('.hex').textContent = item.color;
+          swatch.querySelector('small').textContent = item.use;
+        });
+        if (palette.length > swatches.length || palette.length !== proposals.palette.split('\n').filter(line => line.trim()).length) {
+          const notes = document.createElement('p');
+          notes.className = 'desc';
+          notes.textContent = proposals.palette;
+          document.getElementById('paleta').append(notes);
+        }
+      }
+      if (proposals.domain) {
+        const [domain, ...notes] = proposals.domain.split('\n').map(line => line.trim()).filter(Boolean);
+        document.querySelector('#dominio .address b').textContent = domain;
+        document.querySelector('#dominio .desc').textContent = notes.join('\n');
+        document.querySelectorAll('#dominio .desc')[1].textContent =
+          'Confirma la disponibilidad y el precio de renovación con tu proveedor antes de registrar el dominio.';
+      }
+      document.querySelectorAll('[contenteditable]').forEach(field => field.removeAttribute('contenteditable'));
+    }, { folio, client, version, proposals, images, palette });
+    return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true, timeout: 10000 }));
+  } finally {
+    await browser.close();
+  }
 }
 
-function pdfText(text) {
-  const friendly = text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
-  return Buffer.from(friendly.replace(/[^\x20-\x7e\xa0-\xff]/gu, '?'), 'latin1').toString('hex');
-}
-
-function buildProposalsPdf({ folio, client, version, proposals }) {
-  const lines = [
-    ...wrap(client, 35).map(text => ({ text, size: 15, bold: true })),
-    { text: folio + '  |  Versión aprobada ' + version, size: 11 },
-  ];
-  for (const [key, title] of Object.entries(sections)) {
-    if (!proposals[key]) continue;
-    lines.push({ text: '', size: 11 }, { text: title, size: 14, bold: true },
-      ...wrap(proposals[key]).map(text => ({ text, size: 11 })));
-  }
-  if (proposals.logo) {
-    lines.push({ text: '', size: 11 },
-      ...wrap('Los archivos del logo se entregan aparte en Mi proyecto y dentro del ZIP cuando corresponda.')
-        .map(text => ({ text, size: 11 })));
-  }
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>', '',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
-  ];
-  const pages = [];
-  const draw = (text, x, y, size, bold = false) =>
-    `BT /${bold ? 'F2' : 'F1'} ${size} Tf ${x} ${y} Td <${pdfText(text)}> Tj ET\n`;
-  const linesPerPage = 31;
-  for (let start = 0; start < lines.length; start += linesPerPage) {
-    const number = pages.length + 1;
-    const pageId = objects.length + 1;
-    pages.push(pageId + ' 0 R');
-    const stream = '0.22 0.15 0.77 rg\n' + draw('tu landing.', 48, 790, 21, true) +
-      '0.10 0.13 0.23 rg\n' + draw('Propuestas de entrega', 48, 744, 25, true) +
-      lines.slice(start, start + linesPerPage).map(({ text, size, bold }, index) =>
-        draw(text, 48, 702 - index * 20, size, bold)).join('') +
-      '0.22 0.15 0.77 rg\n' + draw('Equipo de tu landing.   |   ' + number, 48, 44, 10, true);
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageId + 1} 0 R >>`,
-      `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`);
-  }
-  objects[1] = `<< /Type /Pages /Count ${pages.length} /Kids [${pages.join(' ')}] >>`;
-  let document = '%PDF-1.4\n';
-  const offsets = objects.map((object, index) => {
-    const offset = Buffer.byteLength(document);
-    document += `${index + 1} 0 obj\n${object}\nendobj\n`;
-    return String(offset).padStart(10, '0') + ' 00000 n \n';
-  });
-  const xref = Buffer.byteLength(document);
-  document += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(document);
-}
-
-module.exports = { buildProposalsPdf, sections };
+module.exports = { buildProposalsPdf };

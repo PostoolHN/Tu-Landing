@@ -197,7 +197,7 @@ function createOrder(input, manual, stripePayment) {
 }
 
 function project(row, includeFiles = false) {
-  const { files, totalCents, draft, published, adjustments, internalNote, testEmailOutbox, finalDelivery, deliveryProposals, ...details } = JSON.parse(row.payload);
+  const { files, totalCents, draft, published, adjustments, internalNote, testEmailOutbox, finalDelivery, deliveryProposals, generatedDeliveryPdf, ...details } = JSON.parse(row.payload);
   return {
     ...details, folio: 'TL-L' + String(row.id).padStart(4, '0'),
     total: new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(totalCents / 100),
@@ -512,7 +512,7 @@ function deliveryZip(entries) {
   return Buffer.concat([...local, ...central, end]);
 }
 
-function updateWorkflow(row, input, admin, uploadTicket) {
+async function updateWorkflow(row, input, admin, uploadTicket) {
   const record = JSON.parse(row.payload);
   const reject = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
   const open = ['new', 'review'].includes(record.stage);
@@ -533,9 +533,19 @@ function updateWorkflow(row, input, admin, uploadTicket) {
       reject('Completa cada propuesta solicitada con hasta 1,000 caracteres.', 400);
     }
     const { folio } = project(row);
-    const pdf = buildProposalsPdf({ folio, client: record.client, version: input.version, proposals });
+    const logos = record.finalDelivery?.logos || [];
+    if (requirements.logo && !logos.length) reject('Guarda los archivos del logo antes de generar el PDF.', 400);
+    let pdf;
+    try {
+      pdf = await buildProposalsPdf({ folio, client: record.client, version: input.version, proposals, logos });
+    } catch (error) {
+      console.error('No se pudo generar el PDF de propuestas:', error.name);
+      reject('No se pudo generar el PDF. Revisa que el logo abra correctamente o adjunta un PDF propio.', 422);
+    }
+    if (pdf.length > 3 * 1024 * 1024) reject('El PDF supera 3 MiB. Usa una imagen más ligera.', 400);
     record.deliveryProposals = proposals;
     record.finalDelivery = { ...record.finalDelivery, pdf: { name: folio + '-Propuestas.pdf', content: pdf.toString('base64') } };
+    record.generatedDeliveryPdf = true;
     delete record.deliveryQuality;
   } else if (admin && input.action === 'final-delivery-files') {
     if (record.stage !== 'approved' || record.plan === 'Shopify Inicial' || input.version !== record.published?.number) {
@@ -553,12 +563,15 @@ function updateWorkflow(row, input, admin, uploadTicket) {
       }
       return { name: file.name, content: file.content };
     }
-    const pdf = input.pdf ? validate(input.pdf, /\.pdf$/i) : record.finalDelivery?.pdf;
+    const replacesLogo = Array.isArray(input.logos) && input.logos.length > 0;
+    const pdf = input.pdf ? validate(input.pdf, /\.pdf$/i)
+      : replacesLogo && record.generatedDeliveryPdf ? undefined : record.finalDelivery?.pdf;
     if (!Array.isArray(input.logos) || input.logos.length > 3) reject('Puedes adjuntar hasta tres archivos del logo.', 400);
     const logos = input.logos.length ? input.logos.map(file => validate(file, /\.(svg|png|jpe?g|webp)$/i)) : record.finalDelivery?.logos || [];
-    if (!pdf) reject('Adjunta el PDF de entrega.', 400);
+    if (!pdf && !logos.length) reject('Adjunta el PDF o los archivos del logo.', 400);
     if (new Set(logos.map(file => file.name.toLowerCase())).size !== logos.length) reject('Usa nombres distintos para los archivos del logo.', 400);
     record.finalDelivery = { pdf, logos };
+    if (input.pdf || replacesLogo) delete record.generatedDeliveryPdf;
     delete record.deliveryQuality;
   } else if (admin && input.action === 'confirm-quality') {
     if (record.stage !== 'approved' || (!record.route && input.fallbackReady !== true) || record.published?.number !== input.version ||
@@ -720,7 +733,9 @@ function updateWorkflow(row, input, admin, uploadTicket) {
     if (typeof input.notes !== 'string' || !input.notes.trim() || input.notes.length > 4000) reject('Describe el problema encontrado.', 400);
     record.reviewIssue = { version: input.version, notes: input.notes.trim(), at: new Date().toISOString() };
   } else reject('Acción no disponible.', 400);
-  db.prepare('UPDATE orders SET payload = ? WHERE id = ?').run(JSON.stringify(record), row.id);
+  const saved = db.prepare('UPDATE orders SET payload = ? WHERE id = ? AND payload = ?')
+    .run(JSON.stringify(record), row.id, row.payload);
+  if (!saved.changes) reject('El pedido cambió mientras se guardaba. Actualiza Seguimiento e intenta de nuevo.');
   return workflowView({ ...row, payload: JSON.stringify(record) }, admin, uploadTicket);
 }
 
@@ -889,7 +904,7 @@ const server = createServer(async (request, response) => {
             !permitsRequestOrigin(request)) {
           return json(response, 403, { error: 'Solicitud no autorizada.' });
         }
-        return json(response, 200, updateWorkflow(settleDeadlines(row), input, admin, url.searchParams.get('carga') || ''));
+        return json(response, 200, await updateWorkflow(settleDeadlines(row), input, admin, url.searchParams.get('carga') || ''));
       }
       if (request.method === 'GET' && route.endsWith('/workflow')) {
         return json(response, 200, workflowView(row, admin, url.searchParams.get('carga') || ''));
@@ -914,8 +929,8 @@ const server = createServer(async (request, response) => {
         response.writeHead(200, { 'Content-Type': zip ? 'application/zip' : 'text/plain; charset=utf-8',
             'Content-Disposition': 'attachment; filename="' + (zip ? folio + '-Tu-Landing.zip' : deliveryGuideFilename) + '"',
           'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-        const files = finalDeliveryFiles(record).map((file, index) => [
-          (index === 0 ? 'Documentacion/' : 'Logo/') + file.name, Buffer.from(file.content, 'base64'),
+        const files = finalDeliveryFiles(record).map(file => [
+          (/\.pdf$/i.test(file.name) ? 'Documentacion/' : 'Logo/') + file.name, Buffer.from(file.content, 'base64'),
         ]);
         return response.end(zip ? deliveryZip([['index.html', record.published.html], [deliveryGuideFilename, guide], ...files]) : guide);
       }

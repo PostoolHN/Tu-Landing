@@ -3,7 +3,7 @@ services:
     name: tulanding-pruebas
     runtime: node
     plan: starter
-    buildCommand: node --check servidor-local.cjs
+    buildCommand: npm ci --omit=dev && node --check servidor-local.cjs
     startCommand: node servidor-local.cjs
     healthCheckPath: /healthz
     autoDeployTrigger: off
