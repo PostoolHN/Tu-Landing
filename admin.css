@@ -64,6 +64,9 @@
 #project-material-count{font-size:.8rem;color:var(--blue);font-weight:750}
 .admin-material-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;list-style:none;padding:0}
 .admin-material-grid li{min-width:0;padding:8px;border-radius:9px;background:#f8f6ff}
+.admin-material-grid>.admin-material-group{grid-column:1/-1;background:transparent;padding:0}
+.admin-material-group h4{margin:4px 0 6px;font-size:.9rem;overflow-wrap:anywhere}
+.admin-material-group>.admin-material-grid{margin:0}
 .admin-material-grid img{display:block;width:100%;aspect-ratio:5/3;object-fit:cover;border-radius:6px;margin-bottom:6px}
 .admin-material-grid small,.admin-material-grid a,.admin-material-grid strong{display:block;overflow-wrap:anywhere}
 .admin-material-grid small{color:#505978}

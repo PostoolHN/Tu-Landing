@@ -175,13 +175,14 @@ function render(data) {
   byId('client-review-title').textContent = pendingAdjustments ? 'Tu propuesta se está actualizando' : 'Revisa tu propuesta';
   if (!adminView) byId('published').textContent = pendingAdjustments ? 'Ver versión actual' : 'Ver propuesta';
   if (!data.canRequestChanges) byId('client-adjustments').setAttribute('aria-expanded', 'false');
-  const fileItems = data.files.map(({ name, index }) => {
+  const fileItems = data.files.map(({ name, label, index }) => {
     const item = document.createElement('li');
     if (adminView) {
       const link = document.createElement('a');
       link.dataset.workflowFocus = 'file:' + index;
       link.textContent = name;
       link.href = workflowUrl('/file', { index });
+      if (label) item.append(label + ' · ');
       item.append(link);
     } else item.textContent = name;
     return item;

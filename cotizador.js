@@ -21,7 +21,7 @@ const channelFields = [
   ['formEmail', 'Correo privado donde recibirás los mensajes del formulario', 'email'],
 ];
 const styles = ['Minimalista', 'Elegante o de lujo', 'Corporativo', 'Cálido', 'Moderno', 'Llamativo', 'Quiero una sugerencia'];
-const state = { goal: '', count: 0, selected: [], sectionContent: new Map(),
+const state = { goal: '', count: 0, selected: [], sectionContent: new Map(), sectionImages: new Map(),
   channels: [], extraContactPage: false, details: {}, files: {} };
 const form = document.querySelector('#wizard');
 const question = document.querySelector('#question');
@@ -140,9 +140,27 @@ function sectionCopyFields() {
   return ['Portada', ...state.selected];
 }
 
+function sectionLabel(name, index) {
+  return 'Sección ' + (index + 1) + ' (' + name + ')';
+}
+
+function sectionImageGroups() {
+  return sectionCopyFields().flatMap((name, index) => {
+    const files = state.sectionImages.get(name);
+    return files?.length ? [[sectionLabel(name, index), files]] : [];
+  });
+}
+
+function materialGroups() {
+  const labels = { 'logo-detalle': 'Logo', archivos: 'Material adicional', contenido: 'Documentos generales',
+    imagenesGenerales: 'Imágenes generales', privacyNotice: 'Aviso de privacidad', dataPolicy: 'Política de uso de datos' };
+  return [...Object.entries(state.files).filter(([, files]) => files.length).map(([key, files]) => [labels[key] || key, files]),
+    ...sectionImageGroups()];
+}
+
 function sectionCopy() {
   return sectionCopyFields().map((name, index) => [
-    'Sección ' + (index + 1) + ' (' + name + ')', state.sectionContent.get(name),
+    sectionLabel(name, index), state.sectionContent.get(name),
   ]).filter(([, value]) => value?.trim());
 }
 
@@ -239,7 +257,8 @@ function summary() {
         logo: () => attachmentPreviews(state.files['logo-detalle']),
         paleta: () => palettePreview(state.details['paleta-detalle'], state.details['paleta-secundario'], state.details['paleta-otros']),
       }[key]()]),
-      ['Archivos de contenido', attachmentPreviews(state.files.contenido)],
+      ['Imágenes generales', attachmentPreviews(state.files.imagenesGenerales)],
+      ['Documentos generales', attachmentPreviews(state.files.contenido)],
       ['Propuestas adicionales', missingBrandItems().map(([, text]) => text).join(' · ') || 'Dominio, logo y paleta listos']]],
     ['Objetivo y contacto', [['Objetivo', [presentationGoal, state.goal].filter(Boolean).join(' · ')], ['Contacto incluido', 'Datos y enlaces al final de la landing'], ['Ubicación de la acción', state.extraContactPage ? (contactPageTypes[state.goal] || 'Página de contacto') : 'En la misma landing'], ['Medios', state.channels.join(', ')],
       ...channelFields.flatMap(([key, label], index) => state.channels.includes(channels[index]) ? [[label, state.details[key]]] : []),
@@ -258,7 +277,8 @@ function summary() {
     ]]] : []),
     ['Contenido de las secciones', [['Secciones elegidas', sectionStructure()], ['Idea general', state.details.materials],
       ...(state.details.referencia ? [['Página de referencia', state.details.referencia]] : []),
-      ...sectionCopy()]],
+      ...sectionCopy(),
+      ...sectionImageGroups().map(([label, files]) => ['Imágenes · ' + label, attachmentPreviews(files)])]],
   ], true);
   const commitments = document.createElement('div');
   commitments.className = 'quote-commitments';
@@ -482,25 +502,45 @@ function render() {
         <span class="section-character-count" aria-hidden="true">${(state.details.materials || '').length}/1600</span>
       </label>
       <label class="field">Página de referencia (opcional)<small class="quote-idea-hint">Escribe el enlace o el nombre de una página que te guste.</small><input name="referencia" type="text" maxlength="500" placeholder="Por ejemplo, https://ejemplo.mx"></label>
-      <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Adjunta fotos y documentos de tu proyecto (opcional)</span><small>Si tienes un manual de marca, adjúntalo aquí en PDF junto con el contenido que quieras compartir.</small><input type="file" name="contenido" accept="image/*,.pdf,.docx,.txt" multiple></label>
-      <p class="help section-copy-note"><strong>Contenido de las secciones elegidas.</strong> Si ya tienes texto para publicar, escríbelo aquí. Puedes usar hasta ${sectionTextLimit} caracteres por sección.</p>` +
+      <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Imágenes generales (opcional)</span><small>Sube aquí las fotos que pueden usarse en varias secciones o que todavía no tienen un lugar definido.</small><input type="file" name="imagenesGenerales" accept="image/*" multiple></label>
+      <label class="field quote-upload">Documentos generales (opcional)<small>Adjunta tu manual de marca en PDF u otros documentos que quieras compartir.</small><input type="file" name="contenido" accept=".pdf,.doc,.docx,.txt" multiple></label>
+      <p class="help section-copy-note"><strong>Contenido de las secciones elegidas.</strong> Puedes escribir hasta ${sectionTextLimit} caracteres por sección y adjuntar las fotos que quieras publicar ahí. Si ya asignaste una foto a una sección, puedes dejarla fuera de las imágenes generales.</p>` +
       sectionCopyFields().map((section, index) =>
-        `<label class="field section-content-field"><span data-section-title></span>
-          <textarea rows="3" maxlength="${sectionTextLimit}" name="section-${index}" data-section-index="${index}" placeholder="Escribe el texto que quieres publicar en esta sección."></textarea>
-          <span class="section-character-count" aria-hidden="true">${(state.sectionContent.get(section) || '').length}/${sectionTextLimit}</span>
-        </label>`).join('');
+        `<fieldset class="quote-section-material">
+          <legend data-section-title></legend>
+          <label class="field section-content-field">Texto de la sección
+            <textarea rows="3" maxlength="${sectionTextLimit}" name="section-${index}" data-section-index="${index}" placeholder="Escribe el texto que quieres publicar en esta sección."></textarea>
+            <span class="section-character-count" aria-hidden="true">${(state.sectionContent.get(section) || '').length}/${sectionTextLimit}</span>
+          </label>
+          <label class="field quote-section-images">Agregar imágenes a esta sección (opcional)
+            <input type="file" name="section-images-${index}" data-section-images="${index}" accept="image/*" multiple>
+          </label>
+          <button type="button" class="secondary quote-clear-images" data-clear-section-images="${index}" hidden>Quitar todas las imágenes de esta sección</button>
+        </fieldset>`).join('');
     for (const input of question.querySelectorAll('[name]')) {
       if (input.type === 'radio') input.checked = state.details[input.name] === input.value;
       else if (input.type === 'file') {
         const transfer = new DataTransfer();
-        for (const file of state.files[input.name] || []) transfer.items.add(file);
+        const imageIndex = input.dataset.sectionImages;
+        const files = imageIndex === undefined ? state.files[input.name] :
+          state.sectionImages.get(sectionCopyFields()[Number(imageIndex)]);
+        for (const file of files || []) transfer.items.add(file);
         input.files = transfer.files;
+        if (imageIndex !== undefined) input.closest('fieldset').querySelector('[data-clear-section-images]').hidden = !files?.length;
       } else if (input.hasAttribute('data-section-index')) {
         const index = Number(input.dataset.sectionIndex);
         const name = sectionCopyFields()[index];
-        input.previousElementSibling.textContent = 'Sección ' + (index + 1) + ' (' + name + ')';
+        input.closest('fieldset').querySelector('[data-section-title]').textContent = sectionLabel(name, index);
         input.value = state.sectionContent.get(name) || '';
       } else if (input.type !== 'checkbox') input.value = state.details[input.name] || '';
+    }
+    for (const button of question.querySelectorAll('[data-clear-section-images]')) {
+      button.addEventListener('click', () => {
+        const input = button.closest('fieldset').querySelector('[data-section-images]');
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+      });
     }
     updateBrandFields(question, state.details);
     for (const input of question.querySelectorAll('textarea, input:not([type=file], [type=color]), select')) {
@@ -553,7 +593,13 @@ form.addEventListener('input', event => {
   if (step === 3) {
     if (handlePaletteInput(event.target)) return;
     if (event.target.type === 'file') {
-      state.files[name] = [...event.target.files];
+      const files = [...event.target.files];
+      const index = event.target.dataset.sectionImages;
+      if (index === undefined) state.files[name] = files;
+      else {
+        state.sectionImages.set(sectionCopyFields()[Number(index)], files);
+        event.target.closest('fieldset').querySelector('[data-clear-section-images]').hidden = !files.length;
+      }
       return;
     }
     const isSectionText = name.startsWith('section-');
@@ -598,6 +644,14 @@ form.addEventListener('submit', event => {
     showQuoteError('Elige o agrega todas las secciones adicionales antes de continuar.',
       question.querySelector('[name=section]:not(:checked)') || question.querySelector('[name=customSection]'));
     return;
+  }
+  if (step === 3) {
+    const files = materialGroups().flatMap(([, attached]) => attached);
+    if (files.length > 50 || files.reduce((sum, file) => sum + file.size, 0) > 20 * 1024 * 1024) {
+      showQuoteError('Puedes adjuntar hasta 50 archivos y 20 MiB en total. Quita o comprime algunos archivos para continuar.',
+        question.querySelector('[name=imagenesGenerales]'));
+      return;
+    }
   }
   moveTo(step + 1);
 });
@@ -645,9 +699,7 @@ if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(
   pricing: quote().pricing,
   proposalWindow: quote().delivery + ' desde la confirmación del pago',
   sectionCopy: sectionCopy(),
-  materialFiles: Object.entries(state.files).flatMap(([key, files]) => Array.from(files || [], file => ({
-    file, label: key === 'logo-detalle' ? 'Logo' : key === 'archivos' ? 'Material adicional' : key
-  }))),
+  materialFiles: materialGroups().flatMap(([label, files]) => files.map(file => ({ file, label }))),
   quoteDetails: [
     ['Objetivo', state.goal || presentationGoal], ['Secciones', String(state.count)],
     ['Ubicación de la acción', state.extraContactPage ? (contactPageTypes[state.goal] || 'Página de contacto') : 'En la misma landing'],
@@ -668,6 +720,6 @@ if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(
       ['Datos y finalidades', state.details.privacyUsage],
     ] : []),
     ...sectionCopy(),
-    ...Object.entries(state.files).map(([name, files]) => ['Adjuntos · ' + name, Array.from(files || [], file => file.name).join(', ')])
+    ...materialGroups().map(([label, files]) => ['Adjuntos · ' + label, files.map(file => file.name).join(', ')])
   ]
 }));

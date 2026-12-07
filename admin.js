@@ -1266,25 +1266,33 @@ async function renderMaterials(project) {
       fileLoadFailed = true;
     }
   }
-  for (const { name, label, src, preview = true } of materials) {
-    const item = document.createElement('li');
-    if (src && preview) {
-      const image = document.createElement('img');
-      image.src = src;
-      image.alt = '';
-      image.loading = 'lazy';
-      item.append(image);
-    }
-    const category = document.createElement('small');
+  for (const [label, files] of Map.groupBy(materials, file => file.label || 'Otros materiales')) {
+    const group = document.createElement('li');
+    group.className = 'admin-material-group';
+    const category = document.createElement('h4');
     category.textContent = label;
-    const filename = document.createElement(src ? 'a' : 'strong');
-    filename.textContent = name;
-    if (src) {
-      filename.href = src;
-      filename.download = name;
+    const entries = document.createElement('ul');
+    entries.className = 'admin-material-grid';
+    for (const { name, src, preview = true } of files) {
+      const item = document.createElement('li');
+      if (src && preview) {
+        const image = document.createElement('img');
+        image.src = src;
+        image.alt = '';
+        image.loading = 'lazy';
+        item.append(image);
+      }
+      const filename = document.createElement(src ? 'a' : 'strong');
+      filename.textContent = name;
+      if (src) {
+        filename.href = src;
+        filename.download = name;
+      }
+      item.append(filename);
+      entries.append(item);
     }
-    item.append(category, filename);
-    list.append(item);
+    group.append(category, entries);
+    list.append(group);
   }
   document.querySelector('#project-material-count').textContent = materials.length + (materials.length === 1 ? ' archivo' : ' archivos');
   list.hidden = !materials.length;
