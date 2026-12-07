@@ -281,8 +281,9 @@ function workflowView(row, admin, uploadTicket = '') {
   const { files, client, plan, stage, route, published, draft, adjustments, uploadOpen, approvedAt, deliveredAt, publicationDomain, publicationUrl, supportSubmissions = [] } = record;
   const { folio } = project(row);
   const supportUntil = record.supportUntil || (deliveredAt && supportDeadline(new Date(deliveredAt)));
-  const canApprove = Boolean(published && stage === 'review' &&
-    !adjustments?.some(item => item.version === published.number) && !reviewIssueOpen(record));
+  const adjustmentsPending = Boolean(published && stage === 'review' &&
+    adjustments?.some(item => item.version === published.number));
+  const canApprove = Boolean(published && stage === 'review' && !adjustmentsPending && !reviewIssueOpen(record));
   const canRequestChanges = canApprove && (adjustments?.length || 0) < (plan === 'Shopify Inicial' ? 2 : 1);
   const links = admin ? { access: row.access_key, projectCode: shortProjectCode(row.access_key), draft: draft?.number, adjustment: adjustments?.at(-1),
     uploadTicket: uploadOpen ? record.uploadTicket : undefined,
@@ -304,7 +305,7 @@ function workflowView(row, admin, uploadTicket = '') {
     approvalMethod: record.approvalMethod, deliveryFallbackAt: record.deliveryFallbackAt,
     proposalSentAt: record.proposalSentAt, reviewRoundsUsed: adjustments?.length || 0,
     reviewDueAt: reviewSchedule(record)?.dueAt, deliveryDueAt: deliverySchedule(record)?.dueAt,
-    canApprove, canRequestChanges, canReportIssue: canApprove && !canRequestChanges,
+    canApprove, canRequestChanges, adjustmentsPending, canReportIssue: canApprove && !canRequestChanges,
     reviewIssuePending: reviewIssueOpen(record),
     supportUntil, supportOpen: supportAvailable(stage, supportUntil), supportSubmissions, shopify: shopifyTransfer(record),
     finalDeliveryRequirements: admin ? finalDeliveryRequirements(record) : undefined,

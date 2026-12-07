@@ -273,11 +273,15 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     await publish(a, first);
     await request(clientPath(b, '/preview'), { status: 404 });
     await clientAction(a, 'delivery-route', { route: 'self' });
-    await clientAction(a, 'adjustments', { version: 1, notes: 'Usar el título revisado.' });
+    const pending = await clientAction(a, 'adjustments', { version: 1, notes: 'Usar el título revisado.' });
+    assert.equal(pending.adjustmentsPending, true);
+    assert.equal(pending.canRequestChanges, false);
     await clientAction(a, 'approve', { version: 1 }, 409);
     const draft = await adminAction(a, 'draft', { html: second });
+    assert.equal((await (await request(clientPath(a))).json()).adjustmentsPending, true);
     assert.equal(await (await request(clientPath(a, '/preview'))).text(), first);
     await adminAction(a, 'publish', { version: draft.draft });
+    assert.equal((await (await request(clientPath(a))).json()).adjustmentsPending, false);
     assert.equal(await (await request(clientPath(a, '/preview'))).text(), second);
     const approved = await clientAction(a, 'approve', { version: 2 });
     assert.equal(approved.route, 'self');

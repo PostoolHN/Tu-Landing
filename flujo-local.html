@@ -74,8 +74,16 @@
     <p id="published-row"><a id="published" target="_blank" rel="noopener" hidden>Ver propuesta enviada ↗</a></p>
     <section id="client-review-actions" class="client-review-actions" aria-labelledby="client-review-title" hidden>
       <h2 id="client-review-title">Revisa tu propuesta</h2>
-      <div id="client-review-buttons" class="client-review-buttons"></div>
-      <details id="client-adjustments" hidden><summary>Pedir ajustes</summary></details>
+      <div id="client-adjustments-pending" class="client-adjustments-pending" tabindex="-1" hidden>
+        <div class="client-adjustments-check" aria-hidden="true">✓</div>
+        <div>
+          <strong>Ajustes enviados</strong>
+          <p>El equipo de Tu Landing está preparando una nueva versión con tus ajustes. Mientras tanto, puedes seguir revisando la versión actual de tu proyecto.</p>
+        </div>
+      </div>
+      <div id="client-review-buttons" class="client-review-buttons">
+        <button id="client-adjustments" type="button" aria-controls="adjust-form" aria-expanded="false" hidden>Pedir ajustes</button>
+      </div>
     </section>
     <details id="client-start-guide" hidden>
       <summary>Guía de revisión y entrega</summary>
@@ -163,6 +171,7 @@
       <button>Enviar archivos</button>
     </form>
     <form id="adjust-form" hidden>
+      <h3>¿Qué te gustaría ajustar?</h3>
       <label class="field">Describe tus ajustes<textarea name="notes" maxlength="4000" rows="5" required></textarea></label>
       <button>Enviar mi ronda de ajustes</button>
     </form>

@@ -11,9 +11,9 @@ byId('project-access-back').hidden = adminView;
 document.body.classList.toggle('admin-workspace-page', adminView);
 if (!adminView) {
   document.body.classList.add('client-workspace-page');
-  byId('client-review-buttons').append(byId('published'));
+  byId('client-review-buttons').prepend(byId('published'));
   byId('client-review-buttons').after(byId('delivery-route'), byId('approve'));
-  byId('client-adjustments').append(byId('adjust-form'));
+  byId('approve').after(byId('adjust-form'));
   byId('client-review-actions').append(byId('issue-panel'), byId('issue-pending'));
   byId('published-row').hidden = true;
   const published = byId('published');
@@ -166,6 +166,11 @@ function render(data) {
     requestAnimationFrame(() => byId('client-review-actions').scrollIntoView());
   }
   byId('client-adjustments').hidden = adminView || !data.canRequestChanges;
+  const pendingAdjustments = !adminView && data.adjustmentsPending;
+  byId('client-adjustments-pending').hidden = !pendingAdjustments;
+  byId('client-review-title').textContent = pendingAdjustments ? 'Tu propuesta se está actualizando' : 'Revisa tu propuesta';
+  if (!adminView) byId('published').textContent = pendingAdjustments ? 'Ver versión actual' : 'Ver propuesta';
+  if (!data.canRequestChanges) byId('client-adjustments').setAttribute('aria-expanded', 'false');
   const fileItems = data.files.map(({ name, index }) => {
     const item = document.createElement('li');
     if (adminView) {
@@ -185,7 +190,8 @@ function render(data) {
   byId('upload-closed').hidden = adminView || !params.has('carga') || data.uploadOpen;
   byId('upload-request-description').textContent = data.uploadRequest?.description || '';
   byId('upload-request-description').hidden = !data.uploadRequest?.description;
-  byId('adjust-form').hidden = adminView || !data.canRequestChanges;
+  byId('adjust-form').hidden = adminView || !data.canRequestChanges ||
+    byId('client-adjustments').getAttribute('aria-expanded') !== 'true';
   byId('issue-panel').hidden = adminView || !data.canReportIssue;
   byId('issue-pending').hidden = adminView || !data.reviewIssuePending;
   if (!adminView) return;
@@ -484,6 +490,10 @@ async function perform(makePayload, success, quiet = false, feedback = statusLin
 }
 
 function restoreWorkflowFocus(previous, fallback, action) {
+  if (action === 'adjustments' && !byId('client-adjustments-pending').hidden) {
+    byId('client-adjustments-pending').focus();
+    return;
+  }
   if (!previous || previous === document.body) return;
   const usable = element => element?.isConnected && !element.disabled && element.getClientRects().length > 0;
   if (usable(previous)) return;
@@ -586,6 +596,14 @@ bindForm('draft-form', async form => {
 bindForm('upload-form', async form => ({ action: 'files', files: await Promise.all([...form.elements.attachments.files].map(encode)) }), 'Archivos recibidos por Tu Landing.');
 bindForm('support-upload', async form => ({ action: 'support-files', notes: form.elements.notes.value,
   files: await Promise.all([...form.elements.attachments.files].map(encode)) }), 'Contenido recibido en soporte.');
+byId('client-adjustments').addEventListener('click', event => {
+  const button = event.currentTarget;
+  const form = byId('adjust-form');
+  const expand = form.hidden;
+  button.setAttribute('aria-expanded', String(expand));
+  form.hidden = !expand;
+  if (expand) form.elements.notes.focus();
+});
 bindForm('adjust-form', form => ({ action: 'adjustments', version: workflow.published, notes: form.elements.notes.value }), 'Ajustes recibidos por Tu Landing.');
 bindForm('issue-form', form => ({ action: 'report-issue', version: workflow.published, notes: form.elements.notes.value }), 'Reporte recibido por Tu Landing.');
 byId('publication-domain').onsubmit = event => {

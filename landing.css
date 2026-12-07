@@ -847,7 +847,13 @@
   font-weight:750;
 }
 .client-review-actions details{margin-top:16px;padding-top:14px;border-top:1px solid #e7e2fb}
-.client-review-actions details form{margin-top:14px}
+.client-review-buttons #client-adjustments:not([hidden]){min-height:44px;padding:10px 16px;border:1px solid #d9d0fb;border-radius:10px;background:#f2eeff;color:var(--blue);font-weight:750;box-shadow:none}
+.client-review-buttons #client-adjustments:hover{background:#e8e0ff}
+.client-review-actions #adjust-form{margin-top:16px;padding:16px;border:1px solid #e7e2fb;border-radius:12px;background:#faf8ff}
+.client-review-actions #adjust-form h3{margin:0 0 12px;font-size:1rem}
+.client-adjustments-pending:not([hidden]){display:flex;gap:12px;align-items:flex-start;margin-bottom:16px;padding:14px;border:1px solid #bce1cb;border-radius:12px;background:#f1faf5;color:#194a33}
+.client-adjustments-check{flex:0 0 28px;display:grid;place-items:center;height:28px;border-radius:50%;background:#d9f1e2;font-weight:800}
+.client-adjustments-pending p{margin:4px 0 0;color:inherit}
 .client-review-actions textarea{resize:none}
 .client-workspace-page #refresh{margin-block:16px;font-size:.875rem}
 #client-proposal-preview[open]{box-sizing:border-box;display:grid;grid-template-rows:auto minmax(0,1fr);width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0}
