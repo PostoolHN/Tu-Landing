@@ -365,12 +365,18 @@ function render(data) {
   byId('draft-preview').hidden = !data.draft;
   byId('draft-preview').href = workflowUrl('/preview', { draft: 1 });
   byId('publish').hidden = approved || !data.draft;
+  byId('shopify-scope-review').hidden = data.plan !== 'Shopify Inicial' || Boolean(data.published) || byId('publish').hidden;
+  byId('shopify-scope-request').textContent = data.shopifyIntegrationRequest
+    ? 'Solicitud del cliente · ' + data.shopifyIntegrationRequest.name + ' — ' + data.shopifyIntegrationRequest.details
+    : 'Consulta el pedido antes de enviar si el cliente pidió alguna función adicional.';
   byId('proposal-reference-check').hidden = byId('publish').hidden;
   byId('publish').textContent = data.published ? 'Enviar versión revisada' : 'Enviar propuesta';
 }
 
 function renderClientOrder(data, approved, delivered, awaitingMaterials) {
   byId('client-workspace').hidden = false;
+  byId('client-shopify-scope-note').hidden = !data.shopifyScopeNote;
+  byId('client-shopify-scope-note').textContent = data.shopifyScopeNote ? 'Alcance de tu tienda · ' + data.shopifyScopeNote : '';
   const stage = byId('client-current-stage');
   stage.classList.toggle('client-stage-complete', delivered);
   byId('client-stage-title').textContent = delivered ? 'Proyecto entregado'
@@ -704,7 +710,19 @@ byId('shopify-deliver').onclick = () => {
 bindForm('request-files-form', form => ({ action: 'request-files', description: form.elements.description.value }),
   'Liga de carga habilitada. Ya puedes revisar el correo de prueba.');
 byId('confirm-files').onclick = () => perform(() => ({ action: 'confirm-files' }), 'Materiales completos registrados.');
-byId('publish').onclick = () => perform(() => ({ action: 'publish', version: workflow.draft }), 'Archivos verificados. Versión habilitada en Mi proyecto.');
+byId('publish').onclick = () => {
+  const note = byId('shopify-scope-note');
+  const firstShopifyProposal = workflow.plan === 'Shopify Inicial' && !workflow.published;
+  note.required = firstShopifyProposal && Boolean(workflow.shopifyIntegrationRequest);
+  if (note.required && !note.value.trim()) {
+    note.value = '';
+    note.reportValidity();
+    return;
+  }
+  perform(() => ({ action: 'publish', version: workflow.draft,
+    ...(firstShopifyProposal && { shopifyScopeNote: note.value.trim() }),
+  }), 'Archivos verificados. Versión habilitada en Mi proyecto.');
+};
 byId('confirm-delivery').onclick = () => {
   confirmWorkflow('¿Habilitar el ZIP y la guía de la versión aprobada en Mi proyecto?',
     { action: 'confirm-delivery', version: workflow.published }, 'Entrega confirmada. El cliente ya puede descargar sus archivos.');

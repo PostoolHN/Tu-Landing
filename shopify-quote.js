@@ -170,8 +170,11 @@ function shopifyScope() {
     products: Number(fields.productosPrevistos.value), collections: Number(fields.coleccionesPrevistas.value),
     type: fields.tipo.value, market: fields.mercado.value, shipping: fields.envios.value,
     payments: paymentChoices.filter(input => input.checked).map(input => input.value),
-    integration: fields.extra.value, integrationTiming: fields.integracionMomento.value,
-    integrationName: fields.integracionNombre.value.trim(), integrationDetails: fields.integracionDetalle.value.trim(),
+    integration: fields.extra.value,
+    ...(fields.extra.value === 'integracion' && {
+      integrationTiming: fields.integracionMomento.value,
+      integrationName: fields.integracionNombre.value.trim(), integrationDetails: fields.integracionDetalle.value.trim(),
+    }),
     acceptPending: fields.acceptPending.checked,
   };
 }
@@ -264,7 +267,7 @@ function renderSummary() {
       ['Pagos', paymentLabels.join(', ')], ['Envíos', shopOptions.envios[fields.envios.value]],
       ...(fields.proveedorEnvios.value.trim() ? [['Proveedor de envíos', fields.proveedorEnvios.value.trim()]] : []),
       ['Integración', shopOptions.extra[fields.extra.value]],
-      ...(fields.extra.value === 'integracion' ? [['App', fields.integracionNombre.value.trim()], ['Qué necesitas que haga', fields.integracionDetalle.value.trim()]] : []),
+      ...(fields.extra.value === 'integracion' ? [['App o servicio', fields.integracionNombre.value.trim()], ['Qué necesitas que haga', fields.integracionDetalle.value.trim()], ['Compatibilidad', 'Por revisar en la primera propuesta']] : []),
       ['Detalles de operación', fields.operacionDetalle.value || 'Sin detalle adicional'], ['Costos externos', 'El cliente cubre licencias, suscripciones y cargos de uso de los servicios que contrate']]],
     ['Marca y materiales', [['Estilo', shopOptions.estilo[fields.estilo.value]], ...brandQuestions.map(([name, title]) =>
       [title, fields[name].value !== 'Sí' ? 'No · podemos proponerte ideas' : {
@@ -374,10 +377,12 @@ csvDownload.addEventListener('click', () => {
 });
 form.addEventListener('submit', event => {
   event.preventDefault();
-  if (current === 0 && shopifyScopeReasons(shopifyScope(), catalog).length) return;
+  if (current <= 2 && shopifyScopeReasons(shopifyScope(), catalog).length) {
+    document.querySelector('#shop-special-quote a').focus();
+    return;
+  }
   if (current === 1) {
     if (!catalog) return;
-    if (shopifyScopeReasons(shopifyScope(), catalog).length) return;
     if (Number(fields.productosPrevistos.value) !== catalog.products || Number(fields.coleccionesPrevistas.value) !== catalog.collections) {
       catalogStatus.textContent = 'Las cantidades del formulario y del Excel son distintas. Usa las cantidades del Excel o corrige el archivo.';
       document.querySelector('#use-catalog-count').focus();
@@ -391,7 +396,6 @@ form.addEventListener('submit', event => {
     paymentChoices[0].focus();
     return;
   }
-  if (current === 2 && shopifyScopeReasons(shopifyScope(), catalog).length) return;
   if (current === 3 && syncShopifyChecklist()) {
     fields.archivos.reportValidity();
     return;
@@ -475,6 +479,7 @@ const shopifyPaymentOrder = () => ({
       ['Material pendiente al confirmar el alcance', pendingProducts().join(' · ')],
     ] : []),
     ...[...form.querySelectorAll('input[name],select[name],textarea[name]')].flatMap(field => {
+      if (field.disabled || field.closest('#shop-custom-variants[disabled], #shop-pending-content[hidden]')) return [];
     if (['marca', 'correo'].includes(field.name)) return [];
     if (['checkbox', 'radio'].includes(field.type) && !field.checked) return [];
     const value = field.type === 'file' ? Array.from(field.files, file => file.name).join(', ') : field.value;

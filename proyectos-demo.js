@@ -489,6 +489,13 @@ async function renderServerEmailPreview(type) {
       action.href = entryLink('client-review-actions');
       const shopify = project.plan === 'Shopify Inicial';
       if (type === 'propuesta') {
+        const firstEmail = project.testEmails?.find(email => email.template === 'propuesta');
+        if (firstEmail) subject.querySelector('strong').textContent = firstEmail.subject;
+        if (firstEmail?.shopifyScopeNote) {
+          const note = card.querySelector('#shopify-email-scope-note');
+          note.textContent = 'Alcance de tu tienda · ' + firstEmail.shopifyScopeNote;
+          note.hidden = false;
+        }
         set('#shopify-intro', shopify
           ? 'Tu tienda Shopify ya está lista. Revisa la versión publicada y entra a Mi proyecto para aprobarla o pedir cambios en una de tus dos rondas incluidas.'
           : 'Tu landing ya está lista. Revisa la versión publicada y entra a Mi proyecto para aprobarla o pedir hasta cinco cambios en tu ronda incluida.');

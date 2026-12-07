@@ -28,6 +28,7 @@ async function sendTestEmail(config, folio, email, transport = fetch) {
   const text = [
     'Aviso de prueba de Tu Landing.',
     'Folio ' + folio + ' · ' + email.subject + '.',
+    email.shopifyScopeNote ? 'Alcance de tu tienda: ' + email.shopifyScopeNote : null,
     accessDeadline ? 'Mi proyecto y sus descargas estarán disponibles hasta el ' + accessDeadline +
       ' (hora del centro de México). Guarda tus archivos antes del cierre. Si necesitas ayuda después, escribe a equipo@tulanding.mx con tu folio.' : null,
     project && email.projectCode && ['pago', 'propuesta'].includes(email.template)

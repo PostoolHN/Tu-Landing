@@ -34,6 +34,11 @@ test('Shopify concilia el catálogo procesado y bloquea el pago cuando el alcanc
   quote.shopifyScope.integration = 'integracion';
   quote.shopifyScope.integrationTiming = 'indispensable';
   assert.throws(() => validateShopifyQuote(quote), /antes de la transferencia/);
+  quote.shopifyScope.integrationTiming = 'despues';
+  assert.throws(() => validateShopifyQuote(quote), /Indica la app/);
+  quote.shopifyScope.integrationName = 'Reseñas QA';
+  quote.shopifyScope.integrationDetails = 'Mostrar reseñas en las fichas';
+  assert.doesNotThrow(() => validateShopifyQuote(quote));
   assert.throws(() => validateShopifyQuote({ ...quote, files: quote.files.slice(1) }), /Adjunta el Excel válido/);
 });
 
@@ -515,6 +520,30 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const zipB = Buffer.from(await (await request(clientPath(b, '/zip'))).arrayBuffer());
     assert.ok(zipB.includes(Buffer.from(independent)));
     assert.ok(!zipB.includes(Buffer.from(second)));
+  });
+
+  await t.test('Shopify avisa en la primera propuesta qué queda fuera de alcance', async () => {
+    const order = await (await request('/api/demo/payments', {
+      body: { ...fixture('Shopify Inicial', 'Shopify Integración QA'), shopifyScope: {
+        integration: 'integracion', integrationName: 'Inventario QA', integrationDetails: 'Sincronizar el catálogo',
+      } }, status: 201,
+    })).json();
+    const draft = await adminAction(order, 'draft', { html: first });
+    assert.equal(draft.shopifyIntegrationRequest.name, 'Inventario QA');
+    assert.equal((await request(clientPath(order)).then(res => res.json())).shopifyIntegrationRequest, undefined);
+    await adminAction(order, 'publish', { version: draft.draft }, 400);
+    const note = 'La tienda incluye su catálogo inicial. La sincronización de inventario requiere una cotización adicional.';
+    const published = await adminAction(order, 'publish', { version: draft.draft, shopifyScopeNote: note });
+    assert.equal(published.testEmails.find(mail => mail.template === 'propuesta').shopifyScopeNote, note);
+    assert.equal((await request(clientPath(order)).then(res => res.json())).shopifyScopeNote, note);
+    const mail = published.testEmails.find(item => item.template === 'propuesta');
+    const config = { apiKey: 'qa', from: 'qa@example.com' };
+    await sendTestEmail(config, order.folio, { ...mail, delivery: { id: 'qa', to: 'qa@example.com' } }, async (_, req) => {
+      const outgoing = JSON.parse(req.body);
+      assert.ok(outgoing.text.includes(note));
+      assert.ok(outgoing.subject.includes('Shopify'));
+      return Response.json({ id: 'qa' });
+    });
   });
 
   await t.test('Shopify pausa por vencimiento, registra reenvío y entrega tras aceptación', async () => {

@@ -209,6 +209,12 @@ function createOrder(input, manual, stripePayment) {
     quoteDetails: Array.isArray(input.quoteDetails) ? input.quoteDetails : [],
     sectionCopy: Array.isArray(input.sectionCopy) ? input.sectionCopy : [],
     files,
+    ...(plan === 'Shopify Inicial' && input.shopifyScope?.integration === 'integracion' && {
+      shopifyIntegrationRequest: {
+        name: String(input.shopifyScope.integrationName || '').trim().slice(0, 120),
+        details: String(input.shopifyScope.integrationDetails || '').trim().slice(0, 600),
+      },
+    }),
   };
   queueTestEmail(payload, 'payment', 'pago', manual ? 'Registramos tu pago' : 'Confirmamos tu pago', { at: registeredAt });
   const accessKey = randomBytes(24).toString('base64url');
@@ -409,6 +415,7 @@ function workflowView(row, admin, uploadTicket = '') {
     materialsRegisteredAt: record.materialsRegisteredAt,
     payment: { total: project(row).total, paymentSource: record.paymentSource, proposalWindow: record.proposalWindow, paidAt: record.paidAt },
     quoteDetails: record.quoteDetails,
+    shopifyIntegrationRequest: record.shopifyIntegrationRequest,
     sectionCopy: record.sectionCopy,
     deliveryQuality: deliveryQualityCurrent(record),
     deadlineNotices: Object.values(record.deadlineNotices || {}),
@@ -419,7 +426,7 @@ function workflowView(row, admin, uploadTicket = '') {
     reviewIssue: record.reviewIssue }
     : {};
   return { folio, client, plan, stage, route, approvedAt, deliveredAt, projectAccessUntil: record.projectAccessUntil,
-    publicationDomain, publicationUrl, published: published?.number,
+    publicationDomain, publicationUrl, published: published?.number, shopifyScopeNote: record.shopifyScopeNote,
     uploadOpen: Boolean(admin ? uploadOpen : canUploadMaterials(record, uploadTicket)),
     uploadRequest: (admin ? uploadOpen : canUploadMaterials(record, uploadTicket)) ? record.uploadRequest : undefined,
     approvalMethod: record.approvalMethod, deliveryFallbackAt: record.deliveryFallbackAt,
@@ -827,11 +834,18 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     if (record.paymentSource === 'external' && record.plan === 'Esencial' && !record.materialsRegisteredAt) {
       reject('Confirma primero los materiales completos.');
     }
+    const firstShopifyProposal = record.plan === 'Shopify Inicial' && !record.published;
+    const shopifyScopeNote = firstShopifyProposal && typeof input.shopifyScopeNote === 'string' ? input.shopifyScopeNote.trim() : '';
+    if ((firstShopifyProposal && record.shopifyIntegrationRequest && !shopifyScopeNote) || shopifyScopeNote.length > 600) {
+      reject('Indica qué se incluye o qué queda fuera de la integración solicitada, en hasta 600 caracteres.', 400);
+    }
+    if (shopifyScopeNote) reviewReferences(shopifyScopeNote);
     const html = cleanProjectHtml(record.draft.html);
     reviewReferences(html);
     const correction = reviewIssueOpen(record);
     const revised = Boolean(record.published);
     record.published = { ...record.draft, html, sentAt: new Date().toISOString() };
+    if (shopifyScopeNote) record.shopifyScopeNote = shopifyScopeNote;
     record.firstProposalSentAt ||= record.published.sentAt;
     record.proposalSentAt = record.published.sentAt;
     if (correction) {
@@ -844,8 +858,10 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     const subject = correction ? 'Ya corregimos tu propuesta final' : revised
       ? (record.plan === 'Shopify Inicial' && (record.adjustments?.length || 0) < 2
         ? 'Tu tienda revisada está lista' : 'Tu propuesta final revisada está lista')
-      : 'Tu propuesta de landing ya está lista';
-    queueTestEmail(record, 'proposal:' + record.published.number, template, subject, { at: record.published.sentAt });
+      : record.plan === 'Shopify Inicial' ? 'Tu propuesta de tienda Shopify ya está lista' : 'Tu propuesta de landing ya está lista';
+    const key = 'proposal:' + record.published.number;
+    queueTestEmail(record, key, template, subject, { at: record.published.sentAt });
+    if (shopifyScopeNote) record.testEmailOutbox[key].shopifyScopeNote = shopifyScopeNote;
   } else if (admin && input.action === 'request-files') {
     if (record.uploadOpen && record.uploadTicket) return workflowView(row, admin);
     const description = typeof input.description === 'string' ? input.description.trim() : '';

@@ -58,6 +58,11 @@
       <p id="saved-draft-version" class="help" hidden></p>
       <p><a id="draft-preview" target="_blank" rel="noopener" hidden>Revisar borrador privado ↗</a></p>
       <p id="proposal-reference-check" hidden>Antes de enviar, Tu Landing limpia y verifica automáticamente los créditos y metadatos del borrador.</p>
+      <div id="shopify-scope-review" hidden>
+        <p id="shopify-scope-request" class="help"></p>
+        <label class="field">Nota de alcance para la primera propuesta<textarea id="shopify-scope-note" rows="3" maxlength="600" style="resize:none" aria-describedby="shopify-scope-help"></textarea></label>
+        <p id="shopify-scope-help" class="help">Indica qué se incluyó, qué se cubre con una alternativa o qué queda fuera y por qué. Esta nota se comparte en Mi proyecto y en el correo.</p>
+      </div>
       <button id="publish" type="button" hidden>Enviar propuesta</button>
     </section>
     <section id="shopify-handoff" hidden>
@@ -88,6 +93,7 @@
     <p id="published-row"><a id="published" target="_blank" rel="noopener" hidden>Ver propuesta enviada ↗</a></p>
     <section id="client-review-actions" class="client-review-actions" aria-labelledby="client-review-title" hidden>
       <h2 id="client-review-title">Revisa tu propuesta</h2>
+      <p id="client-shopify-scope-note" class="form-guidance" hidden></p>
       <div id="client-adjustments-pending" class="client-adjustments-pending" tabindex="-1" hidden>
         <div class="client-adjustments-check" aria-hidden="true">✓</div>
         <div>
