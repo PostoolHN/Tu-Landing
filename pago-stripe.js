@@ -21,7 +21,11 @@ async function checkPayment() {
   try {
     const payment = await paymentRequest('status');
     if (payment.status === 'paid') {
-      paymentStatus.textContent = 'Pago confirmado · ' + payment.folio + ' · ' + payment.total + ' MXN';
+      document.querySelector('#payment-heading').textContent = 'Pago confirmado';
+      document.querySelector('#payment-description').textContent = 'Tu pedido quedó registrado. En Mi proyecto puedes consultar su avance.';
+      document.querySelector('#payment-title').textContent = 'Confirmación del pedido';
+      document.querySelector('.payment-note').hidden = true;
+      paymentStatus.textContent = payment.folio + ' · ' + payment.total + ' MXN';
       projectLink.href = '/proyecto-local#' + new URLSearchParams({ access: payment.access });
       projectLink.hidden = false;
       refreshPayment.hidden = true;
