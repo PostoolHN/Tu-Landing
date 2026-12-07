@@ -620,6 +620,9 @@ function renderPaidOrder(project) {
   correctionEmail.href = demoProjectLink('correo-correccion.html', project.folio);
   const firstDraft = !project.proposalSentAt && !project.feedback && ['new', 'review'].includes(project.stage);
   const revisedDraft = project.stage === 'review' && project.feedback && !project.revisedReady;
+  const attentionReview = Boolean(project.attentionExample && revisedDraft);
+  document.querySelector('#attention-review-work-note').hidden = !attentionReview;
+  document.querySelector('#attention-review-work').hidden = !attentionReview;
   const needsShopifyLink = project.plan === 'Shopify Inicial' && !project.workingVersionUrl;
   document.querySelector('#shopify-link-required').hidden = !needsShopifyLink || (!firstDraft && !revisedDraft);
   document.querySelector('#privacy-preparation-note').hidden = !privacyActivationPending(project);

@@ -371,6 +371,7 @@ function render(data) {
   byId('draft-form').hidden = approved;
   byId('adjustments').textContent = data.adjustment
     ? 'Versión ' + data.adjustment.version + '\n' + data.adjustment.notes : 'Aún no hay ajustes recibidos.';
+  byId('adjustments-work-link').hidden = approved || !(data.adjustment || data.reviewIssuePending);
   byId('issue-for-admin').hidden = !data.reviewIssue;
   if (data.reviewIssue) byId('issue-for-admin').textContent =
     (data.reviewIssuePending ? 'Reporte pendiente ' : 'Reporte corregido ') + '· Versión ' + data.reviewIssue.version + ' · ' + data.reviewIssue.notes;
