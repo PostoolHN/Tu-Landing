@@ -20,6 +20,8 @@ async function sendTestEmail(config, folio, email, transport = fetch) {
   const text = [
     'Aviso de prueba de Tu Landing.',
     'Folio ' + folio + ' · ' + email.subject + '.',
+    project && email.projectCode && ['pago', 'propuesta'].includes(email.template)
+      ? 'Para entrar desde Mi proyecto en Tu Landing:\nFolio: ' + folio + '\nClave privada: ' + email.projectCode : null,
     zip ? 'Descarga tu ZIP con la guía y los archivos de entrega: ' + zip.href : null,
     project ? 'Abre Mi proyecto: ' + project.href : null,
     !project && (preview ? 'Consulta el detalle desde el panel de prueba: ' + preview.href : 'Consulta el detalle en la bandeja de prueba del administrador.'),

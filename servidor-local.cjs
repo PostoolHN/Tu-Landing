@@ -1,5 +1,5 @@
 const { createServer } = require('node:http');
-const { randomBytes, createHash, timingSafeEqual } = require('node:crypto');
+const { randomBytes, createHash, createHmac, timingSafeEqual } = require('node:crypto');
 const { readFile } = require('node:fs/promises');
 const { mkdirSync } = require('node:fs');
 const path = require('node:path');
@@ -32,6 +32,9 @@ db.exec('PRAGMA busy_timeout = 1500');
 db.exec(`CREATE TABLE IF NOT EXISTS orders (
   id INTEGER PRIMARY KEY, payment_key TEXT UNIQUE NOT NULL,
   fingerprint TEXT NOT NULL, access_key TEXT UNIQUE NOT NULL, payload TEXT NOT NULL
+)`);
+db.exec(`CREATE TABLE IF NOT EXISTS project_login_attempts (
+  order_id INTEGER PRIMARY KEY, window_start INTEGER NOT NULL, failures INTEGER NOT NULL
 )`);
 db.exec(`CREATE TABLE IF NOT EXISTS stripe_test_checkouts (
   receipt TEXT PRIMARY KEY, payment_key TEXT UNIQUE NOT NULL, payload TEXT NOT NULL,
@@ -118,7 +121,8 @@ async function dispatchTestEmails() {
         if (Date.now() - Date.parse(email.at) >= 20 * 60 * 60 * 1000) {
           throw Object.assign(new Error('Venció la ventana de envío seguro de este aviso.'), { retryable: false });
         }
-        delivery.providerId = await sendTestEmail(testMail, folio, { ...email, projectAccess: row.project_access });
+        delivery.providerId = await sendTestEmail(testMail, folio, { ...email, projectAccess: row.project_access,
+          projectCode: shortProjectCode(row.project_access) });
         delivery.status = 'accepted';
         delivery.acceptedAt = new Date().toISOString();
         delete delivery.error;
@@ -227,6 +231,37 @@ function lookupWorkflow(url, admin) {
   return db.prepare('SELECT * FROM orders WHERE access_key = ?').get(url.searchParams.get('access') || '');
 }
 
+function shortProjectCode(accessKey) {
+  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const digest = createHmac('sha256', accessKey).update('Tu Landing project code v1').digest();
+  const code = Array.from(digest.subarray(0, 8), byte => alphabet[byte & 31]).join('');
+  return code.slice(0, 4) + '-' + code.slice(4);
+}
+
+function openProjectWithCode(response, input) {
+  const folio = /^TL-L(\d{4,12})$/.exec(String(input?.folio ?? '').trim().toUpperCase());
+  const code = String(input?.code ?? '').trim().toUpperCase().replace(/-/g, '');
+  const row = folio && db.prepare('SELECT id, access_key FROM orders WHERE id = ?').get(Number(folio[1]));
+  const invalid = { error: 'Revisa el folio y la clave privada de tu proyecto.' };
+  if (!row || !/^[2-9A-HJ-NP-Z]{8}$/.test(code)) return json(response, 401, invalid);
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const previous = db.prepare('SELECT * FROM project_login_attempts WHERE order_id = ?').get(row.id);
+  const current = previous && now - previous.window_start < windowMs ? previous : null;
+  if (current?.failures >= 8) {
+    response.setHeader('Retry-After', String(Math.ceil((current.window_start + windowMs - now) / 1000)));
+    return json(response, 429, { error: 'Demasiados intentos. Espera unos minutos o usa la liga de tu correo.' });
+  }
+  const expected = shortProjectCode(row.access_key).replace('-', '');
+  if (!timingSafeEqual(Buffer.from(code), Buffer.from(expected))) {
+    db.prepare('INSERT OR REPLACE INTO project_login_attempts VALUES (?, ?, ?)')
+      .run(row.id, current?.window_start ?? now, (current?.failures ?? 0) + 1);
+    return json(response, 401, invalid);
+  }
+  db.prepare('DELETE FROM project_login_attempts WHERE order_id = ?').run(row.id);
+  return json(response, 200, { url: '/proyecto-local?' + new URLSearchParams({ access: row.access_key }) });
+}
+
 function canUploadMaterials(record, ticket) {
   return record.uploadOpen && (record.uploadTicket ? record.uploadTicket === ticket : !ticket);
 }
@@ -249,7 +284,7 @@ function workflowView(row, admin, uploadTicket = '') {
   const canApprove = Boolean(published && stage === 'review' &&
     !adjustments?.some(item => item.version === published.number) && !reviewIssueOpen(record));
   const canRequestChanges = canApprove && (adjustments?.length || 0) < (plan === 'Shopify Inicial' ? 2 : 1);
-  const links = admin ? { access: row.access_key, draft: draft?.number, adjustment: adjustments?.at(-1),
+  const links = admin ? { access: row.access_key, projectCode: shortProjectCode(row.access_key), draft: draft?.number, adjustment: adjustments?.at(-1),
     uploadTicket: uploadOpen ? record.uploadTicket : undefined,
     firstProposalDueAt: firstProposalDueAt(record),
     awaitingManualMaterials: record.paymentSource === 'external' && plan === 'Esencial' && !record.materialsRegisteredAt,
@@ -808,6 +843,11 @@ const server = createServer(async (request, response) => {
       const row = lookupWorkflow(url, true);
       if (!row) return json(response, 404, { error: 'Proyecto no encontrado.' });
       return json(response, 200, editOrderDetails(row, input));
+    }
+    if (request.method === 'POST' && route === '/api/project/login') {
+      if (!permitsRequestOrigin(request)) return json(response, 403, { error: 'Origen no autorizado.' });
+      if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
+      return openProjectWithCode(response, await body(request));
     }
     if (request.method === 'GET' && route === '/api/project/billing') {
       const row = lookupWorkflow(url, false);

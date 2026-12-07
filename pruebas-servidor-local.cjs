@@ -52,6 +52,10 @@ test('El aviso de prueba apunta solo al buzón de prueba y usa una clave estable
   };
   assert.equal(await sendTestEmail(config, 'TL-L0001', entry, fakeTransport), 'aceptado-qa');
   const hostedConfig = { ...config, previewOrigin: new URL('https://pruebas.example.test') };
+  await sendTestEmail(hostedConfig, 'TL-L0001', { ...entry, template: 'propuesta', projectAccess: 'token', projectCode: 'R7KM-3X9D' }, async (_, request) => {
+    assert.match(JSON.parse(request.body).text, /Folio: TL-L0001\nClave privada: R7KM-3X9D/);
+    return Response.json({ id: 'aceptado-qa' });
+  });
   await sendTestEmail(hostedConfig, 'TL-L0001', { ...entry, projectAccess: 'clave-de-ejemplo' }, async (url, request) => {
     const content = JSON.parse(request.body);
     assert.deepEqual(content.to, ['qa@example.com']);
@@ -119,6 +123,18 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const draft = await adminAction(order, 'draft', { html });
     return adminAction(order, 'publish', { version: draft.draft });
   }
+  await t.test('La clave de Mi proyecto abre el folio correcto y limita intentos', async () => {
+    const order = await (await request('/api/demo/payments', { body: fixture('Esencial', 'Acceso QA'), status: 201 })).json();
+    const { projectCode } = await (await request(adminPath(order), { admin: true })).json();
+    assert.match(projectCode, /^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
+    assert.equal((await (await request(clientPath(order))).json()).projectCode, undefined);
+    const login = code => ({ body: { folio: order.folio, code } });
+    const result = await (await request('/api/project/login', login(projectCode.toLowerCase().replace('-', '')))).json();
+    assert.equal(new URL(result.url, origin).searchParams.get('access'), order.customerAccessKey);
+    const wrong = (projectCode[0] === 'A' ? 'B' : 'A') + projectCode.slice(1);
+    for (let attempt = 0; attempt < 8; attempt++) await request('/api/project/login', { ...login(wrong), status: 401 });
+    await request('/api/project/login', { ...login(projectCode), status: 429 });
+  });
   function editRecord(order, edit) {
     const db = new DatabaseSync(join(data, 'orders.sqlite'));
     try {

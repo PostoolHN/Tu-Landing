@@ -415,6 +415,15 @@ async function renderServerEmailPreview(type) {
     const review = ['propuesta', 'final', 'correccion', 'recordatorio'].includes(type);
     const set = (selector, text) => card.querySelectorAll(selector).forEach(el => { el.textContent = text; });
     setEmailIdentity(card, project);
+    if (project.projectCode && ['pago', 'propuesta'].includes(type)) {
+      const credentials = document.createElement('p');
+      credentials.className = 'email-project-access';
+      const heading = document.createElement('strong');
+      heading.textContent = 'Acceso desde Mi proyecto';
+      credentials.append(heading, document.createElement('br'), 'Folio: ' + project.folio,
+        document.createElement('br'), 'Clave privada: ' + project.projectCode);
+      action.after(credentials);
+    }
     status.textContent = 'Vista de prueba · ' + project.folio + ' · ' + project.plan;
     if (review) {
       if (!project.published) {

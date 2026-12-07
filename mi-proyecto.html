@@ -21,7 +21,14 @@
     <article class="panel email-card">
       <a class="brand" href="landing.html" aria-label="Tu Landing, inicio"><span class="brand-mark" aria-hidden="true"><span class="mark-letters">tl</span><span class="mark-dot">.</span></span><span class="brand-word brand-emphasis">tu <b>landing</b><i>.</i></span></a>
       <h1>Mi proyecto</h1>
-      <p>Pega la liga de tu proyecto o de la propuesta que recibiste por correo para abrir el seguimiento de tu pedido.</p>
+      <form id="project-code-form" hidden>
+        <p>Ingresa el folio y la clave privada que recibiste por correo.</p>
+        <label class="field">Folio<input name="folio" placeholder="TL-L0004" required maxlength="16" autocomplete="off" spellcheck="false"></label>
+        <label class="field">Clave privada<input name="code" type="password" required maxlength="9" autocomplete="off" aria-describedby="project-code-status"></label>
+        <button type="submit">Entrar a mi proyecto</button>
+        <p id="project-code-status" role="status"></p>
+      </form>
+      <p>También puedes abrir tu proyecto con la liga que recibiste por correo.</p>
       <form id="open-project">
         <label class="field">Liga de acceso<input type="url" name="accessLink" required autocomplete="off" spellcheck="false" aria-describedby="project-access-status"></label>
         <button type="submit">Abrir mi proyecto</button>

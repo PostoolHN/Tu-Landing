@@ -2,6 +2,23 @@ const accessForm = document.querySelector('#open-project');
 const accessStatus = document.querySelector('#project-access-status');
 const projectPages = new Set(['revision-demo.html', 'propuesta-horizonte.html', 'correo-entrega.html', 'subir-material.html']);
 const accessInput = accessForm.elements.accessLink;
+const codeForm = document.querySelector('#project-code-form');
+
+codeForm.hidden = !localOrderBackend;
+codeForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const status = document.querySelector('#project-code-status');
+  const button = codeForm.querySelector('button');
+  button.disabled = true;
+  status.textContent = 'Verificando el acceso…';
+  try {
+    const { url } = await localOrderRequest('/api/project/login', Object.fromEntries(new FormData(codeForm)));
+    location.assign(url);
+  } catch (error) {
+    status.textContent = error.message || 'No pudimos verificar tu acceso. Intenta de nuevo.';
+    button.disabled = false;
+  }
+});
 
 function showAccessError(message) {
   accessStatus.textContent = message;
