@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="google" content="notranslate">
-<title>Seguimiento | Tu Landing</title>
+<title class="notranslate" translate="no">Seguimiento | Tu Landing</title>
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/landing.css">
@@ -50,6 +50,7 @@
         </label>
         <details class="field">
           <summary>Pegar HTML en vez de adjuntar</summary>
+          <p class="help">El campo acepta código HTML. Para Shopify, puedes usar un HTML de presentación con un enlace a la vista de la tienda.</p>
           <label class="field">HTML del borrador<textarea name="draftHtml" rows="5" style="resize:none"></textarea></label>
         </details>
         <button>Guardar borrador</button>
@@ -61,7 +62,7 @@
       <div id="shopify-scope-review" hidden>
         <p id="shopify-scope-request" class="help"></p>
         <label class="field">Nota de alcance para la primera propuesta<textarea id="shopify-scope-note" rows="3" maxlength="600" style="resize:none" aria-describedby="shopify-scope-help"></textarea></label>
-        <p id="shopify-scope-help" class="help">Indica qué se incluyó, qué se cubre con una alternativa o qué queda fuera y por qué. Esta nota se comparte en Mi proyecto y en el correo.</p>
+        <p id="shopify-scope-help" class="help">Indica si la integración solicitada se incluye o queda fuera y explica el motivo. Esta nota aparece en Mi proyecto y en el correo.</p>
       </div>
       <button id="publish" type="button" hidden>Enviar propuesta</button>
     </section>

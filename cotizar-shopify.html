@@ -2,8 +2,9 @@
 <html lang="es-MX">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cotiza tu tienda Shopify | tu landing.</title>
+<title translate="no" class="notranslate">Cotiza tu tienda Shopify | tu landing.</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 <script src="formulario.js" defer></script>
@@ -65,7 +66,7 @@
         <fieldset class="shop-option-group"><legend>¿Qué tipo de productos son?</legend><div data-shop-options="tipo" class="choices"></div></fieldset>
         <fieldset class="shop-option-group"><legend>¿Dónde vas a vender?</legend><div data-shop-options="mercado" class="choices"></div></fieldset>
         <label class="field">¿Qué productos quieres vender? (Opcional)<textarea name="giro" rows="3" maxlength="500" placeholder="Por ejemplo, armazones oftálmicos y accesorios."></textarea></label>
-        <p class="help">Shopify Inicial es para crear una tienda nueva. Las migraciones y los rediseños quedan fuera del paquete.</p>
+        <p class="help">Shopify Inicial es una tienda nueva para vender productos físicos en México. Configuramos el catálogo de hasta 10 productos y 3 colecciones, los medios de pago estándar y los envíos nacionales o la recogida local.</p>
         <details class="summary-detail" id="shop-access-guide">
           <summary>Qué necesitamos para configurar tu tienda</summary>
           <ul>
@@ -130,8 +131,8 @@
         </fieldset>
         <label class="field">¿Tienes preferencia por una plataforma o proveedor de envíos? (Opcional)<input name="proveedorEnvios" maxlength="160" placeholder="Nombre de la plataforma, paquetería o proveedor"></label>
         <fieldset class="shop-option-group">
-          <legend>¿Quieres agregar una integración?</legend>
-          <p class="help">Shopify Inicial incluye hasta una integración compatible que pueda configurarse sin desarrollo a medida. Tú cubres las licencias y cargos del proveedor.</p>
+          <legend>¿Quieres que revisemos una integración opcional?</legend>
+          <p class="help">Podemos considerar una sola app compatible que se configure sin desarrollo a medida. La solicitud queda sujeta a revisión. Tú cubres las licencias y cargos del proveedor.</p>
           <div data-shop-options="extra" class="choices"></div>
           <div id="shop-integration-details" hidden>
             <label class="field">¿Qué app o servicio quieres conectar?<input name="integracionNombre" maxlength="120" disabled required></label>
@@ -141,7 +142,7 @@
               <option value="despues">Puede activarse después de transferir la tienda</option>
               <option value="indispensable">Debe funcionar antes de la transferencia</option>
             </select></label>
-            <p class="help">Describe qué quieres lograr. Si la integración puede activarse después de la transferencia, puedes continuar con Shopify Inicial y la revisaremos al preparar tu tienda. Si debe funcionar antes, solicita una cotización especial.</p>
+            <p class="help">Describe qué quieres lograr. Si la integración puede activarse después de la transferencia, puedes continuar con Shopify Inicial y la revisaremos al preparar tu tienda. Si debe funcionar antes de la transferencia, esa exigencia queda fuera de Shopify Inicial.</p>
           </div>
         </fieldset>
         <label class="field">Detalles adicionales de pagos o envíos (opcional)<small>Si ya los definiste, indica el origen del envío, tus zonas y tarifas, envío gratis o instrucciones de recogida. Si elegiste «Por definir», esos ajustes quedarán pendientes de tus datos.</small><textarea name="operacionDetalle" rows="3" maxlength="600"></textarea></label>
@@ -176,11 +177,10 @@
       <p class="eyebrow">SHOPIFY INICIAL</p>
       <div id="shop-price" aria-live="polite"><p class="price">$4,999 <small>MXN</small></p><p><small>Subtotal antes de IVA</small></p><p>Pago único de implementación.</p><p><strong>Primera propuesta en 7 a 14 días hábiles</strong> a partir de la confirmación del pago, según el catálogo y la configuración.</p></div>
       <div id="shop-special-quote" class="checkout-actions" hidden>
-        <a class="quote-scope-link" href="mailto:equipo@tulanding.mx">Solicitar cotización especial ↗</a>
-        <p>Tu selección requiere revisar el alcance antes del pago. Escríbenos para confirmar qué podemos configurar, cuánto cuesta y qué materiales necesitaremos.</p>
+        <p id="shop-out-of-scope" tabindex="-1"><strong>Esta selección queda fuera de Shopify Inicial.</strong> Ajusta tu selección al alcance del paquete para continuar.</p>
       </div>
       <div id="shop-checkout-actions" class="checkout-actions" hidden>
-        <p class="help"><strong>Hasta una integración compatible.</strong> Si una función solicitada queda fuera del paquete, te lo indicaremos en la primera propuesta y, cuando sea viable, te explicaremos cómo cubrirla. Cualquier trabajo adicional requiere tu autorización.</p>
+        <p class="help"><strong>Catálogo, pagos y envíos básicos.</strong> Podemos considerar una sola integración compatible. Si queda fuera del alcance, te avisaremos en la primera propuesta. El paquete excluye APIs a medida, integraciones adicionales, funciones personalizadas y ventas internacionales.</p>
         <p class="help">Tienes 5 días hábiles para revisar cada versión. Si no respondes, el pedido pasa a transferencia por vencimiento. Acepta la invitación de Shopify dentro de 7 días naturales. Si vence, la entrega queda en pausa y puedes pedir el reenvío con tu folio. El soporte empieza cuando se confirma la transferencia.</p>
         <label class="checkout-terms"><input type="checkbox" name="acceptTerms" form="shop-quote" required disabled><span>He leído y acepto los <a href="legal.html#terminos" target="_blank" rel="noopener">Términos y condiciones</a>, incluida la política de cancelaciones y reembolsos.</span></label>
         <button type="submit" form="shop-quote">Continuar al pago</button>
@@ -195,7 +195,7 @@
             <li>Tema gratuito adaptado a tu marca</li>
             <li>Hasta 10 productos y 3 colecciones configurados</li>
             <li>Configuración inicial de cobros y envíos</li>
-            <li>Hasta una integración compatible, sin desarrollo a medida</li>
+            <li>Evaluación de una integración opcional, sin desarrollo a medida</li>
             <li>Dos rondas de ajustes de hasta cinco cambios cada una</li>
             <li>Entrega de accesos y guía para ampliar el catálogo</li>
           </ul>

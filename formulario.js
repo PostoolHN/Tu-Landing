@@ -84,9 +84,9 @@ function appendConfidentiality(container, fixed = false) {
   const className = fixed ? 'quote-confidentiality' : 'summary-detail';
   container.insertAdjacentHTML('beforeend', `
     <${containerTag} class="${className}">
-      <${titleTag}>Compromiso de confidencialidad de <span class="brand-word brand-emphasis brand-inline">tu <b>landing</b><i>.</i></span></${titleTag}>
+      <${titleTag}>Compromiso de confidencialidad de <span class="brand-word brand-emphasis brand-inline notranslate" translate="no">tu <b>landing</b><i>.</i></span></${titleTag}>
       <p>Tu idea, tus materiales y la información que nos compartas se tratarán como confidenciales antes, durante y después del proyecto, incluso si decides no contratar. Los usaremos únicamente para cotizar, preparar y entregar tu proyecto. No los compartiremos sin tu autorización ni los aprovecharemos para otros proyectos, publicidad, portafolio o entrenamiento de modelos. Solo publicaremos el contenido que autorices para tu página.</p>
-      <p><span class="brand-word brand-emphasis brand-inline">tu <b>landing</b><i>.</i></span> · Borrador del compromiso para esta vista previa.</p>
+      <p><span class="brand-word brand-emphasis brand-inline notranslate" translate="no">tu <b>landing</b><i>.</i></span> · Borrador del compromiso para esta vista previa.</p>
     </${containerTag}>`);
 }
 

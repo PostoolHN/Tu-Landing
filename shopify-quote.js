@@ -34,7 +34,7 @@ const shopOptions = {
   mercado: { mexico: 'Solo en México', internacional: 'También fuera de México' },
   pagos: { tarjeta: 'Tarjeta', transferencia: 'Transferencia', paypal: 'PayPal', otro: 'Otro medio', pendiente: 'Por definir' },
   envios: { nacional: 'Envío a todo México', internacional: 'Envío internacional', nacionalInternacional: 'Envío a México e internacional', recoger: 'Recogida local', ambos: 'Envío nacional y recogida', digital: 'Entrega digital', otro: 'Otro método', pendiente: 'Por definir' },
-  extra: { ninguna: 'Sin integración adicional', integracion: 'Sí, configurar una app' },
+  extra: { ninguna: 'Sin integración adicional', integracion: 'Sí, quiero que revisen una app' },
   estilo: { minimalista: 'Minimalista', elegante: 'Elegante', moderno: 'Moderno', calido: 'Cálido', editorial: 'Editorial', sugerencia: 'Quiero una sugerencia' },
 };
 for (const group of form.querySelectorAll('[data-shop-options]')) {
@@ -231,7 +231,7 @@ function updatePrice() {
   document.querySelector('#shop-special-quote').hidden = !special.length;
   const reasons = scopeReasons();
   if (reasons.length) {
-    price.innerHTML = '<p class="quote-status">' + (special.length ? 'Cotización especial' : 'Revisa tu pedido') +
+    price.innerHTML = '<p class="quote-status">' + (special.length ? 'Fuera de alcance' : 'Revisa tu pedido') +
       '</p><p>' + reasons.join(' · ') + '</p>';
     return;
   }
@@ -378,7 +378,7 @@ csvDownload.addEventListener('click', () => {
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (current <= 2 && shopifyScopeReasons(shopifyScope(), catalog).length) {
-    document.querySelector('#shop-special-quote a').focus();
+    document.querySelector('#shop-out-of-scope').focus();
     return;
   }
   if (current === 1) {

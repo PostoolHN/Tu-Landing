@@ -16,7 +16,7 @@ const planSummary = new Map([
   }],
   ['Shopify Inicial', {
     name: 'Shopify Inicial', proposalWindow: '7 a 14 días hábiles',
-    benefits: ['Tienda nueva con un tema adaptado a tu marca.', 'Hasta 10 productos, 3 colecciones y una integración compatible. Si algo solicitado queda fuera del paquete, te avisaremos en la primera propuesta.', 'Dos rondas de ajustes, accesos y guía de catálogo.'],
+    benefits: ['Tienda nueva con un tema adaptado a tu marca.', 'Hasta 10 productos y 3 colecciones, pagos estándar y envíos nacionales o recogida local. Podemos considerar una integración compatible y te avisaremos en la primera propuesta si queda fuera del alcance.', 'Dos rondas de ajustes, accesos y guía de catálogo.'],
   }],
 ]);
 let checkout;
