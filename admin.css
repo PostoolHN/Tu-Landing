@@ -1,4 +1,11 @@
 .admin{max-width:1080px;margin:auto}
+.admin-attention{margin-block:16px;padding:clamp(14px,3vw,24px)}
+.admin-attention h2{display:flex;align-items:center;gap:8px}
+.admin-attention-count{min-width:1.6em;padding:2px 5px;border-radius:1em;background:#efebff;color:#4129cb;text-align:center;font-size:.78rem}
+#attention-list{list-style:none;margin:0;padding:0}
+#attention-list li{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;padding:12px 0;border-top:1px solid #e4e0f3}
+#attention-list p,#attention-empty{margin:4px 0 0;color:#505978}
+#attention-list a{display:inline-block;padding:6px 10px;font-weight:650}
 .admin-heading,.admin-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .admin-heading h1,.admin-heading p{margin:0}
 .admin-layout{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:16px;align-items:start;margin-top:16px}

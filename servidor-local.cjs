@@ -223,14 +223,47 @@ function createOrder(input, manual, stripePayment) {
   return { row: db.prepare('SELECT * FROM orders WHERE id = ?').get(insert.lastInsertRowid), created: true };
 }
 
+function orderAttention(record) {
+  const { stage, published, draft } = record;
+  if (record.cancellation) return null;
+  if (reviewIssueOpen(record)) return ['Reporte del cliente pendiente', 'Abrir reporte', 'issue-for-admin'];
+  if (stage === 'delivered') {
+    return record.supportSubmissions?.some(item => !item.closedAt)
+      ? ['Contenido recibido en soporte', 'Abrir soporte', 'delivery-support', record.supportUntil] : null;
+  }
+  const shopify = shopifyTransfer(record);
+  if (shopify) {
+    if (shopify.status === 'expired' && shopify.requestedAt) return ['El cliente pidió reenviar la invitación', 'Abrir transferencia', 'shopify-handoff'];
+    if (shopify.status === 'not-sent') return ['Invitación de Shopify por enviar', 'Abrir transferencia', 'shopify-handoff'];
+    if (shopify.status === 'accepted') return ['Entrega de Shopify por confirmar', 'Abrir transferencia', 'shopify-handoff'];
+    return null;
+  }
+  if (stage === 'approved' && (record.route === 'self' || record.publicationDomain)) {
+    return ['Entrega por preparar o confirmar', 'Abrir entrega', 'delivery-quality', deliverySchedule(record)?.dueAt];
+  }
+  if (stage === 'review' && record.adjustments?.some(item => item.version === published?.number)) {
+    return ['Ajustes solicitados por el cliente', 'Revisar ajustes', 'adjustments'];
+  }
+  if (stage === 'review' && draft && published) return ['Versión revisada guardada', 'Abrir borrador', 'work-version'];
+  if (published) return null;
+  if (record.paymentSource === 'external' && record.plan === 'Esencial' && !record.materialsRegisteredAt) {
+    if (record.files.length) return ['Materiales recibidos por verificar', 'Revisar archivos', 'confirm-files'];
+    if (!record.uploadOpen) return ['Falta solicitar los materiales del pedido manual', 'Abrir solicitud de archivos', 'request-files-heading'];
+    return null;
+  }
+  return [draft ? 'Primer borrador guardado' : 'Primera propuesta pendiente',
+    draft ? 'Abrir borrador' : 'Abrir preparación', 'work-version', firstProposalDueAt(record)];
+}
+
 function project(row, includeInternalNote = false) {
-  const { files, totalCents, draft, published, adjustments, internalNote, testEmailOutbox, finalDelivery, deliveryProposals, generatedDeliveryPdf, ...details } = JSON.parse(row.payload);
+  const record = JSON.parse(row.payload);
+  const { files, totalCents, draft, published, adjustments, internalNote, testEmailOutbox, finalDelivery, deliveryProposals, generatedDeliveryPdf, ...details } = record;
   return {
     ...details, folio: 'TL-L' + String(row.id).padStart(4, '0'),
     total: new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(totalCents / 100),
     customerAccessKey: row.access_key,
     materials: files.map(({name, label}) => ({name, label})),
-    ...(includeInternalNote ? { internalNote } : {}),
+    ...(includeInternalNote ? { internalNote, attention: orderAttention(record) } : {}),
   };
 }
 

@@ -226,7 +226,7 @@ function render(data) {
   byId('published').hidden = !data.published;
   byId('published').href = workflowUrl('/preview');
   byId('client-review-actions').hidden = adminView || !data.published;
-  if (!adminView && firstRender && /^#[a-z-]+$/.test(location.hash)) {
+  if (firstRender && /^#[a-z-]+$/.test(location.hash)) {
     const target = byId(location.hash.slice(1));
     if (target) requestAnimationFrame(() => {
       if (target.getClientRects().length) target.scrollIntoView();

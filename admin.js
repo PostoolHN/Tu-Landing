@@ -270,14 +270,71 @@ function renderForm() {
   }
 }
 
+function localAttention(project) {
+  if (project.cancellation) return project.cancellation.percent === 0 ? null
+    : ['Cancelación por revisar', 'Ver cancelación', 'order-cancellation'];
+  if (project.reviewIssue && !project.reviewIssue.resolved) return ['Reporte del cliente pendiente', 'Abrir reporte', 'paid-order-issue'];
+  if (project.delivered) return project.supportMaterials?.submissions?.some(entry => !entry.incorporatedAt)
+    ? ['Contenido recibido en soporte', 'Revisar contenido', 'support-material-details', project.supportMaterials.until] : null;
+  if (project.shopifyResumeRequestedAt && shopifyTransferPaused(project)) return ['El cliente pidió reenviar la invitación', 'Abrir transferencia', 'followup-delivery'];
+  if (project.feedback && !project.revisedReady && project.stage === 'review') return ['Ajustes solicitados por el cliente', 'Revisar ajustes', 'followup-review'];
+  if (project.stage === 'approved' && (project.route === 'self' || project.publication || project.shopifyInviteAcceptedAt)) return ['Entrega por confirmar', 'Abrir entrega', 'followup-delivery'];
+  if (project.stage !== 'new') return null;
+  if (requiresManualMaterials(project) && !project.materialsRegisteredAt) {
+    if (project.generalMaterials?.status === 'received') return ['Materiales recibidos por verificar', 'Abrir preparación', 'followup-preparation'];
+    if (project.generalMaterials?.status === 'pending') return null;
+    return ['Materiales del pedido manual pendientes', 'Abrir preparación', 'followup-preparation'];
+  }
+  return ['Primera propuesta pendiente', 'Abrir preparación', 'followup-preparation', project.firstProposalSchedule?.dueAt];
+}
+
+function renderAttention(projects) {
+  const queue = document.querySelector('#attention-list');
+  const demo = new URLSearchParams(location.search).get('demo') === 'atencion';
+  document.querySelector('#attention-demo-note').hidden = !demo;
+  queue.replaceChildren();
+  for (const project of projects) {
+    if (demo && !project.attentionExample) continue;
+    const hosted = localOrderBackend && /^TL-L\d+$/.test(project.folio);
+    const attention = hosted ? project.attention : localAttention(project);
+    if (!attention) continue;
+    const [reason, label, target, deadline] = attention;
+    const item = document.createElement('li');
+    const detail = document.createElement('div');
+    const name = document.createElement('strong');
+    const meta = document.createElement('p');
+    const action = document.createElement('a');
+    name.textContent = project.folio + ' · ' + project.client;
+    meta.textContent = reason + (Number.isFinite(Date.parse(deadline))
+      ? ' · Límite ' + proposalDateFormat.format(new Date(deadline)) : '');
+    action.className = 'secondary';
+    action.textContent = label;
+    action.href = hosted ? '/seguimiento-local?' + new URLSearchParams({ folio: project.folio }) + '#' + target : '#' + target;
+    if (!hosted) action.addEventListener('click', event => {
+      event.preventDefault();
+      history.replaceState(null, '', '#' + target);
+      selectProject(project);
+      const destination = document.getElementById(target);
+      if (destination instanceof HTMLDetailsElement) destination.open = true;
+      destination?.scrollIntoView({ block: 'start' });
+    });
+    detail.append(name, meta);
+    item.append(detail, action);
+    queue.append(item);
+  }
+  document.querySelector('#attention-count').textContent = String(queue.children.length);
+  document.querySelector('#attention-empty').hidden = queue.children.length > 0;
+}
+
 function renderList() {
   const focusedFolio = document.activeElement?.dataset.orderFolio;
   let focusReplacement;
   const term = search.value.trim().toLowerCase();
   const connectedDemo = new URLSearchParams(location.search).get('vista') === 'conexion' && Boolean(activeProject?.connectedDemo);
   document.querySelector('#connected-demo-banner').hidden = !connectedDemo;
-  const projects = readProjects().projects.filter(project =>
-    (!connectedDemo || project.folio === selected) &&
+  const available = readProjects().projects.filter(project => !connectedDemo || project.folio === selected);
+  renderAttention(available);
+  const projects = available.filter(project =>
     (!filter.value || (filter.value === 'materials' ? status(project) === 'Esperando materiales' : filter.value === 'reports'
       ? project.reviewIssue && !project.reviewIssue.resolved
       : filter.value === (project.delivered ? 'delivered' : project.stage))) &&
@@ -1804,7 +1861,7 @@ window.addEventListener('storage', event => {
   if (JSON.stringify(current) !== JSON.stringify(activeProject)) selectProject(current);
   else renderList();
 });
-async function openSampleProject(scenario = 'payment', fresh = false) {
+async function openSampleProject(scenario = 'payment', fresh = false, attentionExample = false) {
   const showSupport = scenario === 'support';
   sampleButton.disabled = true;
   try {
@@ -1910,6 +1967,11 @@ async function openSampleProject(scenario = 'payment', fresh = false) {
         sample.proposalSentAt = sample.firstProposalSentAt;
         await demoMaterialFiles(sample.materialKey, [{ file, label: 'Contenido pendiente · soporte' }]);
       }
+      if (attentionExample) {
+        sample.attentionExample = true;
+        sample.client = scenario === 'review' ? 'Taller Encino · Prueba' : 'Estudio Jacaranda · Prueba';
+        if (scenario === 'review') sample.feedback = 'Actualizar el encabezado de la portada.';
+      }
       sample.workLink = demoWorkLink(sample.folio);
       sample.firstProposalSchedule = firstProposalSchedule(sample);
       recordProjectEvent(sample, 'Sistema', 'Pedido pagado de ejemplo creado');
@@ -1926,6 +1988,10 @@ async function openSampleProject(scenario = 'payment', fresh = false) {
     });
     search.value = '';
     filter.value = '';
+    if (attentionExample) {
+      selectProject(project);
+      return;
+    }
     const section = project.connectedDemo ? '#followup-preparation' : showSupport ? '#support-material-details' : '#post-proposal-followup';
     history.replaceState(null, '', location.protocol === 'file:' ? section
       : demoProjectLink('admin.html', project.folio) + (project.connectedDemo ? '&vista=conexion' : '') + section);
@@ -1991,7 +2057,9 @@ if (localOrderBackend) {
   }).catch(() => { result.textContent = 'No pudimos consultar los pedidos del servidor local.'; });
 }
 const sampleMode = new URLSearchParams(location.search).get('demo');
-if (sampleMode === 'pagado' || sampleMode === 'soporte') openSampleProject(sampleMode === 'soporte' ? 'support' : 'payment');
+if (sampleMode === 'atencion') {
+  openSampleProject('payment', true, true).then(() => openSampleProject('review', true, true));
+} else if (sampleMode === 'pagado' || sampleMode === 'soporte') openSampleProject(sampleMode === 'soporte' ? 'support' : 'payment');
 else if (sampleMode === 'manual' || sampleMode === 'shopify') openSampleProject(sampleMode === 'manual' ? 'preparation' : 'shopify-resume');
 else if (['delivery', 'shopify-proposal', 'shopify-handoff'].includes(sampleMode)) openSampleProject(sampleMode);
 
