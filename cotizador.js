@@ -1,5 +1,6 @@
 const steps = ['Objetivo', 'Alcance', 'Contacto', 'Tu negocio', 'Resumen'];
 const sectionTextLimit = 500;
+const sectionItemLimit = 8;
 const ideaTextMinimum = 150;
 const presentationGoal = 'Presentación visual de tu negocio';
 const quotationGoal = 'Recibir solicitudes de cotización';
@@ -441,6 +442,7 @@ function render() {
         <p class="help">Marca todo lo que necesites. Si pides ideas de dominio, la contratación se paga por separado.</p>
         <fieldset id="section-options"><legend>¿Qué secciones quieres incluir?</legend><p class="help">La portada ya está incluida. Elige las demás secciones o agrega las tuyas en «Otra sección».</p>
         <p id="section-selected-count" class="help" role="status"></p>
+        <p class="help">Cada sección que presenta una lista incluye hasta <strong>${sectionItemLimit} elementos</strong>, por ejemplo, 8 servicios, 8 productos destacados u 8 clientes en sus respectivas secciones.</p>
         <div class="choices section-options-grid">${sections.map(section => choice('section', section)).join('')}</div>
         <label class="field">Otra sección<input name="customSection" maxlength="80" placeholder="Por ejemplo, Certificaciones"></label>
         <button type="button" id="add-custom-section" class="secondary">Agregar otra sección</button>
@@ -529,7 +531,7 @@ function render() {
       <label class="field">Página de referencia (opcional)<small class="quote-idea-hint">Escribe el enlace o el nombre de una página que te guste.</small><input name="referencia" type="text" maxlength="500" placeholder="Por ejemplo, https://ejemplo.mx"></label>
       <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Imágenes generales (opcional)</span><small>Sube aquí las fotos que pueden usarse en varias secciones o que todavía no tienen un lugar definido.</small><input type="file" name="imagenesGenerales" accept="image/*" multiple></label>
       <label class="field quote-upload">Documentos generales (opcional)<small>Adjunta tu manual de marca en PDF u otros documentos que quieras compartir.</small><input type="file" name="contenido" accept=".pdf,.doc,.docx,.txt" multiple></label>
-      <p class="help section-copy-note"><strong>Contenido de las secciones elegidas.</strong> Puedes escribir hasta ${sectionTextLimit} caracteres por sección y adjuntar las fotos que quieras publicar ahí. Si ya asignaste una foto a una sección, puedes dejarla fuera de las imágenes generales.</p>` +
+      <p class="help section-copy-note"><strong>Contenido de las secciones elegidas.</strong> Si una sección lleva una lista, indica hasta ${sectionItemLimit} elementos que quieras publicar. Puedes escribir hasta ${sectionTextLimit} caracteres por sección y adjuntar las fotos que quieras publicar ahí. Si ya asignaste una foto a una sección, puedes dejarla fuera de las imágenes generales.</p>` +
       sectionCopyFields().map((section, index) =>
         `<fieldset class="quote-section-material">
           <legend data-section-title></legend>
