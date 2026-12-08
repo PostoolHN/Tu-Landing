@@ -4,6 +4,7 @@ const fields = form.elements;
 const list = document.querySelector('#project-list');
 const search = document.querySelector('#project-search');
 const filter = document.querySelector('#project-filter');
+document.querySelector('#admin-sign-out').hidden = !document.querySelector('meta[name="tulanding-admin-access"]');
 const paidOrder = document.querySelector('#paid-order');
 const paidDetails = document.querySelector('#paid-order-details');
 const followup = document.querySelector('#post-proposal-followup');

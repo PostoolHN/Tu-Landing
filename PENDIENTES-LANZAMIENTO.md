@@ -162,6 +162,13 @@ La vista de pruebas usa accesos separados para administración y revisión. Cada
 
 En Render, los pedidos viven en el servidor y la interfaz solo conserva una copia en memoria mientras está abierta. El cliente puede entrar por liga o por folio y clave. Cada folio usa una sesión independiente de hasta ocho horas con cookie de acceso no disponible para JavaScript. La liga anterior sigue funcionando como entrada y la dirección luego muestra el folio sin la clave. Reemplazar el acceso del proyecto también revoca las sesiones abiertas.
 
+#### Activar el doble factor de administración
+
+1. Conecta el subdominio administrativo al servicio de Render con HTTPS y proxy de Cloudflare. Usa un origen distinto del que sirve el cotizador y Mi proyecto.
+2. En Cloudflare Zero Trust crea una aplicación de tipo **Self-hosted** que cubra todo el subdominio administrativo. Autoriza únicamente el correo del administrador y exige **MFA independiente** para esa aplicación. Configura llave de seguridad o app autenticadora y completa el enrolamiento con tu cuenta.
+3. Copia el **Application Audience (AUD)** y el dominio de equipo de Cloudflare. En las variables de Render configura los cuatro valores juntos: `TULANDING_ADMIN_ORIGIN` (ejemplo `https://admin.tulanding.mx`), `TULANDING_ACCESS_ISSUER` (origen HTTPS del equipo, terminado en `.cloudflareaccess.com`), `TULANDING_ACCESS_AUDIENCE` y `TULANDING_ADMIN_EMAIL`. Conserva la configuración del origen del cliente. Una vez configurado Access, la contraseña de administración anterior deja de autorizar las rutas.
+4. En una ventana nueva confirma que Access pide el segundo factor, abre un pedido, abre su ficha de cliente en el sitio público y usa **Cerrar sesión**. Prueba por separado que `/admin.html`, `/seguimiento-local` y `/api/admin/orders` en la URL directa de Render deniegan el acceso.
+
 Antes de recibir datos de clientes en producción:
 
 1. Sustituir el acceso administrativo de pruebas por cuentas individuales con verificación en dos pasos y registro de acciones. Activar verificación en dos pasos en GitHub, Render, el proveedor de dominio, el correo y Stripe. Guardar las credenciales en los gestores de secretos de cada servicio.

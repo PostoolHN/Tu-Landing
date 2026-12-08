@@ -100,7 +100,8 @@ function demoCustomerProjectLink(project) {
 }
 
 function projectEntryLink(access, options = {}) {
-  return '/proyecto-local#' + new URLSearchParams({ access, ...options });
+  const projectOrigin = document.querySelector('meta[name="tulanding-project-origin"]')?.content || '';
+  return projectOrigin + '/proyecto-local#' + new URLSearchParams({ access, ...options });
 }
 
 function firstDesignRequest(project) {

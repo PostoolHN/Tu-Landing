@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { randomUUID, createHmac } = require('node:crypto');
+const { randomUUID, createHmac, generateKeyPairSync, sign } = require('node:crypto');
 const { mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
@@ -10,6 +10,85 @@ const { DatabaseSync } = require('node:sqlite');
 const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
 const { signedStripeEvent, createStripeTestSession, retrieveStripeTestSession } = require('./stripe-pruebas.cjs');
 const { validateShopifyQuote } = require('./validar-shopify.cjs');
+const { adminAccessConfig, adminAccessVerifier, protectedAdminRoute } = require('./admin-access.cjs');
+
+test('Cloudflare Access exige firma, cuenta, aplicación, vigencia y dominio administrativo', async () => {
+  const env = {
+    TULANDING_ADMIN_ORIGIN: 'https://admin.example.test',
+    TULANDING_ACCESS_ISSUER: 'https://tulanding-qa.cloudflareaccess.com',
+    TULANDING_ACCESS_AUDIENCE: 'a'.repeat(64),
+    TULANDING_ADMIN_EMAIL: 'admin@example.test',
+  };
+  const config = adminAccessConfig(env);
+  assert.throws(() => adminAccessConfig({ TULANDING_ADMIN_ORIGIN: config.origin }));
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const key = { ...publicKey.export({ format: 'jwk' }), kid: 'qa' };
+  let requests = 0;
+  const verifyAccess = adminAccessVerifier(config, async (url) => {
+    assert.equal(url, config.issuer + '/cdn-cgi/access/certs');
+    requests += 1;
+    return Response.json({ keys: [key] });
+  });
+  const seconds = Math.floor(Date.now() / 1000);
+  const claims = { type: 'app', iss: config.issuer, aud: [config.audience], email: config.email, sub: 'qa-admin', exp: seconds + 600 };
+  const encode = object => Buffer.from(JSON.stringify(object)).toString('base64url');
+  const token = (overrides = {}) => {
+    const data = encode({ alg: 'RS256', kid: 'qa' }) + '.' + encode({ ...claims, ...overrides });
+    return data + '.' + sign('RSA-SHA256', Buffer.from(data), privateKey).toString('base64url');
+  };
+  const request = (jwt, host = config.host) => ({ headers: { host, 'cf-access-jwt-assertion': jwt } });
+  assert.equal(await verifyAccess(request(token())), true);
+  assert.equal(await verifyAccess(request(token(), 'tulanding-pruebas.onrender.com')), false);
+  assert.equal(await verifyAccess({ headers: { host: config.host, authorization: 'Basic YWRtaW46cWE=' } }), false);
+  for (const overrides of [{ email: 'otro@example.test' }, { aud: ['incorrecto'] }, { iss: 'https://otro.cloudflareaccess.com' },
+    { exp: seconds - 1 }, { nbf: seconds + 600 }]) {
+    assert.equal(await verifyAccess(request(token(overrides))), false);
+  }
+  const original = token();
+  const segments = original.split('.');
+  segments[1] = encode({ ...claims, sub: 'alterado' });
+  assert.equal(await verifyAccess(request(segments.join('.'))), false);
+  assert.equal(requests, 1);
+  for (const route of ['/admin.html', '/ADMIN.HTML', '/seguimiento-local', '/api/admin/workflow', '/api/admin/orders']) {
+    assert.equal(protectedAdminRoute(route), true);
+  }
+  for (const route of ['/proyecto-local', '/api/project/workflow', '/api/stripe-test/webhook']) {
+    assert.equal(protectedAdminRoute(route), false);
+  }
+});
+
+test('En modo Access el servidor rechaza la contraseña anterior y mantiene Mi proyecto separado', async () => {
+  const data = await mkdtemp(join(tmpdir(), 'tulanding-access-'));
+  const password = randomUUID();
+  const server = spawn(process.execPath, [join(__dirname, 'servidor-local.cjs')], {
+    env: { ...process.env, TULANDING_DATA: data, TULANDING_PORT: '0', TULANDING_PREVIEW_ORIGIN: '',
+      TULANDING_RESEND_API_KEY: '', TULANDING_ADMIN_PASSWORD: password, TULANDING_ADMIN_ORIGIN: 'https://admin.example.test',
+      TULANDING_ACCESS_ISSUER: 'https://qa.cloudflareaccess.com', TULANDING_ACCESS_AUDIENCE: 'a'.repeat(64),
+      TULANDING_ADMIN_EMAIL: 'admin@example.test' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const exited = once(server, 'exit');
+  try {
+    const origin = await new Promise((resolve, reject) => {
+      server.stdout.on('data', chunk => {
+        const url = String(chunk).match(/http:\/\/127\.0\.0\.1:\d+/);
+        if (url) resolve(url[0]);
+      });
+      exited.then(() => reject(new Error('La prueba de Access no pudo iniciarse.')));
+    });
+    const headers = { Authorization: 'Basic ' + Buffer.from('admin:' + password).toString('base64') };
+    for (const route of ['/admin.html', '/ADMIN.HTML', '/seguimiento-local', '/api/admin/orders']) {
+      const response = await fetch(origin + route, { headers });
+      assert.equal(response.status, 401, route);
+      assert.equal(response.headers.has('www-authenticate'), false);
+    }
+    assert.equal((await fetch(origin + '/mi-proyecto.html')).status, 200);
+  } finally {
+    server.kill();
+    await exited;
+    await rm(join(data, 'orders.sqlite'), { force: true });
+  }
+});
 
 test('Shopify concilia el catálogo procesado y bloquea el pago cuando el alcance no es válido', async () => {
   const workbook = await require('node:fs/promises').readFile(join(__dirname, 'ejemplo-catalogo-shopify.xlsx'));

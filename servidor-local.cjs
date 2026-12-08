@@ -12,7 +12,10 @@ const { buildDeliveryGuidePdf } = require('./guia-entrega-pdf.cjs');
 const { testMailConfig, sendTestEmail, refundMessage } = require('./correo-prueba.cjs');
 const { signedStripeEvent, createStripeTestSession, retrieveStripeTestSession } = require('./stripe-pruebas.cjs');
 const { validateShopifyQuote } = require('./validar-shopify.cjs');
+const { adminAccessConfig, adminAccessVerifier, protectedAdminRoute } = require('./admin-access.cjs');
 const testMail = testMailConfig(process.env);
+const accessConfig = adminAccessConfig(process.env);
+const verifyAdminAccess = accessConfig && adminAccessVerifier(accessConfig);
 
 const root = __dirname;
 const brandLogos = new Map(['enfasis', 'invertido'].map(variant => [
@@ -26,11 +29,14 @@ function inlineBrandLogos(html) {
 const previewOriginValue = process.env.TULANDING_PREVIEW_ORIGIN ||
   (process.env.RENDER === 'true' ? process.env.RENDER_EXTERNAL_URL : null);
 const previewOrigin = previewOriginValue ? new URL(previewOriginValue) : null;
+if (accessConfig && accessConfig.origin === previewOrigin?.origin) {
+  throw new Error('Usa un subdominio de administración distinto del sitio del cliente.');
+}
 if (process.env.RENDER === 'true' && !previewOrigin) {
   throw new Error('Configura TULANDING_PREVIEW_ORIGIN para iniciar la vista privada en Render.');
 }
 if (previewOrigin && (previewOrigin.protocol !== 'https:' || previewOrigin.href !== previewOrigin.origin + '/' ||
-    !process.env.TULANDING_DATA || !process.env.TULANDING_ADMIN_PASSWORD?.trim() ||
+    !process.env.TULANDING_DATA || (!accessConfig && !process.env.TULANDING_ADMIN_PASSWORD?.trim()) ||
     !process.env.TULANDING_PREVIEW_PASSWORD?.trim() ||
     process.env.TULANDING_PREVIEW_PASSWORD === process.env.TULANDING_ADMIN_PASSWORD)) {
   throw new Error('La vista alojada requiere un origen HTTPS, un directorio de datos y contraseñas distintas para pruebas y administración.');
@@ -86,11 +92,12 @@ function matchesAuthorization(request, expected) {
 }
 
 function isAdmin(request) {
-  return matchesAuthorization(request, auth);
+  return verifyAdminAccess ? verifyAdminAccess(request) : matchesAuthorization(request, auth);
 }
 
 function permitsRequestOrigin(request) {
-  const expectedOrigin = previewOrigin?.origin || 'http://' + request.headers.host;
+  const expectedOrigin = accessConfig?.host === request.headers.host ? accessConfig.origin :
+    previewOrigin?.origin || 'http://' + request.headers.host;
   return request.headers.origin ? request.headers.origin === expectedOrigin : !previewOrigin;
 }
 
@@ -1166,18 +1173,24 @@ const server = createServer(async (request, response) => {
       return json(response, 200, { status: 'ok' });
     }
     const allowedHosts = previewOrigin ? [previewOrigin.host] : ['127.0.0.1:' + port, 'localhost:' + port];
+    if (accessConfig) allowedHosts.push(accessConfig.host);
     if (!allowedHosts.includes(request.headers.host)) {
       return json(response, 403, { error: 'Usa la dirección autorizada de Tu Landing.' });
     }
     if (request.method === 'POST' && route === '/api/stripe-test/webhook' && stripeTestEnabled) {
       return await receiveStripeTestWebhook(request, response);
     }
-    const admin = ['/admin.html', '/admin.js', '/flujo-local.html', '/seguimiento-local'].includes(route) || route.startsWith('/api/admin/');
-    if (admin && !isAdmin(request)) {
-      response.setHeader('WWW-Authenticate', 'Basic realm="Tu Landing local"');
+    const admin = protectedAdminRoute(route);
+    const authenticatedAdmin = await isAdmin(request);
+    const onAdminOrigin = accessConfig?.host === request.headers.host;
+    if ((admin || onAdminOrigin) && !authenticatedAdmin) {
+      if (!accessConfig) response.setHeader('WWW-Authenticate', 'Basic realm="Tu Landing local"');
       return json(response, 401, { error: 'Acceso de administración requerido.' });
     }
-    if (previewAuth && !isAdmin(request) && !matchesAuthorization(request, previewAuth)) {
+    const pageMetadata = '<meta name="tulanding-local-backend" content="enabled">' +
+      (onAdminOrigin && previewOrigin ? '<meta name="tulanding-project-origin" content="' + previewOrigin.origin + '">' : '') +
+      (onAdminOrigin ? '<meta name="tulanding-admin-access" content="enabled">' : '');
+    if (previewAuth && !authenticatedAdmin && !matchesAuthorization(request, previewAuth)) {
       response.setHeader('WWW-Authenticate', 'Basic realm="Tu Landing pruebas"');
       return json(response, 401, { error: 'Acceso a la vista de pruebas requerido.' });
     }
@@ -1401,7 +1414,7 @@ const server = createServer(async (request, response) => {
       if (route !== '/api/project') {
         response.writeHead(200, { 'Content-Type': mime['.html'], 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
         const html = await readFile(path.join(root, 'flujo-local.html'), 'utf8');
-        return response.end(inlineBrandLogos(html).replace('<head>', '<head><meta name="tulanding-local-backend" content="enabled">'));
+        return response.end(inlineBrandLogos(html).replace('<head>', '<head>' + pageMetadata));
       }
       const row = lookupWorkflow(url, false, request);
       if (!row || clientAccessExpired(row)) return unavailableProject(response, row);
@@ -1420,7 +1433,7 @@ const server = createServer(async (request, response) => {
         'Content-Disposition': 'attachment; filename="encuentratuhogar-borrador.html"' });
       return response.end(content);
     }
-    if (file.endsWith('.html')) content = inlineBrandLogos(content.toString('utf8')).replace('<head>', '<head><meta name="tulanding-local-backend" content="enabled">' +
+    if (file.endsWith('.html')) content = inlineBrandLogos(content.toString('utf8')).replace('<head>', '<head>' + pageMetadata +
       (stripeTestEnabled ? '<meta name="tulanding-stripe-test" content="enabled">' : ''));
     response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
     response.end(content);
@@ -1454,5 +1467,5 @@ server.listen(port, listenHost, () => {
     server.once('close', () => clearInterval(mailTimer));
   }
   console.log('Vista de Tu Landing: ' + (previewOrigin?.origin || 'http://127.0.0.1:' + server.address().port));
-  if (!process.env.TULANDING_ADMIN_PASSWORD) console.log('Administración local: usuario admin, contraseña ' + password);
+  if (!accessConfig && !process.env.TULANDING_ADMIN_PASSWORD) console.log('Administración local: usuario admin, contraseña ' + password);
 });
