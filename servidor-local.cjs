@@ -235,7 +235,7 @@ function createOrder(input, manual, stripePayment) {
   queueTestEmail(payload, 'payment', 'pago', manual ? 'Registramos tu pago' : 'Confirmamos tu pago', { at: registeredAt });
   payload.testEmailOutbox.payment.paymentStartNote = manual && plan === 'Esencial'
     ? 'Registramos tu pago. Empezaremos a preparar tu primera propuesta cuando registremos la recepción de tus materiales completos.'
-    : 'Al confirmarse tu pago, iniciamos la preparación de tu primera propuesta. El plazo indicado en tu pedido comienza en ese momento.';
+    : 'Tu pago está confirmado y ya empezamos a preparar tu primera propuesta. El plazo indicado en tu pedido ya está en curso.';
   const accessKey = randomBytes(24).toString('base64url');
   const insert = db.prepare('INSERT INTO orders(payment_key, fingerprint, access_key, payload) VALUES (?, ?, ?, ?)')
     .run(key, fingerprint, accessKey, JSON.stringify(payload));

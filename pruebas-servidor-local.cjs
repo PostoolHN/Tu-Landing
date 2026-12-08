@@ -374,7 +374,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
       assert.match(cancellation.testEmails[1].message, /Revisaremos la etapa/);
       assert.match(cancellation.testEmails[0].paymentStartNote, percent === 100
         ? /cuando registremos la recepción de tus materiales completos/
-        : /Al confirmarse tu pago, iniciamos/);
+        : /Tu pago está confirmado y ya empezamos/);
       await adminAction(order, 'record-refund-submitted', { reference: 'QA' }, 400);
       const decision = await adminAction(order, 'approve-cancellation');
       assert.equal(decision.testEmails.find(mail => mail.key === 'refund-approved').refund.amountCents, amount);

@@ -708,7 +708,7 @@ const orderPreviewType = document.body.dataset.orderPreview;
 const emailSample = new URLSearchParams(location.search).get('muestra');
 const paymentSamples = {
   cotizador: ['TL-L0001', 'Estudio Olivo', 'Confirmamos tu pago',
-    'Al confirmarse tu pago, iniciamos la preparación de tu primera propuesta. El plazo indicado en tu pedido comienza en ese momento.',
+    'Tu pago está confirmado y ya empezamos a preparar tu primera propuesta. El plazo indicado en tu pedido ya está en curso.',
     '4 a 5 días hábiles desde el pago'],
   manual: ['TL-L0002', 'Estudio Sauzal', 'Registramos tu pago',
     'Registramos tu pago. Empezaremos a preparar tu primera propuesta cuando registremos la recepción de tus materiales completos.',
