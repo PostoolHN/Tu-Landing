@@ -34,7 +34,6 @@ const shopOptions = {
   mercado: { mexico: 'Solo en México', internacional: 'También fuera de México' },
   pagos: { tarjeta: 'Tarjeta', transferencia: 'Transferencia', paypal: 'PayPal', otro: 'Otro medio', pendiente: 'Por definir' },
   envios: { nacional: 'Envío a todo México', internacional: 'Envío internacional', nacionalInternacional: 'Envío a México e internacional', recoger: 'Recogida local', ambos: 'Envío nacional y recogida', digital: 'Entrega digital', otro: 'Otro método', pendiente: 'Por definir' },
-  extra: { ninguna: 'Sin integración adicional', integracion: 'Sí, quiero que revisen una app' },
   estilo: { minimalista: 'Minimalista', elegante: 'Elegante', moderno: 'Moderno', calido: 'Cálido', editorial: 'Editorial', sugerencia: 'Quiero una sugerencia' },
 };
 for (const group of form.querySelectorAll('[data-shop-options]')) {
@@ -120,7 +119,6 @@ const fields = form.elements;
 const paymentChoices = [...form.querySelectorAll('[name=pagos]')];
 const otherPayment = form.querySelector('#shop-other-payment');
 const internationalHelp = form.querySelector('#shop-international-help');
-const integrationDetails = form.querySelector('#shop-integration-details');
 const internationalShipping = [...form.querySelectorAll('[name=envios][value=internacional], [name=envios][value=nacionalInternacional]')];
 const operationMessage = document.querySelector('#shop-operation-error');
 const digitalShipping = fields.envios.length && [...fields.envios].find(input => input.value === 'digital');
@@ -150,8 +148,6 @@ function updateOperationOptions(changed) {
   fields.pagoOtro.disabled = otherPayment.hidden;
   fields.pagoOtro.required = !otherPayment.hidden;
 
-  integrationDetails.hidden = fields.extra.value !== 'integracion';
-  for (const input of integrationDetails.querySelectorAll('input, textarea, select')) input.disabled = integrationDetails.hidden;
 }
 
 const brandContainer = document.querySelector('#shop-brand-fields');
@@ -170,11 +166,7 @@ function shopifyScope() {
     products: Number(fields.productosPrevistos.value), collections: Number(fields.coleccionesPrevistas.value),
     type: fields.tipo.value, market: fields.mercado.value, shipping: fields.envios.value,
     payments: paymentChoices.filter(input => input.checked).map(input => input.value),
-    integration: fields.extra.value,
-    ...(fields.extra.value === 'integracion' && {
-      integrationTiming: fields.integracionMomento.value,
-      integrationName: fields.integracionNombre.value.trim(), integrationDetails: fields.integracionDetalle.value.trim(),
-    }),
+    integration: 'ninguna',
     acceptPending: fields.acceptPending.checked,
   };
 }
@@ -235,7 +227,7 @@ function updatePrice() {
       '</p><p>' + reasons.join(' · ') + '</p>';
     return;
   }
-  const confirmedScope = catalog && fields.tipo.value && fields.mercado.value && fields.extra.value &&
+  const confirmedScope = catalog && fields.tipo.value && fields.mercado.value &&
     fields.productosPrevistos.value && fields.coleccionesPrevistas.value;
   price.innerHTML = '<p class="quote-status">' + (confirmedScope ? 'Shopify Inicial' : 'Precio de referencia') +
     '</p><p class="price">' + (current === steps.length - 1 ? shopifyTotal : '$4,999') + ' <small>MXN</small></p>' +
@@ -266,10 +258,9 @@ function renderSummary() {
       ['Archivo de catálogo', fileNames(fields.catalogo.files) || (previewMode && catalog ? 'Catálogo de demostración' : '')], ['Configuración solicitada', fields.productosPrevistos.value + ' productos · ' + fields.coleccionesPrevistas.value + ' colecciones'], ['Categorías en el Excel', catalog?.collectionNames.join(', ') || 'Pendiente de validar'], ['Tipos de variantes', variantLabels.join(', ') || 'Sin indicar'], ['Mercado', shopOptions.mercado[fields.mercado.value]],
       ['Pagos', paymentLabels.join(', ')], ['Envíos', shopOptions.envios[fields.envios.value]],
       ...(fields.proveedorEnvios.value.trim() ? [['Proveedor de envíos', fields.proveedorEnvios.value.trim()]] : []),
-      ['Integración', shopOptions.extra[fields.extra.value]],
-      ...(fields.extra.value === 'integracion' ? [['App o servicio', fields.integracionNombre.value.trim()], ['Qué necesitas que haga', fields.integracionDetalle.value.trim()], ['Compatibilidad', 'Por revisar en la primera propuesta']] : []),
+      ['Fuera del paquete', 'Apps de terceros, conexiones por API y automatizaciones'],
       ['Detalles de operación', fields.operacionDetalle.value || 'Sin detalle adicional'], ['Costos externos', 'El cliente cubre licencias, suscripciones y cargos de uso de los servicios que contrate']]],
-    ['Marca y materiales', [['Estilo', shopOptions.estilo[fields.estilo.value]], ...brandQuestions.map(([name, title]) =>
+    ['Diseño y materiales', [['Primera propuesta', 'Tema gratuito adaptado a tu marca con colores, tipografía y organización de la portada'], ['Estilo', shopOptions.estilo[fields.estilo.value]], ...brandQuestions.map(([name, title]) =>
       [title, fields[name].value !== 'Sí' ? 'No · podemos proponerte ideas' : {
         dominio: () => fields['dominio-detalle'].value,
         logo: () => attachmentPreviews(fields['logo-detalle'].files),
@@ -425,10 +416,6 @@ if (previewMode) {
     coleccionesPrevistas: '2',
     mercado: 'mexico',
     envios: 'nacional',
-    extra: 'integracion',
-    integracionNombre: 'App de reseñas (ejemplo)',
-    integracionDetalle: 'Mostrar reseñas en las fichas de producto.',
-    integracionMomento: 'despues',
     marca: 'Óptica Horizonte',
     correo: 'contacto@example.com',
     correoPropietario: 'tienda@example.com',

@@ -217,7 +217,7 @@ function acceptedScope(quote, terms, totalCents) {
     .filter(entry => Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string'));
   const shopify = quote.plan === 'Shopify Inicial';
   const proposals = details.get('Propuestas solicitadas') || '';
-  const deliverables = shopify ? ['Tienda nueva con catálogo, pagos y envíos', 'Transferencia de la tienda y guía de catálogo']
+  const deliverables = shopify ? ['Propuesta visual con un tema gratuito adaptado a tu marca', 'Tienda nueva con catálogo, pagos y envíos', 'Transferencia de la tienda y guía de catálogo']
     : ['Landing diseñada y estructurada', 'ZIP de la página y guía de entrega'];
   if (/\blogo\b/i.test(proposals)) deliverables.push('Un concepto de logo en PNG transparente y SVG');
   if (/paleta|colores/i.test(proposals)) deliverables.push('Una paleta con códigos HEX aplicada al diseño');
@@ -1265,6 +1265,9 @@ async function startStripeCheckout(request, response) {
   const quote = await body(request);
   validateOrder(quote);
   if (quote.plan === 'Shopify Inicial') {
+    if (quote.shopifyScope?.integration === 'integracion') {
+      return json(response, 400, { error: 'Shopify Inicial no incluye apps de terceros, conexiones por API ni automatizaciones. Inicia una cotización actualizada.' });
+    }
     try { validateShopifyQuote(quote); }
     catch (error) { return json(response, 400, { error: error.message }); }
   }

@@ -131,21 +131,7 @@
           <p id="shop-international-help" class="help" hidden>Si eliges vender fuera de México, puedes indicar envío internacional o combinarlo con envíos a todo México.</p>
         </fieldset>
         <label class="field">¿Tienes preferencia por una plataforma o proveedor de envíos? (Opcional)<input name="proveedorEnvios" maxlength="160" placeholder="Nombre de la plataforma, paquetería o proveedor"></label>
-        <fieldset class="shop-option-group">
-          <legend>¿Quieres que revisemos una integración opcional?</legend>
-          <p class="help">Podemos considerar una sola app compatible que se configure sin desarrollo a medida. La solicitud queda sujeta a revisión. Tú cubres las licencias y cargos del proveedor.</p>
-          <div data-shop-options="extra" class="choices"></div>
-          <div id="shop-integration-details" hidden>
-            <label class="field">¿Qué app o servicio quieres conectar?<input name="integracionNombre" maxlength="120" disabled required></label>
-            <label class="field">¿Qué necesitas que haga?<textarea name="integracionDetalle" rows="3" maxlength="600" disabled required></textarea></label>
-            <label class="field">¿Cuándo debe quedar activa?<select name="integracionMomento" disabled required>
-              <option value="">Elige una opción</option>
-              <option value="despues">Puede activarse después de transferir la tienda</option>
-              <option value="indispensable">Debe funcionar antes de la transferencia</option>
-            </select></label>
-            <p class="help">Describe qué quieres lograr. Si la integración puede activarse después de la transferencia, puedes continuar con Shopify Inicial y la revisaremos al preparar tu tienda. Si debe funcionar antes de la transferencia, esa exigencia queda fuera de Shopify Inicial.</p>
-          </div>
-        </fieldset>
+        <p class="help"><strong>Configuración estándar de Shopify.</strong> El paquete cubre catálogo, pagos y envíos. Las apps de terceros, conexiones por API y automatizaciones quedan fuera del servicio.</p>
         <label class="field">Detalles adicionales de pagos o envíos (opcional)<small>Si ya los definiste, indica el origen del envío, tus zonas y tarifas, envío gratis o instrucciones de recogida. Si elegiste «Por definir», esos ajustes quedarán pendientes de tus datos.</small><textarea name="operacionDetalle" rows="3" maxlength="600"></textarea></label>
       </fieldset>
       <fieldset hidden disabled>
@@ -154,7 +140,8 @@
         <label class="field">Correo para hablar sobre este pedido<input name="correo" type="email" required maxlength="160"></label>
         <label class="field">Correo de la futura persona propietaria en Shopify<input name="correoPropietario" type="email" required maxlength="160"></label>
         <p class="help">Pueden ser el mismo correo. Al segundo se enviará la invitación de transferencia de la tienda.</p>
-        <fieldset class="shop-option-group"><legend>¿Qué estilo buscas?</legend><div data-shop-options="estilo" class="choices"></div></fieldset>
+        <fieldset class="shop-option-group"><legend>¿Qué estilo visual te gustaría para tu tienda?</legend><div data-shop-options="estilo" class="choices"></div></fieldset>
+        <p class="help">En la primera propuesta verás una tienda con un tema gratuito adaptado a tu marca. Usamos tus materiales y referencias para definir colores, tipografía y cómo presentar las colecciones en la portada.</p>
         <div id="shop-brand-fields"></div>
         <p class="help">Si te falta el dominio, el logo o los colores, podemos orientarte con ideas. Completa la información y adjunta tus materiales antes del pago.</p>
         <label class="field">Idea general e indicaciones<small class="quote-idea-hint">Explícanos con tus palabras de qué trata tu proyecto y qué quieres destacar. Si ya tienes un estilo en mente, cuéntanos cómo te imaginas tu tienda.</small><textarea name="materiales" rows="4" maxlength="1600" required placeholder="Por ejemplo, quiero una tienda clara, con fotos grandes y colecciones visibles desde la portada."></textarea></label>
@@ -181,7 +168,7 @@
         <p id="shop-out-of-scope" tabindex="-1"><strong>Esta selección queda fuera de Shopify Inicial.</strong> Ajusta tu selección al alcance del paquete para continuar.</p>
       </div>
       <div id="shop-checkout-actions" class="checkout-actions" hidden>
-        <p class="help"><strong>Catálogo, pagos y envíos básicos.</strong> Podemos considerar una sola integración compatible. Si queda fuera del alcance, te avisaremos en la primera propuesta. El paquete excluye APIs a medida, integraciones adicionales, funciones personalizadas y ventas internacionales.</p>
+        <p class="help"><strong>Antes de pagar.</strong> Shopify Inicial incluye una propuesta visual con un tema gratuito adaptado a tu marca y la configuración estándar de catálogo, pagos y envíos. Quedan fuera las apps de terceros, las conexiones por API, las automatizaciones y las ventas internacionales.</p>
         <p class="help">Tienes 5 días hábiles para revisar cada versión. Si no respondes, el pedido pasa a transferencia por vencimiento. Acepta la invitación de Shopify dentro de 7 días naturales. Si vence, la entrega queda en pausa y puedes pedir el reenvío con tu folio. El soporte empieza cuando se confirma la transferencia.</p>
         <label class="checkout-terms"><input type="checkbox" name="acceptTerms" form="shop-quote" required disabled><span>He leído y acepto los <a href="legal.html#terminos" target="_blank" rel="noopener">Términos y condiciones</a>, incluida la política de cancelaciones y reembolsos.</span></label>
         <button type="submit" form="shop-quote">Continuar al pago</button>
@@ -196,7 +183,7 @@
             <li>Tema gratuito adaptado a tu marca</li>
             <li>Hasta 10 productos y 3 colecciones configurados</li>
             <li>Configuración inicial de cobros y envíos</li>
-            <li>Evaluación de una integración opcional, sin desarrollo a medida</li>
+            <li>Propuesta visual de la tienda con tema gratuito adaptado a tu marca</li>
             <li>Dos rondas de ajustes de hasta cinco cambios cada una</li>
             <li>Entrega de accesos y guía para ampliar el catálogo</li>
           </ul>
