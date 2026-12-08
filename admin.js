@@ -2047,10 +2047,11 @@ async function openSampleProject(scenario = 'payment', fresh = false, attentionE
 }
 
 let paidSampleKey;
+document.querySelector('#identity-expiry-scenario').hidden = !localOrderBackend;
 document.querySelector('#workflow-demo').addEventListener('submit', async event => {
   event.preventDefault();
   const scenario = event.currentTarget.elements.scenario.value;
-  if (!localOrderBackend || scenario !== 'payment') {
+  if (!localOrderBackend || !['payment', 'identity-expiry'].includes(scenario)) {
     openSampleProject(scenario, true);
     return;
   }
@@ -2058,7 +2059,7 @@ document.querySelector('#workflow-demo').addEventListener('submit', async event 
   sampleButton.disabled = true;
   try {
     paidSampleKey ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
-    const order = await localOrderRequest('/api/admin/demo-orders', { paymentKey: paidSampleKey });
+    const order = await localOrderRequest('/api/admin/demo-orders', { paymentKey: paidSampleKey, scenario });
     paidSampleKey = undefined;
     location.assign(demoProjectLink('admin.html', order.folio) + '#paid-order');
   } catch (error) {

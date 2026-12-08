@@ -126,7 +126,7 @@ async function body(request, maximumBytes) {
 function queueTestEmail(record, key, template, subject, { at = new Date().toISOString(), params = {} } = {}) {
   const outbox = record.testEmailOutbox ||= {};
   if (outbox[key]) return;
-  const delivery = testMail ? {
+  const delivery = testMail && !record.demoWithoutMail ? {
     id: randomBytes(16).toString('hex'), to: testMail.to, status: 'pending', attempts: 0,
   } : undefined;
   outbox[key] = { key, template, subject, recipient: record.email, projectName: record.client, plan: record.plan, at, params, delivery };
@@ -204,7 +204,7 @@ function validateOrder(input) {
   return files;
 }
 
-function createOrder(input, manual, stripePayment) {
+function createOrder(input, manual, stripePayment, demoWithoutMail = false) {
   const files = validateOrder(input);
   const { paymentKey, client, email, plan } = input;
   const key = (manual ? 'manual:' : stripePayment ? 'stripe-test:' : 'demo:') + paymentKey;
@@ -232,6 +232,7 @@ function createOrder(input, manual, stripePayment) {
     quoteDetails: Array.isArray(input.quoteDetails) ? input.quoteDetails : [],
     sectionCopy: Array.isArray(input.sectionCopy) ? input.sectionCopy : [],
     files,
+    ...(demoWithoutMail && { demoWithoutMail: true }),
     ...(plan === 'Shopify Inicial' && input.shopifyScope?.integration === 'integracion' && {
       shopifyIntegrationRequest: {
         name: String(input.shopifyScope.integrationName || '').trim().slice(0, 120),
@@ -1378,12 +1379,15 @@ const server = createServer(async (request, response) => {
         return json(response, 403, { error: 'Origen no autorizado.' });
       }
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
-      const { paymentKey } = await body(request);
-      const { row, created } = createOrder({
-        paymentKey, client: 'Estudio Brújula QA', email: 'brujula@example.com', plan: 'Esencial',
+      const { paymentKey, scenario } = await body(request);
+      const identitySample = scenario === 'identity-expiry';
+      let { row, created } = createOrder({
+        paymentKey, client: identitySample ? 'Estudio Brújula · Identidad QA' : 'Estudio Brújula QA',
+        email: 'brujula@example.com', plan: identitySample ? 'Completa' : 'Esencial',
         quoteDetails: [['Origen', 'Cotización de ejemplo · Pago simulado desde el administrador'], ['Secciones', '3'],
           ['Secciones elegidas', 'Portada · Servicios · Proyectos'], ['Objetivo', 'Agendar citas'],
           ['Correo del formulario', 'Lo indicaré después'],
+          ...(identitySample ? [['Propuestas solicitadas', 'Concepto de logo']] : []),
           ['Giro', 'Diseño y producción de cerámica'], ['Público', 'Marcas, comercios y personas que buscan piezas de cerámica a medida'],
           ['Estilo', 'Minimalista'], ['Dominio actual', 'estudio-brujula.example'], ['Color principal', '#4637F0'],
           ['Medios de contacto', 'Enlace al correo'], ['Correo que quieres publicar', 'brujula@example.com'],
@@ -1399,7 +1403,19 @@ const server = createServer(async (request, response) => {
           { name: 'notas-del-cliente-qa.txt', label: 'Contenido del cliente',
             content: Buffer.from('Folleto ficticio de Estudio Brújula. Destacar cerámica a medida, series pequeñas y contacto por correo.').toString('base64') },
         ],
-      }, false);
+      }, false, undefined, identitySample);
+      if (identitySample && created) {
+        const record = JSON.parse(row.payload);
+        const approvedAt = new Date(Date.now() - 14 * 86400000).toISOString();
+        Object.assign(record, {
+          stage: 'approved', route: 'assisted', approvedAt, approvalMethod: 'client',
+          proposalSentAt: approvedAt, firstProposalSentAt: approvedAt,
+          published: { number: 1, sentAt: approvedAt, html: '<!doctype html><html lang="es"><meta charset="utf-8"><title>Estudio Brújula QA</title><main><h1>Estudio Brújula</h1><p>Landing ficticia para probar la entrega de identidad.</p></main></html>' },
+        });
+        const payload = JSON.stringify(record);
+        db.prepare('UPDATE orders SET payload = ? WHERE id = ?').run(payload, row.id);
+        row = { ...row, payload };
+      }
       return json(response, created ? 201 : 200, project(row));
     }
     if (request.method === 'GET' && route === '/api/admin/orders') {
