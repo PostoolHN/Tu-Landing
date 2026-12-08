@@ -466,6 +466,12 @@ function finalDeliveryFiles(record) {
   return [record.finalDelivery?.pdf, ...(record.finalDelivery?.logos || [])].filter(Boolean);
 }
 
+function missingDeliveryLogoFormats(record) {
+  if (!finalDeliveryRequirements(record).logo) return [];
+  const extensions = (record.finalDelivery?.logos || []).map(file => path.extname(file.name).toUpperCase());
+  return ['PNG', 'SVG'].filter(format => !extensions.includes('.' + format));
+}
+
 function privacyNoticePending(record) {
   return record.plan !== 'Shopify Inicial' && Boolean(record.quoteDetails?.some(entry =>
     Array.isArray(entry) && entry[0] === 'Aviso de privacidad' &&
@@ -474,7 +480,7 @@ function privacyNoticePending(record) {
 
 function deliveryQualityCurrent(record) {
   return Boolean(record.deliveryQuality?.automaticReferenceCheck && record.deliveryQuality.version === record.published?.number
-    && record.deliveryQuality.route === record.route);
+    && record.deliveryQuality.route === record.route && missingDeliveryLogoFormats(record).length === 0);
 }
 
 function workflowView(row, admin, uploadTicket = '') {
@@ -976,9 +982,12 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
       input.route !== record.route || input.contentChecked !== true || input.handoffChecked !== true) {
       reject('Revisa la versión aprobada y los materiales de entrega antes de guardar.');
     }
-    const requirements = finalDeliveryRequirements(record);
-    if ((requirements.pdf && !record.finalDelivery?.pdf) || (requirements.logo && !record.finalDelivery?.logos?.length)) {
-      reject('Guarda el PDF y, si se solicitó, los archivos del logo antes del control de calidad.');
+    const missingFormats = missingDeliveryLogoFormats(record);
+    if (missingFormats.length) {
+      reject('Guarda el logo en ' + missingFormats.join(' y ') + ' antes del control de calidad.');
+    }
+    if (finalDeliveryRequirements(record).pdf && !record.finalDelivery?.pdf) {
+      reject('Genera o adjunta el PDF de propuestas antes del control de calidad.');
     }
     const html = cleanProjectHtml(record.published.html);
     const files = finalDeliveryFiles(record).map(cleanDeliveryFile);

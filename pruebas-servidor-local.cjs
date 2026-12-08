@@ -570,12 +570,15 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     }
   });
 
-  await t.test('Entrega de landing genera el PDF de propuestas y conserva el logo en descargas y ZIP', async () => {
+  await t.test('Entrega de Completa exige PNG y SVG y conserva ambos con el PDF en las descargas y el ZIP', async () => {
     const order = await (await request('/api/demo/payments', { body: {
       ...fixture('Completa', 'Proyecto con logo QA'),
       quoteDetails: [['Propuestas solicitadas', 'Un concepto visual para tu logo · Una propuesta de colores para tu marca · Ideas de nombres para tu dominio']],
     }, status: 201 })).json();
     const logo = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>');
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=', 'base64');
+    const svgFile = { name: 'Logo.svg', content: logo.toString('base64') };
+    const pngFile = { name: 'Logo.png', content: png.toString('base64') };
     const checklist = { version: 1, route: 'self', contentChecked: true, handoffChecked: true, referencesChecked: true };
     await publish(order, first);
     await clientAction(order, 'approve', { version: 1 }, 409);
@@ -584,8 +587,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     await adminAction(order, 'generate-proposals-pdf', { version: 1, proposals: { logo: 'Brújula' } }, 400);
     const proposals = { logo: 'Brújula', palette: 'Ultramar #3C26C4', domain: 'brujula.example' };
     await adminAction(order, 'generate-proposals-pdf', { version: 1, proposals }, 400);
-    await adminAction(order, 'final-delivery-files', { version: 1,
-      logos: [{ name: 'Logo.svg', content: logo.toString('base64') }] });
+    await adminAction(order, 'final-delivery-files', { version: 1, logos: [svgFile] });
     const generated = await adminAction(order, 'generate-proposals-pdf', { version: 1, proposals });
     assert.deepEqual(generated.deliveryProposals, proposals);
     const pdf = Buffer.from(await (await request(
@@ -594,6 +596,16 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.match(pdf.toString('ascii', 0, 8), /^%PDF-1\./);
     const filename = order.folio + '-Propuestas.pdf';
     assert.deepEqual(generated.finalDeliveryFiles.map(file => file.name), [filename, 'Logo.svg']);
+    assert.match(JSON.stringify(await adminAction(order, 'confirm-quality', checklist, 409)), /logo en PNG antes/);
+    editRecord(order, record => {
+      record.deliveryQuality = { automaticReferenceCheck: true, version: 1, route: 'self' };
+    });
+    await adminAction(order, 'confirm-delivery', { version: 1 }, 409);
+    const savedPdf = { name: filename, content: pdf.toString('base64') };
+    await adminAction(order, 'final-delivery-files', { version: 1, pdf: savedPdf, logos: [pngFile] });
+    assert.match(JSON.stringify(await adminAction(order, 'confirm-quality', checklist, 409)), /logo en SVG antes/);
+    await adminAction(order, 'confirm-delivery', { version: 1 }, 409);
+    await adminAction(order, 'final-delivery-files', { version: 1, pdf: savedPdf, logos: [svgFile, pngFile] });
     const getFile = index => clientPath(order, '/delivery-file') + '&index=' + index;
     await request(getFile(0), { status: 404 });
     const beforeDelivery = await (await request(clientPath(order))).json();
@@ -602,13 +614,15 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     await adminAction(order, 'confirm-quality', checklist);
     await adminAction(order, 'confirm-delivery', { version: 1 });
     const client = await (await request(clientPath(order))).json();
-    assert.equal(client.finalDeliveryFiles.length, 2);
+    assert.equal(client.finalDeliveryFiles.length, 3);
     assert.deepEqual(Buffer.from(await (await request(getFile(0))).arrayBuffer()), pdf);
     assert.deepEqual(Buffer.from(await (await request(getFile(1))).arrayBuffer()), logo);
+    assert.deepEqual(Buffer.from(await (await request(getFile(2))).arrayBuffer()), png);
     const zip = Buffer.from(await (await request(clientPath(order, '/zip'))).arrayBuffer());
     assert.ok(zip.includes(Buffer.from(order.folio + '-Guia-de-entrega.pdf')));
     assert.ok(zip.includes(Buffer.from('Documentacion/' + filename)) && zip.includes(pdf));
     assert.ok(zip.includes(Buffer.from('Logo/Logo.svg')) && zip.includes(logo));
+    assert.ok(zip.includes(Buffer.from('Logo/Logo.png')) && zip.includes(png));
     assert.equal(Date.parse(client.projectAccessUntil) - Date.parse(client.deliveredAt), 30 * 86400000);
     editRecord(order, record => { record.projectAccessUntil = '2000-01-01T00:00:00Z'; });
     const expired = await (await request(clientPath(order), { status: 410 })).json();
@@ -617,7 +631,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
       await request(clientPath(order, suffix), { status: 410 });
     }
     const adminView = await (await request(adminPath(order), { admin: true })).json();
-    assert.equal(adminView.finalDeliveryFiles.length, 2);
+    assert.equal(adminView.finalDeliveryFiles.length, 3);
     await request('/api/project/login', { body: { folio: order.folio, code: adminView.projectCode }, status: 410 });
   });
 

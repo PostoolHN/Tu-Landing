@@ -448,7 +448,7 @@ function render() {
           ${[['dominio', 'Ideas para mi dominio'], ['logo', 'Un concepto para mi logo'], ['paleta', 'Una paleta de colores'], ['ready', 'Ya tengo dominio, logo y paleta']].map(([value, label]) =>
             `<label class="choice"><input type="checkbox" name="scopeProposal" value="${value}"> ${label}</label>`).join('')}
         </div></fieldset>
-        <p class="help">Marca todo lo que necesites. Si pides ideas de dominio, la contratación se paga por separado.</p>
+        <p class="help">Marca lo que necesites. Completa incluye un concepto de logo en PNG transparente y SVG, una paleta con códigos HEX y hasta tres ideas de dominio, según lo que marques. Las ideas están sujetas a disponibilidad. La compra y renovación del dominio se pagan por separado. La búsqueda y el registro de marca quedan fuera del paquete.</p>
         <fieldset id="section-options"><legend>¿Qué secciones quieres incluir?</legend><p class="help">La portada ya está incluida. Elige las demás secciones o agrega las tuyas en «Otra sección».</p>
         <p id="section-selected-count" class="help" role="status"></p>
         <p class="help">Cada sección que presenta una lista incluye hasta <strong>${sectionItemLimit} elementos</strong>, por ejemplo, 8 servicios, 8 productos destacados u 8 clientes en sus respectivas secciones.</p>
