@@ -1380,14 +1380,16 @@ const server = createServer(async (request, response) => {
       }
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
       const { paymentKey, scenario } = await body(request);
-      const identitySample = scenario === 'identity-expiry';
+      const fullIdentitySample = scenario === 'full-identity-expiry';
+      const identitySample = scenario === 'identity-expiry' || fullIdentitySample;
       let { row, created } = createOrder({
         paymentKey, client: identitySample ? 'Estudio Brújula · Identidad QA' : 'Estudio Brújula QA',
         email: 'brujula@example.com', plan: identitySample ? 'Completa' : 'Esencial',
         quoteDetails: [['Origen', 'Cotización de ejemplo · Pago simulado desde el administrador'], ['Secciones', '3'],
           ['Secciones elegidas', 'Portada · Servicios · Proyectos'], ['Objetivo', 'Agendar citas'],
           ['Correo del formulario', 'Lo indicaré después'],
-          ...(identitySample ? [['Propuestas solicitadas', 'Concepto de logo']] : []),
+          ...(identitySample ? [['Propuestas solicitadas', fullIdentitySample
+            ? 'Concepto de logo · Paleta de colores · Ideas de dominio' : 'Concepto de logo']] : []),
           ['Giro', 'Diseño y producción de cerámica'], ['Público', 'Marcas, comercios y personas que buscan piezas de cerámica a medida'],
           ['Estilo', 'Minimalista'], ['Dominio actual', 'estudio-brujula.example'], ['Color principal', '#4637F0'],
           ['Medios de contacto', 'Enlace al correo'], ['Correo que quieres publicar', 'brujula@example.com'],

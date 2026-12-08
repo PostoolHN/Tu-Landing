@@ -2048,10 +2048,11 @@ async function openSampleProject(scenario = 'payment', fresh = false, attentionE
 
 let paidSampleKey;
 document.querySelector('#identity-expiry-scenario').hidden = !localOrderBackend;
+document.querySelector('#full-identity-expiry-scenario').hidden = !localOrderBackend;
 document.querySelector('#workflow-demo').addEventListener('submit', async event => {
   event.preventDefault();
   const scenario = event.currentTarget.elements.scenario.value;
-  if (!localOrderBackend || !['payment', 'identity-expiry'].includes(scenario)) {
+  if (!localOrderBackend || !['payment', 'identity-expiry', 'full-identity-expiry'].includes(scenario)) {
     openSampleProject(scenario, true);
     return;
   }
