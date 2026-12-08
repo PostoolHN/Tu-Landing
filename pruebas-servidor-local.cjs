@@ -67,7 +67,8 @@ test('Stripe Sandbox conserva el importe y rechaza avisos alterados o vencidos',
   });
   assert.equal(session.id, 'cs_test_ejemplo');
   const retrieved = await retrieveStripeTestSession('sk_test_ejemplo', session.id, async (url, request) => {
-    assert.equal(url, 'https://api.stripe.com/v1/checkout/sessions/cs_test_ejemplo');
+    assert.equal(new URL(url).pathname, '/v1/checkout/sessions/cs_test_ejemplo');
+    assert.equal(new URL(url).searchParams.get('expand[]'), 'payment_intent');
     assert.equal(request.headers['Stripe-Version'], '2026-03-25.dahlia');
     return Response.json({ ...session, livemode: false, ui_mode: 'embedded_page', status: 'open' });
   });

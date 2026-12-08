@@ -544,7 +544,7 @@ async function renderServerEmailPreview(type) {
           return;
         }
         set('#direct-payment-scope', project.quoteDetails?.find(([label]) => label === 'Alcance acordado')?.[1] || project.plan);
-        set('#direct-payment-intro', 'Este modelo de cotización directa muestra el importe acordado. Los datos de pago se comparten al preparar la cotización.');
+        set('#direct-payment-intro', 'Estas son las instrucciones para pagar tu cotización.');
       } else if (project.plan === 'Shopify Inicial') {
         set('#shopify-intro', 'Recibimos tu pago y comenzamos a preparar tu tienda Shopify.');
       }
@@ -951,7 +951,7 @@ if (Object.hasOwn(samples, emailSample)) {
     if (externalPayment && orderPreviewType === 'pago') {
       document.querySelector('.email-card h1').textContent = 'Registramos tu pago';
       document.querySelector('.email-subject strong').textContent = 'Registramos tu pago';
-      document.querySelector('#shopify-intro').textContent = 'Registramos el pago que acordaste directamente con Tu Landing. Te avisaremos cuando tu primera propuesta esté lista.';
+      document.querySelector('#shopify-intro').textContent = 'Registramos tu pago. Te avisaremos cuando tu primera propuesta esté lista.';
       const billingLink = document.querySelector('a[href="facturar-pedido.html"]');
       billingLink.previousElementSibling.hidden = true;
       billingLink.hidden = true;

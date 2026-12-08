@@ -3,6 +3,7 @@ const projectLink = document.querySelector('#payment-project');
 const refreshPayment = document.querySelector('#payment-refresh');
 const receipt = new URLSearchParams(location.search).get('pedido') || '';
 const paymentForm = document.querySelector('#payment-form');
+const instructions = document.querySelector('#payment-instructions');
 const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', currencyDisplay: 'code' });
 const landingBenefits = 'Diseño adaptable a celular y computadora, bloque de contacto y una ronda de ajustes.';
 const planSummary = new Map([
@@ -21,6 +22,7 @@ const planSummary = new Map([
 ]);
 let checkout;
 let confirming = false;
+let speiPending = false;
 let checksRemaining = 8;
 
 async function paymentRequest(endpoint) {
@@ -43,10 +45,18 @@ async function checkPayment() {
       paymentStatus.textContent = payment.folio + ' · ' + payment.total + ' MXN';
       projectLink.href = '/proyecto-local#' + new URLSearchParams({ access: payment.access });
       projectLink.hidden = false;
+      instructions.hidden = true;
       refreshPayment.hidden = true;
       return;
     }
-    paymentStatus.textContent = 'Stripe todavía no confirma el pago. El pedido aparecerá cuando llegue la confirmación.';
+    if (speiPending) {
+      document.querySelector('#payment-heading').textContent = 'Transferencia pendiente';
+      document.querySelector('#payment-title').textContent = 'Esperamos la confirmación de tu pago';
+      document.querySelector('#payment-description').textContent = 'Cuando Stripe confirme el abono completo, te enviaremos el folio y el acceso a Mi proyecto por correo.';
+      paymentStatus.textContent = 'Puedes cerrar esta ventana. El plazo de tu primera propuesta comienza al confirmarse el pago.';
+    } else {
+      paymentStatus.textContent = 'Stripe todavía no confirma el pago. El pedido aparecerá cuando llegue la confirmación.';
+    }
     if (--checksRemaining > 0) setTimeout(checkPayment, 2500);
     else showRetry('Actualizar estado');
   } catch (error) {
@@ -86,7 +96,19 @@ async function openPayment() {
     document.querySelector('#payment-total').textContent = money.format((session.subtotal + session.tax) / 100);
     document.querySelector('#payment-summary').hidden = false;
     if (session.plan === 'Shopify Inicial') document.querySelector('#payment-back').href = '/cotizar-shopify.html';
-    if (session.status === 'confirmation') return checkPayment();
+    if (session.status === 'confirmation') {
+      speiPending = session.speiPending === true;
+      if (session.instructionsUrl) {
+        instructions.href = session.instructionsUrl;
+        instructions.hidden = false;
+      }
+      return checkPayment();
+    }
+    if (session.speiAvailable) {
+      document.querySelector('#payment-title').textContent = 'Tarjeta o transferencia SPEI';
+      document.querySelector('#payment-description').textContent = 'Revisa el total y elige cómo pagar. Tu pedido se registra cuando se confirma el pago.';
+      document.querySelector('.payment-note').textContent = 'Usa datos de prueba. Esta sesión no mueve dinero real.';
+    }
     if (typeof window.Stripe !== 'function') throw new Error('No pudimos cargar el formulario de tarjeta. Intenta de nuevo.');
     checkout = await window.Stripe(session.key, { locale: 'es' }).createEmbeddedCheckoutPage({
       clientSecret: session.clientSecret,
@@ -94,8 +116,7 @@ async function openPayment() {
         checkout?.destroy();
         paymentForm.hidden = true;
         paymentStatus.hidden = false;
-        paymentStatus.textContent = 'Confirmando tu pago…';
-        checkPayment();
+        openPayment();
       },
     });
     checkout.mount(paymentForm);

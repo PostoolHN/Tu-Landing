@@ -65,6 +65,7 @@ db.exec('CREATE INDEX IF NOT EXISTS stripe_unpaid_created ON stripe_test_checkou
 const stripeTestKey = process.env.TULANDING_STRIPE_TEST_KEY?.trim();
 const stripeTestSecret = process.env.TULANDING_STRIPE_TEST_WEBHOOK_SECRET?.trim();
 const stripeTestPublicKey = process.env.TULANDING_STRIPE_TEST_PUBLISHABLE_KEY?.trim();
+const stripeTestSpei = process.env.TULANDING_STRIPE_TEST_SPEI === '1';
 const stripeTestEnabled = Boolean(previewOrigin && /^sk_test_/.test(stripeTestKey || '') && /^whsec_/.test(stripeTestSecret || ''));
 const password = process.env.TULANDING_ADMIN_PASSWORD || randomBytes(18).toString('base64url');
 const auth = Buffer.from('Basic ' + Buffer.from('admin:' + password).toString('base64'));
@@ -205,7 +206,7 @@ function createOrder(input, manual, stripePayment) {
       : plan === 'Completa' ? '6 a 7 días hábiles desde el pago' : '7 a 14 días hábiles desde el pago',
     ...(manual ? { paymentSource: 'external', paymentReference: String(input.paymentReference || ''), totalCents: input.totalCents }
       : { paidDemo: true, termsAcceptedAt: input.termsAcceptedAt, pricing: { baseCents, taxCents, totalCents: baseCents + taxCents }, totalCents: baseCents + taxCents }),
-    ...(stripePayment && { paymentSource: 'stripe-test', paymentReference: stripePayment.reference }),
+    ...(stripePayment && { paymentSource: 'stripe-test', paymentReference: stripePayment.reference, ...(stripePayment.spei && { paymentMethod: 'spei' }) }),
     quoteDetails: Array.isArray(input.quoteDetails) ? input.quoteDetails : [],
     sectionCopy: Array.isArray(input.sectionCopy) ? input.sectionCopy : [],
     files,
@@ -708,7 +709,8 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     if (input.refundMethod !== undefined && (record.paymentSource !== 'external' || !['bank-transfer', 'external'].includes(input.refundMethod))) {
       reject('Selecciona el medio de pago original.', 400);
     }
-    const refundMethod = record.paymentSource === 'stripe-test' ? 'stripe-card' : input.refundMethod || 'external';
+    const refundMethod = record.paymentSource === 'stripe-test'
+      ? (record.paymentMethod === 'spei' ? 'stripe-spei' : 'stripe-card') : input.refundMethod || 'external';
     const firstSent = Date.parse(record.firstProposalSentAt);
     const beforeMaterials = record.paymentSource === 'external' && record.plan === 'Esencial' &&
       (!record.materialsRegisteredAt || receivedAt < Date.parse(record.materialsRegisteredAt));
@@ -1028,7 +1030,7 @@ async function startStripeCheckout(request, response) {
   if (pending.checkout_url) return json(response, 409, { error: 'Este intento de pago corresponde a una sesión previa. Inicia una cotización nueva.' });
   if (!/^pk_test_/.test(stripeTestPublicKey || '')) return json(response, 503, { error: 'El formulario de pago de prueba aún no está configurado.' });
   const session = await createStripeTestSession({ key: stripeTestKey,
-    intent: pending.receipt, quote, totalCents: pending.base_cents + pending.tax_cents });
+    intent: pending.receipt, quote, totalCents: pending.base_cents + pending.tax_cents, spei: stripeTestSpei, origin: previewOrigin });
   db.prepare('UPDATE stripe_test_checkouts SET session_id = ? WHERE receipt = ?').run(session.id, pending.receipt);
   return json(response, 201, { url });
 }
@@ -1054,6 +1056,7 @@ async function receiveStripeTestWebhook(request, response) {
     try {
       const { row } = createOrder(JSON.parse(pending.payload), false, {
         baseCents: pending.base_cents, taxCents: pending.tax_cents, reference: session.payment_intent,
+        spei: event.type === 'checkout.session.async_payment_succeeded' && session.payment_method_types?.includes('customer_balance'),
         paidAt: new Date(event.created * 1000).toISOString(),
       });
       db.prepare('UPDATE stripe_test_checkouts SET order_id = ?, session_id = ? WHERE receipt = ?')
@@ -1116,11 +1119,19 @@ const server = createServer(async (request, response) => {
       }
       const session = await retrieveStripeTestSession(stripeTestKey, pending.session_id);
       if (session.status === 'expired') return json(response, 410, { error: 'Esta sesión venció. Regresa al cotizador para iniciar un nuevo intento.' });
-      if (session.status === 'complete') return json(response, 200, { ...details, status: 'confirmation' });
+      const speiAvailable = session.payment_method_types?.includes('customer_balance') === true;
+      if (session.status === 'complete') {
+        const speiPending = speiAvailable && session.payment_status === 'unpaid';
+        const instructions = session.payment_intent?.next_action?.display_bank_transfer_instructions?.hosted_instructions_url;
+        const link = typeof instructions === 'string' && URL.canParse(instructions) ? new URL(instructions) : null;
+        const instructionsUrl = speiPending && link?.protocol === 'https:' && !link.username && !link.password &&
+          link.hostname.endsWith('.stripe.com') ? link.href : null;
+        return json(response, 200, { ...details, status: 'confirmation', speiPending, instructionsUrl });
+      }
       if (session.status !== 'open' || !session.client_secret?.startsWith(pending.session_id + '_secret_')) {
         return json(response, 502, { error: 'No se pudo cargar el formulario de pago. Intenta de nuevo.' });
       }
-      return json(response, 200, { ...details, status: 'open', key: stripeTestPublicKey, clientSecret: session.client_secret });
+      return json(response, 200, { ...details, status: 'open', key: stripeTestPublicKey, clientSecret: session.client_secret, speiAvailable });
     }
     if (request.method === 'GET' && route === '/api/stripe-test/status') {
       const pending = db.prepare('SELECT order_id FROM stripe_test_checkouts WHERE receipt = ?').get(url.searchParams.get('pedido') || '');

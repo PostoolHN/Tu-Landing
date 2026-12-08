@@ -11,7 +11,8 @@ function signedStripeEvent(raw, header, secret, now = Date.now()) {
   catch { return null; }
 }
 
-async function createStripeTestSession({ key, intent, quote, totalCents }, transport = fetch) {
+async function createStripeTestSession({ key, intent, quote, totalCents, spei = false, origin }, transport = fetch) {
+  if (!/^sk_test_/.test(key || '')) throw new Error('Se requiere una clave de Stripe Sandbox.');
   const params = new URLSearchParams({
     mode: 'payment',
     ui_mode: 'embedded_page',
@@ -26,9 +27,29 @@ async function createStripeTestSession({ key, intent, quote, totalCents }, trans
     'line_items[0][price_data][unit_amount]': String(totalCents),
     'line_items[0][quantity]': '1',
   });
+  if (spei) {
+    const customerResponse = await transport('https://api.stripe.com/v1/customers', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Idempotency-Key': 'tulanding-spei-customer/' + intent },
+      body: new URLSearchParams({ email: quote.email, name: quote.client || quote.email, 'address[country]': 'MX' }),
+      signal: AbortSignal.timeout(12000),
+    });
+    const customer = customerResponse.ok ? await customerResponse.json() : null;
+    if (!customer?.id?.startsWith('cus_') || customer.livemode !== false) {
+      throw Object.assign(new Error('No se pudo preparar la transferencia en Stripe Sandbox.'), { status: 502 });
+    }
+    params.delete('customer_email');
+    params.set('customer', customer.id);
+    params.set('payment_method_types[1]', 'customer_balance');
+    params.set('payment_method_options[customer_balance][funding_type]', 'bank_transfer');
+    params.set('payment_method_options[customer_balance][bank_transfer][type]', 'mx_bank_transfer');
+    params.set('redirect_on_completion', 'if_required');
+    params.set('return_url', new URL('/pago-stripe.html?pedido=' + encodeURIComponent(intent), origin).href);
+    params.set('metadata[tulanding_payment_options]', 'spei');
+  }
   const response = await transport('https://api.stripe.com/v1/checkout/sessions', {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + key, 'Stripe-Version': '2026-03-25.dahlia', 'Idempotency-Key': 'tulanding-embedded-qa/' + intent },
+    headers: { Authorization: 'Bearer ' + key, 'Stripe-Version': '2026-03-25.dahlia', 'Idempotency-Key': 'tulanding-embedded-qa/' + intent + (spei ? '/spei' : '') },
     body: params,
     signal: AbortSignal.timeout(12000),
   });
@@ -40,7 +61,9 @@ async function createStripeTestSession({ key, intent, quote, totalCents }, trans
 }
 
 async function retrieveStripeTestSession(key, id, transport = fetch) {
-  const response = await transport('https://api.stripe.com/v1/checkout/sessions/' + encodeURIComponent(id), {
+  const url = new URL('https://api.stripe.com/v1/checkout/sessions/' + encodeURIComponent(id));
+  url.searchParams.append('expand[]', 'payment_intent');
+  const response = await transport(url.href, {
     headers: { Authorization: 'Bearer ' + key, 'Stripe-Version': '2026-03-25.dahlia' },
     signal: AbortSignal.timeout(12000),
   });
