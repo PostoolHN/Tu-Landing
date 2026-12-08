@@ -259,6 +259,10 @@ function showQuoteError(message, input) {
 function summary() {
   const { name, price, delivery } = quote();
   question.innerHTML = heading('Resumen del pedido', 'Revisa los textos, archivos y datos de contacto antes de continuar al pago.');
+  const reviewNote = document.createElement('p');
+  reviewNote.className = 'form-guidance';
+  reviewNote.textContent = 'Tu ronda cubre cambios al diseño o contenido dentro del alcance acordado. Si algo de lo acordado falta, no funciona o se implementó incorrectamente, repórtalo como corrección. Su atención no consume tu ronda.';
+  question.append(reviewNote);
   summaryCards(question, [
     ['Cotización', [['Paquete', name], ['Total a pagar (IVA incluido)', `${price} MXN`], ['Secciones', String(state.count)], ['Primera propuesta', delivery + ' a partir de la confirmación del pago'], ['Revisión', 'La ronda de ajustes incluida se realiza después de recibir la primera propuesta'], ['Entrega', 'En línea, con la página configurada y sus accesos']]],
   ]);
@@ -531,6 +535,7 @@ function render() {
       <label class="field">Página de referencia (opcional)<small class="quote-idea-hint">Escribe el enlace o el nombre de una página que te guste.</small><input name="referencia" type="text" maxlength="500" placeholder="Por ejemplo, https://ejemplo.mx"></label>
       <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Imágenes generales (opcional)</span><small>Sube aquí las fotos que pueden usarse en varias secciones o que todavía no tienen un lugar definido.</small><input type="file" name="imagenesGenerales" accept="image/*" multiple></label>
       <label class="field quote-upload">Documentos generales (opcional)<small>Adjunta tu manual de marca en PDF u otros documentos que quieras compartir.</small><input type="file" name="contenido" accept=".pdf,.doc,.docx,.txt" multiple></label>
+      <p class="form-guidance"><strong>Antes de continuar.</strong> Escribe los textos que quieres publicar en cada sección, adjunta las fotos donde correspondan y sube tu logo si ya lo tienes. El manual de marca es opcional. Revisa que los archivos abran. Si alguno llega dañado o no abre, te enviaremos una liga para reemplazarlo. Reponerlo no consume tu ronda de ajustes.</p>
       <p class="help section-copy-note"><strong>Contenido de las secciones elegidas.</strong> Si una sección lleva una lista, indica hasta ${sectionItemLimit} elementos que quieras publicar. Puedes escribir hasta ${sectionTextLimit} caracteres por sección y adjuntar las fotos que quieras publicar ahí. Si ya asignaste una foto a una sección, puedes dejarla fuera de las imágenes generales.</p>` +
       sectionCopyFields().map((section, index) =>
         `<fieldset class="quote-section-material">

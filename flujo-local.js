@@ -828,7 +828,8 @@ byId('approve').onclick = () => {
     form.elements.route.reportValidity();
     return;
   }
-  confirmWorkflow('¿Aprobar la versión ' + workflow.published + ' de tu propuesta?',
+  confirmWorkflow('Confirmo que revisé y apruebo la versión ' + workflow.published +
+    ' de la propuesta para continuar con la entrega. Si detecto un error en algo acordado, puedo reportarlo por el canal de soporte.',
     { action: 'approve', version: workflow.published, ...(route && { route }) },
     route ? 'Propuesta aprobada y forma de entrega guardada.' : 'Propuesta aprobada.');
 };
