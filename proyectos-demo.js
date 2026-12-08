@@ -340,7 +340,7 @@ function createDirectStripePayment(actions, order) {
   };
 }
 
-function enableDemoPayment(dialog, order) {
+function enableDemoPayment(dialog, order, withoutMail = false) {
   let paidProject;
   let paymentRequest;
   const area = document.createElement('div');
@@ -357,6 +357,7 @@ function enableDemoPayment(dialog, order) {
         if (!paymentRequest) {
           const { materialFiles = [], ...details } = order();
           paymentRequest = { materialFiles, details: { ...details, paymentKey: crypto.randomUUID(),
+            ...(withoutMail && { demoWithoutMail: true }),
             files: await Promise.all(materialFiles.map(encodeLocalOrderFile)) } };
         }
         const project = await localOrderRequest('/api/demo/payments', paymentRequest.details);
@@ -382,9 +383,10 @@ function enableDemoPayment(dialog, order) {
         data.projects.unshift(project);
         return project;
       });
-      status.textContent = 'Pago simulado. Pedido ' + paidProject.folio + ' creado y correo generado en la bandeja de prueba.';
+      status.textContent = 'Pago simulado. Pedido ' + paidProject.folio + (withoutMail
+        ? ' creado sin enviar correo.' : ' creado y correo generado en la bandeja de prueba.');
       emailLink.href = demoProjectLink('correo-pago.html', paidProject.folio);
-      emailLink.hidden = false;
+      emailLink.hidden = withoutMail;
       link.href = demoProjectLink('admin.html', paidProject.folio);
       link.hidden = false;
       customerLink.href = localOrderBackend ? projectEntryLink(paidProject.customerAccessKey)

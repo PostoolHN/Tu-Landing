@@ -511,7 +511,8 @@ const shopifyPaymentOrder = () => ({
     }),
   ],
 });
-const directShopifyPayment = stripeTestCheckoutAvailable()
+const shopifyPaymentDemo = previewMode || demoParam === 'pago';
+const directShopifyPayment = !shopifyPaymentDemo && stripeTestCheckoutAvailable()
   ? createDirectStripePayment(shopCheckoutActions, shopifyPaymentOrder) : null;
 if (directShopifyPayment) shopCheckoutActions.querySelector('[data-demo-payment-note]').hidden = true;
-else if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(shopCheckout, shopifyPaymentOrder);
+else if (localOrderBackend || shopifyPaymentDemo) enableDemoPayment(shopCheckout, shopifyPaymentOrder, shopifyPaymentDemo);
