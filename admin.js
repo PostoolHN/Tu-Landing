@@ -2053,10 +2053,11 @@ let paidSampleKey;
 document.querySelector('#identity-expiry-scenario').hidden = !localOrderBackend;
 document.querySelector('#full-identity-expiry-scenario').hidden = !localOrderBackend;
 document.querySelector('#accepted-scope-scenario').hidden = !localOrderBackend;
+document.querySelector('#shopify-identity-scenario').hidden = !localOrderBackend;
 document.querySelector('#workflow-demo').addEventListener('submit', async event => {
   event.preventDefault();
   const scenario = event.currentTarget.elements.scenario.value;
-  if (!localOrderBackend || !['payment', 'identity-expiry', 'full-identity-expiry', 'accepted-scope'].includes(scenario)) {
+  if (!localOrderBackend || !['payment', 'identity-expiry', 'full-identity-expiry', 'accepted-scope', 'shopify-identity'].includes(scenario)) {
     openSampleProject(scenario, true);
     return;
   }

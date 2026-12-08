@@ -1436,6 +1436,19 @@ const server = createServer(async (request, response) => {
       }
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
       const { paymentKey, scenario } = await body(request);
+      if (scenario === 'shopify-identity') {
+        const { row, created } = createOrder({
+          paymentKey, client: 'Óptica Horizonte · Prueba', email: 'optica@example.com', plan: 'Shopify Inicial',
+          termsAcceptedAt: new Date().toISOString(), termsVersion: currentTerms().version,
+          quoteDetails: [
+            ['Origen', 'Pedido ficticio · Pago simulado sin envío de correo'],
+            ['Productos validados', '2'], ['Colecciones validadas', '2'],
+            ['Propuestas de identidad incluidas', 'Hasta tres ideas de dominio sujetas a disponibilidad · Un concepto visual de logo · Una paleta de colores con códigos HEX'],
+          ],
+          files: [],
+        }, false, undefined, true);
+        return json(response, created ? 201 : 200, project(row));
+      }
       const acceptedScopeSample = scenario === 'accepted-scope';
       const fullIdentitySample = scenario === 'full-identity-expiry';
       const identitySample = scenario === 'identity-expiry' || fullIdentitySample;
