@@ -226,7 +226,7 @@ function acceptedScope(quote, terms, totalCents) {
   return {
     plan: quote.plan, totalCents, acceptedAt: quote.termsAcceptedAt, terms,
     selections: ['Secciones', 'Secciones elegidas', 'Propuestas solicitadas', 'Objetivo', 'Ubicación de la acción',
-      'Productos validados', 'Colecciones validadas'].flatMap(label => details.get(label) ? [[label, details.get(label)]] : []),
+      'Productos validados', 'Colecciones validadas', 'Propuestas de identidad incluidas'].flatMap(label => details.get(label) ? [[label, details.get(label)]] : []),
     deliverables,
   };
 }

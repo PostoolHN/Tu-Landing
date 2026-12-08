@@ -235,6 +235,16 @@ function updatePrice() {
     '<p><strong>Primera propuesta</strong> · ' + shopifyDelivery + '</p>';
 }
 
+const shopifyBrandProposals = {
+  dominio: 'Hasta tres ideas de dominio sujetas a disponibilidad',
+  logo: 'Un concepto visual de logo',
+  paleta: 'Una paleta de colores con códigos HEX',
+};
+
+function requestedShopifyBrandProposals() {
+  return Object.entries(shopifyBrandProposals).filter(([key]) => fields[key].value === 'No').map(([, proposal]) => proposal);
+}
+
 function renderSummary() {
   const reasons = scopeReasons();
   const variantLabels = catalog?.optionNames || [];
@@ -261,7 +271,7 @@ function renderSummary() {
       ['Fuera del paquete', 'Apps de terceros, conexiones por API y automatizaciones'],
       ['Detalles de operación', fields.operacionDetalle.value || 'Sin detalle adicional'], ['Costos externos', 'El cliente cubre licencias, suscripciones y cargos de uso de los servicios que contrate']]],
     ['Diseño y materiales', [['Primera propuesta', 'Tema gratuito adaptado a tu marca con colores, tipografía y organización de la portada'], ['Estilo', shopOptions.estilo[fields.estilo.value]], ...brandQuestions.map(([name, title]) =>
-      [title, fields[name].value !== 'Sí' ? 'No · podemos proponerte ideas' : {
+      [title, fields[name].value !== 'Sí' ? (fields[name].value === 'No' ? shopifyBrandProposals[name] + ' · Incluido' : 'Por indicar') : {
         dominio: () => fields['dominio-detalle'].value,
         logo: () => attachmentPreviews(fields['logo-detalle'].files),
         paleta: () => palettePreview(fields['paleta-detalle'].value, fields['paleta-secundario'].value, fields['paleta-otros'].value),
@@ -459,6 +469,7 @@ const shopifyPaymentOrder = () => ({
     ...(catalog ? [{ file: new File([catalog.csv], 'catalogo-para-shopify.csv', { type: 'text/csv;charset=utf-8' }), label: 'CSV interno de Shopify' }] : []),
   ],
   quoteDetails: [
+    ['Propuestas de identidad incluidas', requestedShopifyBrandProposals().join(' · ')],
     ...(catalog ? [
       ['Productos validados', String(catalog.products)],
       ['Colecciones validadas', String(catalog.collections)],
