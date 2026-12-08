@@ -216,7 +216,20 @@
       <section id="zip-handoff" hidden>
         <h2>Entrega por ZIP</h2>
         <p>El paquete incluye la versión aprobada de la landing y su guía de publicación.</p>
+        <p>Si la landing incluye un formulario, la prueba en el dominio final queda a cargo del cliente después de publicar. La guía incluye la comprobación.</p>
         <button id="confirm-delivery" type="button">Confirmar entrega y habilitar descarga</button>
+      </section>
+      <section id="publication-form-check" hidden>
+        <h2>Prueba del formulario en el dominio final</h2>
+        <p>Envía una solicitud de prueba desde la página publicada. Incluye el folio y pide al cliente que confirme que la recibió en el correo indicado.</p>
+        <form id="publication-form-test">
+          <label class="field">URL donde probaste el formulario<input name="url" type="url" required placeholder="https://minegocio.mx"></label>
+          <label class="field">Tipo de solicitud<select name="type" required><option value="">Elige una opción</option><option>Contacto</option><option>Cotización</option><option>Cita</option></select></label>
+          <label class="field">Correo que recibió la prueba<input name="email" type="email" maxlength="200" required></label>
+          <label><input name="received" type="checkbox" required> El cliente confirmó que recibió el correo de prueba</label>
+          <button>Registrar recepción del correo</button>
+        </form>
+        <p id="publication-form-result" class="help" role="status"></p>
       </section>
       <form id="assisted-handoff" hidden>
         <h2>Publicación asistida</h2>
@@ -240,8 +253,9 @@
       <button>Enviar mi ronda de ajustes</button>
     </form>
     <p id="issue-pending" hidden>Recibimos tu reporte. El plazo de revisión se reanudará al publicar la corrección.</p>
+    <p id="revised-review-note" class="help" hidden>Revisa esta versión antes de aprobar. Si falta un cambio acordado o algo no funciona, elige «Reportar un pendiente». Revisarlo no consume otra ronda.</p>
     <details id="issue-panel" hidden>
-      <summary>Reportar un error en la propuesta</summary>
+      <summary>Reportar un pendiente</summary>
       <p class="help">Si falta algo acordado, no funciona o está aplicado incorrectamente, repórtalo aquí. Corregirlo no consume tu ronda de ajustes.</p>
       <form id="issue-form">
         <label class="field">Describe el error encontrado<textarea name="notes" maxlength="4000" rows="4" required style="resize:none"></textarea></label>

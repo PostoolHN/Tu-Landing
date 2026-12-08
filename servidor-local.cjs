@@ -496,6 +496,8 @@ function workflowView(row, admin, uploadTicket = '') {
     shopifyIntegrationRequest: record.shopifyIntegrationRequest,
     sectionCopy: record.sectionCopy,
     deliveryQuality: deliveryQualityCurrent(record),
+    publicationForm: publicationForm(record),
+    publicationFormCheck: record.publicationFormCheck,
     deadlineNotices: Object.values(record.deadlineNotices || {}),
     testEmails: Object.values(record.testEmailOutbox || {}),
     testMailTo: testMail?.to,
@@ -524,6 +526,25 @@ function workflowView(row, admin, uploadTicket = '') {
         name: admin ? file.name : cleanDeliveryFilename(file.name, index), index,
       })) : [],
     files: files.map(({ name, label }, index) => ({ index, name, label })), ...links };
+}
+
+function publicationForm(record) {
+  if (record.plan === 'Shopify Inicial') return null;
+  const quote = new Map(record.quoteDetails || []);
+  const types = new Map([['Agendar citas', 'Cita'], ['Recibir solicitudes de cita', 'Cita'],
+    ['Recibir solicitudes de cotización', 'Cotización']]);
+  const email = quote.get('Correo privado donde recibirás los mensajes del formulario') || '';
+  const type = types.get(quote.get('Objetivo')) ||
+    ((email || quote.get('Medios de contacto')?.includes('Formulario con envío por correo')) ? 'Contacto' : '');
+  return type ? { type, email } : null;
+}
+
+function finalPublicationUrl(record, value, reject) {
+  const url = typeof value === 'string' && URL.canParse(value) ? new URL(value) : null;
+  const host = url?.hostname.replace(/^www\./, '');
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port ||
+      host !== record.publicationDomain?.replace(/^www\./, '')) reject('Ingresa una URL HTTPS del dominio solicitado.', 400);
+  return url.href;
 }
 
 const supportWeekday = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', weekday: 'short' });
@@ -961,16 +982,31 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
       reject('Escribe un dominio válido, por ejemplo minegocio.mx.', 400);
     }
     record.publicationDomain = domain;
+  } else if (admin && input.action === 'record-publication-form') {
+    if (record.stage !== 'approved' || record.route !== 'assisted' || !record.publicationDomain ||
+        record.published?.number !== input.version) reject('La prueba requiere una versión aprobada y un dominio registrado.');
+    const expected = publicationForm(record);
+    const email = typeof input.email === 'string' ? input.email.trim() : '';
+    if (!['Contacto', 'Cotización', 'Cita'].includes(input.type) || (expected && expected.type !== input.type) ||
+        email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        (expected?.email && expected.email.toLowerCase() !== email.toLowerCase()) || input.received !== true) {
+      reject('Comprueba el tipo de formulario y su correo de destino, y confirma que el cliente recibió la prueba.', 400);
+    }
+    record.publicationFormCheck = { version: input.version, url: finalPublicationUrl(record, input.url, reject),
+      type: input.type, email, receivedAt: new Date().toISOString() };
   } else if (admin && input.action === 'confirm-publication') {
     if (record.stage !== 'approved' || record.route !== 'assisted' || !record.publicationDomain
         || record.published?.number !== input.version || input.verified !== true) {
       reject('Confirma el dominio, la versión aprobada y que la página ya abre.');
     }
-    const url = typeof input.url === 'string' && URL.canParse(input.url) ? new URL(input.url) : null;
-    const host = url?.hostname.replace(/^www\./, '');
-    if (!url || url.protocol !== 'https:' || url.username || url.password || url.port ||
-        host !== record.publicationDomain.replace(/^www\./, '')) reject('Ingresa una URL HTTPS del dominio solicitado.', 400);
-    record.publicationUrl = url.href;
+    const url = finalPublicationUrl(record, input.url, reject);
+    const expected = publicationForm(record);
+    const check = record.publicationFormCheck;
+    if ((expected || check) && (!check || check.version !== input.version || check.url !== url ||
+        (expected && (check.type !== expected.type || (expected.email && check.email.toLowerCase() !== expected.email.toLowerCase()))))) {
+      reject('Registra la recepción de la prueba del formulario en esta URL antes de confirmar la publicación.');
+    }
+    record.publicationUrl = url;
     startDelivery(record);
   } else if (admin && input.action === 'confirm-delivery') {
     if (record.stage !== 'approved' || record.route !== 'self' || !record.published || record.published.number !== input.version) {

@@ -23,6 +23,7 @@ if (!adminView) {
   byId('support-upload-panel').append(byId('support-upload'));
   byId('client-review-buttons').prepend(byId('published'));
   byId('client-review-buttons').after(byId('delivery-route'), byId('approve'));
+  byId('approve').before(byId('revised-review-note'));
   byId('approve').after(byId('adjust-form'));
   byId('client-review-actions').append(byId('issue-panel'), byId('issue-pending'), byId('client-start-guide'));
   byId('published-row').hidden = true;
@@ -269,6 +270,7 @@ function render(data) {
   byId('adjust-form').hidden = adminView || !data.canRequestChanges ||
     byId('client-adjustments').getAttribute('aria-expanded') !== 'true';
   byId('issue-panel').hidden = adminView || !data.canReportIssue;
+  byId('revised-review-note').hidden = adminView || !data.canReportIssue || !data.reviewRoundsUsed;
   byId('issue-pending').hidden = adminView || !data.reviewIssuePending;
   if (!adminView) return;
   byId('work-version').hidden = data.cancelled;
@@ -387,9 +389,27 @@ function render(data) {
     : 'Guarda el control de calidad para habilitar la confirmación de entrega.';
   byId('confirm-delivery').disabled = !data.deliveryQuality;
   byId('shopify-deliver').disabled = !data.deliveryQuality;
-  byId('assisted-handoff').querySelector('button').disabled = !data.deliveryQuality;
+  const assisted = data.stage === 'approved' && data.route === 'assisted' && Boolean(data.publicationDomain);
+  const check = data.publicationFormCheck;
+  const currentCheck = check && check.version === data.published &&
+    new URL(check.url).hostname.replace(/^www\./, '') === data.publicationDomain?.replace(/^www\./, '') &&
+    (!data.publicationForm || (check.type === data.publicationForm.type &&
+      (!data.publicationForm.email || check.email.toLowerCase() === data.publicationForm.email.toLowerCase())));
+  const checkForm = byId('publication-form-test');
+  byId('publication-form-check').hidden = !assisted && !(data.stage === 'delivered' && check);
+  checkForm.hidden = !assisted;
+  if (assisted && !editedForms.has(checkForm)) {
+    checkForm.elements.type.value = data.publicationForm?.type || check?.type || '';
+    checkForm.elements.email.value = data.publicationForm?.email || check?.email || '';
+  }
+  byId('publication-form-result').textContent = currentCheck
+    ? 'Recepción confirmada · ' + check.type + ' · ' + check.email + ' · ' + new Date(check.receivedAt).toLocaleString('es-MX', { timeZone: 'America/Mexico_City' }) + ' · ' + check.url
+    : data.publicationForm || check ? 'Recepción pendiente en el dominio final.' : 'Registra esta prueba si el proyecto acordó un formulario.';
+  const handoff = byId('assisted-handoff');
+  if (assisted && currentCheck && !handoff.elements.url.value) handoff.elements.url.value = check.url;
+  handoff.querySelector('button').disabled = !data.deliveryQuality || Boolean((data.publicationForm || check) && !currentCheck);
   byId('zip-handoff').hidden = data.stage !== 'approved' || data.route !== 'self';
-  byId('assisted-handoff').hidden = data.stage !== 'approved' || data.route !== 'assisted' || !data.publicationDomain;
+  handoff.hidden = !assisted;
   byId('back-to-order').href = '/admin.html?' + new URLSearchParams({ folio: data.folio }) + '#paid-order';
   byId('client-link').href = projectEntryLink(data.access);
   byId('admin-project-code').textContent = data.projectCode || '';
@@ -893,6 +913,16 @@ bindForm('final-delivery-files', async form => {
 bindForm('delivery-quality', form => ({ action: 'confirm-quality', version: workflow.published, route: workflow.route,
   contentChecked: form.elements.contentChecked.checked, handoffChecked: form.elements.handoffChecked.checked,
   fallbackReady: !byId('fallback-quality').hidden && form.elements.fallbackReady.checked }), 'Control de calidad guardado y referencias verificadas.');
+byId('publication-form-test').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const { url, type, email, received } = form.elements;
+  if (await perform(() => ({ action: 'record-publication-form', version: workflow.published,
+    url: url.value, type: type.value, email: email.value, received: received.checked }), 'Recepción del correo registrada.')) {
+    received.checked = false;
+    editedForms.delete(form);
+  }
+});
 bindForm('assisted-handoff', form => ({ action: 'confirm-publication', version: workflow.published,
   url: form.elements.url.value, verified: form.elements.verified.checked }), 'Publicación y entrega confirmadas.');
 byId('project-session-close').onclick = async () => {
