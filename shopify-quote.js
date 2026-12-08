@@ -23,6 +23,7 @@ const markers = labels.map((label, index) => {
 });
 const back = document.querySelector('#shop-back');
 const next = document.querySelector('#shop-next');
+const objectiveFeedback = document.querySelector('#shop-objective-feedback');
 const price = document.querySelector('#shop-price');
 const summary = document.querySelector('#shop-summary');
 const shopCheckoutActions = document.querySelector('#shop-checkout-actions');
@@ -289,6 +290,7 @@ function renderSummary() {
 
 function show(index, focus = true) {
   current = index;
+  objectiveFeedback.hidden = true;
   operationMessage.hidden = true;
   paymentChoices[0].removeAttribute('aria-describedby');
   steps.forEach((fieldset, i) => {
@@ -313,6 +315,7 @@ function show(index, focus = true) {
 }
 
 form.addEventListener('input', event => {
+  if (current === 0) objectiveFeedback.hidden = true;
   if (event.target.matches('input:not([type]), textarea')) {
     event.target.setCustomValidity(event.target.required && !event.target.value.trim() ? 'Completa este campo.' : '');
   }
@@ -376,9 +379,24 @@ csvDownload.addEventListener('click', () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
+form.addEventListener('invalid', event => {
+  if (current !== 0) return;
+  const groups = [['categoria', 'tipo de tienda'], ['tipo', 'tipo de productos'], ['mercado', 'mercado']];
+  const missing = groups.filter(([name]) => !fields[name].value);
+  if (!missing.length) return;
+  objectiveFeedback.textContent = 'Selecciona las opciones pendientes para continuar: ' + missing.map(([, label]) => label).join(', ') + '.';
+  objectiveFeedback.hidden = false;
+}, true);
+
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (current <= 2 && shopifyScopeReasons(shopifyScope(), catalog).length) {
+    if (current === 0) {
+      objectiveFeedback.textContent = 'Shopify Inicial admite productos físicos y ventas en México. Selecciona «Físicos» y «Solo en México» para avanzar a Catálogo.';
+      objectiveFeedback.hidden = false;
+      objectiveFeedback.focus();
+      return;
+    }
     document.querySelector('#shop-out-of-scope').focus();
     return;
   }
