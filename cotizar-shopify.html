@@ -64,10 +64,12 @@
       <fieldset>
         <legend tabindex="-1">¿Qué quieres vender?</legend>
         <fieldset class="shop-option-group"><legend>Tipo de tienda</legend><div data-shop-options="categoria" class="choices"></div></fieldset>
-        <fieldset class="shop-option-group"><legend>¿Qué tipo de productos son?</legend><div data-shop-options="tipo" class="choices"></div></fieldset>
-        <fieldset class="shop-option-group"><legend>¿Dónde vas a vender?</legend><div data-shop-options="mercado" class="choices"></div></fieldset>
-        <label class="field">¿Qué productos quieres vender? (Opcional)<textarea name="giro" rows="3" maxlength="500" placeholder="Por ejemplo, armazones oftálmicos y accesorios."></textarea></label>
-        <p class="help">Shopify Inicial es una tienda nueva para vender productos físicos en México. Configuramos el catálogo de hasta 10 productos y 3 colecciones, los medios de pago estándar y los envíos nacionales o la recogida local.</p>
+        <label class="field">¿Qué productos quieres vender?<textarea name="giro" rows="3" maxlength="500" required placeholder="Por ejemplo, armazones oftálmicos y accesorios."></textarea></label>
+        <div class="form-guidance">
+          <strong>Alcance fijo de Shopify Inicial</strong>
+          <p><span aria-hidden="true">✓</span> Tienda nueva · Productos físicos · Ventas en México</p>
+          <p>Para vender productos digitales, operar en otros países o conectar una integración, <a href="preguntas-frecuentes.html#shopify-personalizada">cotiza tu Shopify personalizada</a>.</p>
+        </div>
         <details class="summary-detail" id="shop-access-guide">
           <summary>Qué necesitamos para configurar tu tienda</summary>
           <ul>
@@ -82,10 +84,13 @@
       <fieldset hidden disabled>
         <legend tabindex="-1">Tu catálogo</legend>
         <div class="shop-catalog-quantities">
-          <label class="field">Productos que quieres que configuremos<input type="number" name="productosPrevistos" required min="1" max="100000" step="1"></label>
-          <label class="field">Categorías o colecciones que quieres configurar<input type="number" name="coleccionesPrevistas" required min="1" max="100000" step="1"></label>
+          <label class="field">Productos que quieres que configuremos<input type="number" name="productosPrevistos" required min="1" max="10" step="1"></label>
+          <label class="field">Categorías o colecciones que quieres configurar<input type="number" name="coleccionesPrevistas" required min="1" max="3" step="1"></label>
         </div>
-        <p class="help">Shopify Inicial incluye hasta 10 productos distintos y 3 colecciones. Escribe la categoría de cada producto en la columna «Colección» del Excel. Usa el mismo nombre para los productos de una misma categoría.</p>
+        <div class="form-guidance">
+          <strong>Incluye hasta 10 productos y 3 colecciones</strong>
+          <p>Usa el mismo nombre en la columna «Colección» del Excel para los productos de una misma categoría. Si necesitas una carga inicial mayor, <a href="preguntas-frecuentes.html#shopify-personalizada">cotiza tu Shopify personalizada</a>.</p>
+        </div>
         <fieldset class="shop-option-group">
           <legend>¿Cómo quieres preparar tu Excel?</legend>
           <div class="choices">
@@ -123,16 +128,36 @@
           <p class="help">Puedes elegir varias. La persona propietaria activa sus cuentas y completa su verificación después de recibir la tienda. Las comisiones dependen del proveedor.</p>
           <div data-shop-options="pagos" class="choices"></div>
           <p id="shop-operation-error" class="form-guidance" role="alert" hidden></p>
-          <label class="field" id="shop-other-payment" hidden>¿Qué otro medio de pago?<input name="pagoOtro" maxlength="120" disabled></label>
         </fieldset>
         <fieldset class="shop-option-group">
           <legend>¿Cómo entregarás tus productos?</legend>
           <div data-shop-options="envios" class="choices"></div>
-          <p id="shop-international-help" class="help" hidden>Si eliges vender fuera de México, puedes indicar envío internacional o combinarlo con envíos a todo México.</p>
         </fieldset>
-        <label class="field">¿Tienes preferencia por una plataforma o proveedor de envíos? (Opcional)<input name="proveedorEnvios" maxlength="160" placeholder="Nombre de la plataforma, paquetería o proveedor"></label>
-        <p class="help"><strong>Configuración estándar de Shopify.</strong> El paquete cubre catálogo, pagos y envíos. Las apps de terceros, conexiones por API y automatizaciones quedan fuera del servicio.</p>
-        <label class="field">Detalles adicionales de pagos o envíos (opcional)<small>Si ya los definiste, indica el origen del envío, tus zonas y tarifas, envío gratis o instrucciones de recogida. Si elegiste «Por definir», esos ajustes quedarán pendientes de tus datos.</small><textarea name="operacionDetalle" rows="3" maxlength="600"></textarea></label>
+        <fieldset id="shop-shipping-settings" class="shop-option-group" hidden disabled>
+          <legend>Datos para configurar los envíos nacionales</legend>
+          <label class="field">Domicilio desde donde enviarás los pedidos<input name="origenEnvio" maxlength="240" placeholder="Calle, número, municipio, estado y código postal" required></label>
+          <label class="field">Zonas de entrega<input name="zonasEnvio" maxlength="240" placeholder="Por ejemplo, todo México o los estados que sí cubres" required></label>
+          <label class="field">¿Cómo cobrarás el envío?<select name="tipoTarifa" required>
+            <option value="">Elige una opción</option>
+            <option value="flat">Tarifa fija</option>
+            <option value="free">Envío gratis</option>
+            <option value="zones">Tarifas por zona</option>
+          </select></label>
+          <label class="field" id="shop-flat-fee" hidden>Tarifa fija (MXN)<input type="number" name="tarifaFija" min="0.01" max="100000" step="0.01" required disabled></label>
+          <label class="field" id="shop-zone-fees" hidden>Tarifas por zona (MXN)<textarea name="tarifasZonas" rows="3" maxlength="600" placeholder="Por ejemplo, CDMX $85; Estado de México $120" required disabled></textarea></label>
+          <label class="field">Tiempo estimado de entrega<input name="plazoEnvio" maxlength="120" placeholder="Por ejemplo, de 3 a 5 días hábiles" required></label>
+        </fieldset>
+        <fieldset id="shop-pickup-settings" class="shop-option-group" hidden disabled>
+          <legend>Datos para configurar la recogida local</legend>
+          <label class="field">Domicilio de recogida<input name="domicilioRecogida" maxlength="240" placeholder="Calle, número, municipio, estado y código postal" required></label>
+          <label class="field">Horario e instrucciones para recoger<textarea name="instruccionesRecogida" rows="2" maxlength="500" required></textarea></label>
+        </fieldset>
+        <label class="field">¿Qué paquetería consideras usar? (Opcional)<small>Lo tomamos como referencia. Si decides contratar una app de paquetería después de la entrega, la guía explica qué revisar para conectarla desde tu cuenta.</small><input name="proveedorEnvios" maxlength="160" placeholder="Por ejemplo, Envia.com"></label>
+        <div class="form-guidance">
+          <strong>Pagos estándar y entregas en México</strong>
+          <p>Elige los medios de pago y la modalidad de entrega que usarás. Para configurar otro medio de pago, envíos internacionales, apps o APIs, <a href="preguntas-frecuentes.html#shopify-personalizada">cotiza tu Shopify personalizada</a>.</p>
+        </div>
+        <label class="field">Detalles adicionales de pagos o envíos (opcional)<small>Por ejemplo, excepciones de entrega u otras indicaciones sobre los pagos.</small><textarea name="operacionDetalle" rows="3" maxlength="600"></textarea></label>
       </fieldset>
       <fieldset hidden disabled>
         <legend tabindex="-1">Cuéntanos sobre tu negocio</legend>
@@ -141,7 +166,10 @@
         <label class="field">Correo de la futura persona propietaria en Shopify<input name="correoPropietario" type="email" required maxlength="160"></label>
         <p class="help">Pueden ser el mismo correo. Al segundo se enviará la invitación de transferencia de la tienda.</p>
         <fieldset class="shop-option-group"><legend>¿Qué estilo visual te gustaría para tu tienda?</legend><div data-shop-options="estilo" class="choices"></div></fieldset>
-        <p class="help">En la primera propuesta verás una tienda con un tema gratuito adaptado a tu marca. Usamos tus materiales y referencias para definir colores, tipografía y cómo presentar las colecciones en la portada.</p>
+        <div class="form-guidance">
+          <strong>Diseño incluido con un tema gratuito</strong>
+          <p>Adaptamos los colores, la tipografía y la portada a tu marca. Si necesitas un tema a medida o funciones especiales, <a href="preguntas-frecuentes.html#shopify-personalizada">cotiza tu Shopify personalizada</a>.</p>
+        </div>
         <div id="shop-brand-fields"></div>
         <p class="help">Marca «No» en lo que te falte. Incluiremos en tu primera propuesta, sin costo adicional, un concepto de logo, una paleta de colores o hasta tres ideas de dominio, según tus respuestas. La compra y renovación del dominio se pagan por separado.</p>
         <label class="field">Idea general e indicaciones<small class="quote-idea-hint">Explícanos con tus palabras de qué trata tu proyecto y qué quieres destacar. Si ya tienes un estilo en mente, cuéntanos cómo te imaginas tu tienda.</small><textarea name="materiales" rows="4" maxlength="1600" required placeholder="Por ejemplo, quiero una tienda clara, con fotos grandes y colecciones visibles desde la portada."></textarea></label>
@@ -167,6 +195,7 @@
       <div id="shop-price" aria-live="polite"><p class="price">$4,999 <small>MXN</small></p><p><small>Subtotal antes de IVA</small></p><p>Pago único de implementación.</p><p><strong>Primera propuesta en 7 a 14 días hábiles</strong> a partir de la confirmación del pago, según el catálogo y la configuración.</p></div>
       <div id="shop-special-quote" class="checkout-actions" hidden>
         <p id="shop-out-of-scope" tabindex="-1"><strong>Esta selección queda fuera de Shopify Inicial.</strong> Ajusta tu selección al alcance del paquete para continuar.</p>
+        <p><a href="preguntas-frecuentes.html#shopify-personalizada">Cotiza tu Shopify personalizada</a></p>
       </div>
       <div id="shop-checkout-actions" class="checkout-actions" hidden>
         <p class="help"><strong>Antes de pagar.</strong> Shopify Inicial incluye una propuesta visual con un tema gratuito adaptado a tu marca y la configuración estándar de catálogo, pagos y envíos. Quedan fuera las apps de terceros, las conexiones por API, las automatizaciones y las ventas internacionales.</p>

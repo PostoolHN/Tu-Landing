@@ -226,7 +226,10 @@ function acceptedScope(quote, terms, totalCents) {
   return {
     plan: quote.plan, totalCents, acceptedAt: quote.termsAcceptedAt, terms,
     selections: ['Secciones', 'Secciones elegidas', 'Propuestas solicitadas', 'Objetivo', 'Ubicación de la acción',
-      'Productos validados', 'Colecciones validadas', 'Propuestas de identidad incluidas'].flatMap(label => details.get(label) ? [[label, details.get(label)]] : []),
+      'Productos validados', 'Colecciones validadas', 'Propuestas de identidad incluidas',
+      'Origen del envío', 'Zonas de entrega', 'Tarifa de envío', 'Tiempo estimado de entrega',
+      'Domicilio de recogida', 'Horario e instrucciones de recogida']
+      .flatMap(label => details.get(label) ? [[label, details.get(label)]] : []),
     deliverables,
   };
 }
@@ -1274,6 +1277,20 @@ async function startStripeCheckout(request, response) {
   if (quote.plan === 'Shopify Inicial') {
     if (quote.shopifyScope?.integration === 'integracion') {
       return json(response, 400, { error: 'Shopify Inicial no incluye apps de terceros, conexiones por API ni automatizaciones. Inicia una cotización actualizada.' });
+    }
+    if (typeof quote.shopifyProductsDescription !== 'string' || !quote.shopifyProductsDescription.trim() ||
+        quote.shopifyProductsDescription.length > 500) {
+      return json(response, 400, { error: 'Describe los productos que quieres vender en hasta 500 caracteres.' });
+    }
+    const mode = quote.shopifyScope?.shipping;
+    const requiredDetails = [
+      ...(['nacional', 'ambos'].includes(mode) ? ['Origen del envío', 'Zonas de entrega', 'Tarifa de envío', 'Tiempo estimado de entrega'] : []),
+      ...(['recoger', 'ambos'].includes(mode) ? ['Domicilio de recogida', 'Horario e instrucciones de recogida'] : []),
+    ];
+    const details = new Map((Array.isArray(quote.quoteDetails) ? quote.quoteDetails : [])
+      .filter(row => Array.isArray(row) && typeof row[0] === 'string' && typeof row[1] === 'string'));
+    if (!requiredDetails.length || requiredDetails.some(label => !details.get(label)?.trim())) {
+      return json(response, 400, { error: 'Completa los datos de envío o recogida local en Operación antes de pagar.' });
     }
     try { validateShopifyQuote(quote); }
     catch (error) { return json(response, 400, { error: error.message }); }

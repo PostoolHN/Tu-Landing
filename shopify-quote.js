@@ -30,11 +30,9 @@ const shopCheckoutActions = document.querySelector('#shop-checkout-actions');
 const shopCheckout = document.querySelector('#checkout-preview');
 const shopOptions = {
   categoria: { moda: 'Ropa y accesorios', optica: 'Óptica y armazones', belleza: 'Belleza y cuidado personal', hogar: 'Hogar y decoración', alimentos: 'Alimentos y bebidas', otra: 'Otra categoría' },
-  tipo: { fisicos: 'Físicos', digitales: 'Digitales', mixtos: 'Físicos y digitales' },
   variantes: { talla: 'Talla', color: 'Color', material: 'Material', medida: 'Medida o capacidad', modelo: 'Modelo o acabado' },
-  mercado: { mexico: 'Solo en México', internacional: 'También fuera de México' },
-  pagos: { tarjeta: 'Tarjeta', transferencia: 'Transferencia', paypal: 'PayPal', otro: 'Otro medio', pendiente: 'Por definir' },
-  envios: { nacional: 'Envío a todo México', internacional: 'Envío internacional', nacionalInternacional: 'Envío a México e internacional', recoger: 'Recogida local', ambos: 'Envío nacional y recogida', digital: 'Entrega digital', otro: 'Otro método', pendiente: 'Por definir' },
+  pagos: { tarjeta: 'Tarjeta', transferencia: 'Transferencia', paypal: 'PayPal', pendiente: 'Por definir' },
+  envios: { nacional: 'Envío nacional', recoger: 'Recogida local', ambos: 'Envío nacional y recogida' },
   estilo: { minimalista: 'Minimalista', elegante: 'Elegante', moderno: 'Moderno', calido: 'Cálido', editorial: 'Editorial', sugerencia: 'Quiero una sugerencia' },
 };
 for (const group of form.querySelectorAll('[data-shop-options]')) {
@@ -118,11 +116,9 @@ for (const templateButton of document.querySelectorAll('[data-shop-template]')) 
 
 const fields = form.elements;
 const paymentChoices = [...form.querySelectorAll('[name=pagos]')];
-const otherPayment = form.querySelector('#shop-other-payment');
-const internationalHelp = form.querySelector('#shop-international-help');
-const internationalShipping = [...form.querySelectorAll('[name=envios][value=internacional], [name=envios][value=nacionalInternacional]')];
 const operationMessage = document.querySelector('#shop-operation-error');
-const digitalShipping = fields.envios.length && [...fields.envios].find(input => input.value === 'digital');
+const shippingSettings = document.querySelector('#shop-shipping-settings');
+const pickupSettings = document.querySelector('#shop-pickup-settings');
 
 function updateOperationOptions(changed) {
   if (changed?.name === 'pagos' && changed.checked) {
@@ -131,24 +127,28 @@ function updateOperationOptions(changed) {
           (changed.value !== 'pendiente' && option.value === 'pendiente')) option.checked = false;
     }
   }
+  shippingSettings.disabled = shippingSettings.hidden = !['nacional', 'ambos'].includes(fields.envios.value);
+  pickupSettings.disabled = pickupSettings.hidden = !['recoger', 'ambos'].includes(fields.envios.value);
+  fields.tarifaFija.disabled = document.querySelector('#shop-flat-fee').hidden = fields.tipoTarifa.value !== 'flat';
+  fields.tarifasZonas.disabled = document.querySelector('#shop-zone-fees').hidden = fields.tipoTarifa.value !== 'zones';
+}
 
-  const hasInternationalMarket = fields.mercado.value === 'internacional';
-  for (const option of internationalShipping) {
-    option.closest('label').hidden = !hasInternationalMarket;
-    option.disabled = !hasInternationalMarket;
-    if (option.disabled) option.checked = false;
-  }
-  internationalHelp.hidden = !hasInternationalMarket;
-  if (digitalShipping) {
-    digitalShipping.disabled = fields.tipo.value === 'fisicos';
-    digitalShipping.closest('label').hidden = digitalShipping.disabled;
-    if (digitalShipping.disabled) digitalShipping.checked = false;
-  }
-
-  otherPayment.hidden = !paymentChoices.some(input => input.value === 'otro' && input.checked);
-  fields.pagoOtro.disabled = otherPayment.hidden;
-  fields.pagoOtro.required = !otherPayment.hidden;
-
+function deliveryDetails() {
+  const mode = fields.envios.value;
+  const feeType = fields.tipoTarifa.value;
+  return [
+    ...(['nacional', 'ambos'].includes(mode) ? [
+      ['Origen del envío', fields.origenEnvio.value.trim()],
+      ['Zonas de entrega', fields.zonasEnvio.value.trim()],
+      ['Tarifa de envío', feeType === 'free' ? 'Gratis' : feeType === 'flat'
+        ? projectMoney.format(Number(fields.tarifaFija.value)) + ' MXN' : fields.tarifasZonas.value.trim()],
+      ['Tiempo estimado de entrega', fields.plazoEnvio.value.trim()],
+    ] : []),
+    ...(['recoger', 'ambos'].includes(mode) ? [
+      ['Domicilio de recogida', fields.domicilioRecogida.value.trim()],
+      ['Horario e instrucciones de recogida', fields.instruccionesRecogida.value.trim()],
+    ] : []),
+  ];
 }
 
 const brandContainer = document.querySelector('#shop-brand-fields');
@@ -165,7 +165,7 @@ let current = 0;
 function shopifyScope() {
   return {
     products: Number(fields.productosPrevistos.value), collections: Number(fields.coleccionesPrevistas.value),
-    type: fields.tipo.value, market: fields.mercado.value, shipping: fields.envios.value,
+    type: 'fisicos', market: 'mexico', shipping: fields.envios.value,
     payments: paymentChoices.filter(input => input.checked).map(input => input.value),
     integration: 'ninguna',
     acceptPending: fields.acceptPending.checked,
@@ -228,8 +228,7 @@ function updatePrice() {
       '</p><p>' + reasons.join(' · ') + '</p>';
     return;
   }
-  const confirmedScope = catalog && fields.tipo.value && fields.mercado.value &&
-    fields.productosPrevistos.value && fields.coleccionesPrevistas.value;
+  const confirmedScope = catalog && fields.productosPrevistos.value && fields.coleccionesPrevistas.value;
   price.innerHTML = '<p class="quote-status">' + (confirmedScope ? 'Shopify Inicial' : 'Precio de referencia') +
     '</p><p class="price">' + (current === steps.length - 1 ? shopifyTotal : '$4,999') + ' <small>MXN</small></p>' +
     '<p>' + (current === steps.length - 1 ? 'Total a pagar · IVA incluido' : '<small>Subtotal antes de IVA</small>') + '</p>' +
@@ -249,8 +248,7 @@ function requestedShopifyBrandProposals() {
 function renderSummary() {
   const reasons = scopeReasons();
   const variantLabels = catalog?.optionNames || [];
-  const paymentLabels = paymentChoices.filter(input => input.checked).map(input =>
-    input.value === 'otro' ? fields.pagoOtro.value.trim() : shopOptions.pagos[input.value]);
+  const paymentLabels = paymentChoices.filter(input => input.checked).map(input => shopOptions.pagos[input.value]);
   summary.replaceChildren();
   summaryCards(summary, [
     ['Cotización y entrega', [
@@ -265,9 +263,9 @@ function renderSummary() {
   summaryCards(summary, [
     ['Negocio', [['Marca', fields.marca.value], ['Correo de contacto', fields.correo.value], ['Tipo de tienda', shopOptions.categoria[fields.categoria.value]], ['Qué vendes', fields.giro.value || 'Sin detalle adicional'],
       ['Correo de la futura persona propietaria', fields.correoPropietario.value], ['Alcance', 'Creación de una tienda nueva']]],
-    ['Catálogo y operación', [['Catálogo', catalog ? catalog.products + ' productos · ' + catalog.collections + ' colecciones · ' + (shopOptions.tipo[fields.tipo.value] || 'Tipo por definir') : 'Pendiente de validar'],
-      ['Archivo de catálogo', fileNames(fields.catalogo.files) || (previewMode && catalog ? 'Catálogo de demostración' : '')], ['Configuración solicitada', fields.productosPrevistos.value + ' productos · ' + fields.coleccionesPrevistas.value + ' colecciones'], ['Categorías en el Excel', catalog?.collectionNames.join(', ') || 'Pendiente de validar'], ['Tipos de variantes', variantLabels.join(', ') || 'Sin indicar'], ['Mercado', shopOptions.mercado[fields.mercado.value]],
-      ['Pagos', paymentLabels.join(', ')], ['Envíos', shopOptions.envios[fields.envios.value]],
+    ['Catálogo y operación', [['Catálogo', catalog ? catalog.products + ' productos físicos · ' + catalog.collections + ' colecciones' : 'Pendiente de validar'],
+      ['Archivo de catálogo', fileNames(fields.catalogo.files) || (previewMode && catalog ? 'Catálogo de demostración' : '')], ['Configuración solicitada', fields.productosPrevistos.value + ' productos · ' + fields.coleccionesPrevistas.value + ' colecciones'], ['Categorías en el Excel', catalog?.collectionNames.join(', ') || 'Pendiente de validar'], ['Tipos de variantes', variantLabels.join(', ') || 'Sin indicar'], ['Mercado', 'México'],
+      ['Pagos', paymentLabels.join(', ')], ['Envíos', shopOptions.envios[fields.envios.value]], ...deliveryDetails(),
       ...(fields.proveedorEnvios.value.trim() ? [['Proveedor de envíos', fields.proveedorEnvios.value.trim()]] : []),
       ['Fuera del paquete', 'Apps de terceros, conexiones por API y automatizaciones'],
       ['Detalles de operación', fields.operacionDetalle.value || 'Sin detalle adicional'], ['Costos externos', 'El cliente cubre licencias, suscripciones y cargos de uso de los servicios que contrate']]],
@@ -326,7 +324,6 @@ form.addEventListener('input', event => {
     paymentChoices[0].removeAttribute('aria-describedby');
     updateOperationOptions(event.target);
   }
-  if (event.target.name === 'tipo' || event.target.name === 'mercado') updateOperationOptions(event.target);
   if (brandContainer.contains(event.target)) {
     if (handlePaletteInput(event.target)) return;
     updateBrandFields(brandContainer);
@@ -381,22 +378,25 @@ csvDownload.addEventListener('click', () => {
 });
 form.addEventListener('invalid', event => {
   if (current !== 0) return;
-  const groups = [['categoria', 'tipo de tienda'], ['tipo', 'tipo de productos'], ['mercado', 'mercado']];
-  const missing = groups.filter(([name]) => !fields[name].value);
-  if (!missing.length) return;
-  objectiveFeedback.textContent = 'Selecciona las opciones pendientes para continuar: ' + missing.map(([, label]) => label).join(', ') + '.';
-  objectiveFeedback.hidden = false;
+  const missing = [
+    !fields.categoria.value && 'Selecciona el tipo de tienda.',
+    !fields.giro.value.trim() && 'Describe los productos que quieres vender.',
+  ].filter(Boolean);
+  if (missing.length) {
+    objectiveFeedback.textContent = missing.join(' ');
+    objectiveFeedback.hidden = false;
+  }
 }, true);
 
 form.addEventListener('submit', event => {
   event.preventDefault();
+  if (current === 0 && !fields.giro.value.trim()) {
+    objectiveFeedback.textContent = 'Describe los productos que quieres vender.';
+    objectiveFeedback.hidden = false;
+    fields.giro.focus();
+    return;
+  }
   if (current <= 2 && shopifyScopeReasons(shopifyScope(), catalog).length) {
-    if (current === 0) {
-      objectiveFeedback.textContent = 'Shopify Inicial admite productos físicos y ventas en México. Selecciona «Físicos» y «Solo en México» para avanzar a Catálogo.';
-      objectiveFeedback.hidden = false;
-      objectiveFeedback.focus();
-      return;
-    }
     document.querySelector('#shop-out-of-scope').focus();
     return;
   }
@@ -439,11 +439,14 @@ if (previewMode) {
   for (const [name, value] of Object.entries({
     categoria: 'optica',
     giro: 'Armazones y accesorios ópticos',
-    tipo: 'fisicos',
     productosPrevistos: '2',
     coleccionesPrevistas: '2',
-    mercado: 'mexico',
     envios: 'nacional',
+    origenEnvio: 'Domicilio de ejemplo, Ciudad de México, 06000',
+    zonasEnvio: 'Todo México',
+    tipoTarifa: 'flat',
+    tarifaFija: '95',
+    plazoEnvio: '3 a 5 días hábiles',
     marca: 'Óptica Horizonte',
     correo: 'contacto@example.com',
     correoPropietario: 'tienda@example.com',
@@ -481,12 +484,14 @@ const shopifyPaymentOrder = () => ({
   proposalWindow: shopifyDelivery,
   shopifyOwnerEmail: fields.correoPropietario.value.trim(),
   shopifyScope: shopifyScope(),
+  shopifyProductsDescription: fields.giro.value.trim(),
   shopifyProductMedia: catalog?.content.map(product => product.photoNames) || [],
   materialFiles: [
     ...shopifyUploads(),
     ...(catalog ? [{ file: new File([catalog.csv], 'catalogo-para-shopify.csv', { type: 'text/csv;charset=utf-8' }), label: 'CSV interno de Shopify' }] : []),
   ],
   quoteDetails: [
+    ...deliveryDetails(),
     ['Propuestas de identidad incluidas', requestedShopifyBrandProposals().join(' · ')],
     ...(catalog ? [
       ['Productos validados', String(catalog.products)],
@@ -497,7 +502,8 @@ const shopifyPaymentOrder = () => ({
     ] : []),
     ...[...form.querySelectorAll('input[name],select[name],textarea[name]')].flatMap(field => {
       if (field.disabled || field.closest('#shop-custom-variants[disabled], #shop-pending-content[hidden]')) return [];
-    if (['marca', 'correo'].includes(field.name)) return [];
+      if (['marca', 'correo', 'origenEnvio', 'zonasEnvio', 'tipoTarifa', 'tarifaFija', 'tarifasZonas',
+        'plazoEnvio', 'domicilioRecogida', 'instruccionesRecogida'].includes(field.name)) return [];
     if (['checkbox', 'radio'].includes(field.type) && !field.checked) return [];
     const value = field.type === 'file' ? Array.from(field.files, file => file.name).join(', ') : field.value;
     const label = field.labels?.[0]?.textContent.trim() || field.name;
