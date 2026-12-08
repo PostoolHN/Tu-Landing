@@ -1471,14 +1471,24 @@ const server = createServer(async (request, response) => {
         }, manual, undefined, true);
         return json(response, created ? 201 : 200, project(row));
       }
-      if (scenario === 'shopify-identity') {
+      if (scenario === 'shopify-identity' || scenario === 'shopify-shipping') {
+        const shippingSample = scenario === 'shopify-shipping';
         const { row, created } = createOrder({
-          paymentKey, client: 'Óptica Horizonte · Prueba', email: 'optica@example.com', plan: 'Shopify Inicial',
+          paymentKey, client: shippingSample ? 'Óptica Horizonte · Envío y recogida QA' : 'Óptica Horizonte · Prueba',
+          email: 'optica@example.com', plan: 'Shopify Inicial',
           termsAcceptedAt: new Date().toISOString(), termsVersion: currentTerms().version,
           quoteDetails: [
             ['Origen', 'Pedido ficticio · Pago simulado sin envío de correo'],
             ['Productos validados', '2'], ['Colecciones validadas', '2'],
-            ['Propuestas de identidad incluidas', 'Hasta tres ideas de dominio sujetas a disponibilidad · Un concepto visual de logo · Una paleta de colores con códigos HEX'],
+            ...(shippingSample ? [
+              ['¿Cómo entregarás tus productos?', 'Envío nacional y recogida local'],
+              ['Origen del envío', 'Calle de Ejemplo 10, Cuauhtémoc, CDMX, 06000'],
+              ['Zonas de entrega', 'Ciudad de México y resto de México'],
+              ['Tarifa de envío', 'CDMX $85 MXN · Resto de México $120 MXN'],
+              ['Tiempo estimado de entrega', '3 a 5 días hábiles'],
+              ['Domicilio de recogida', 'Calle de Ejemplo 20, Cuauhtémoc, CDMX, 06000'],
+              ['Horario e instrucciones de recogida', 'Lunes a viernes de 10:00 a 18:00. Presenta tu número de pedido.'],
+            ] : [['Propuestas de identidad incluidas', 'Hasta tres ideas de dominio sujetas a disponibilidad · Un concepto visual de logo · Una paleta de colores con códigos HEX']]),
           ],
           files: [],
         }, false, undefined, true);
