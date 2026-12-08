@@ -1447,12 +1447,17 @@ const server = createServer(async (request, response) => {
       return json(response, 200, { status: 'paid', folio: item.folio, access: item.customerAccessKey, total: item.total });
     }
     if (request.method === 'POST' && ['/api/demo/payments', '/api/admin/manual-orders'].includes(route)) {
-      if (!permitsRequestOrigin(request)) {
+      const approvedOrigin = permitsRequestOrigin(request);
+      const sameOriginSimulation = route === '/api/demo/payments' &&
+        request.headers['sec-fetch-site'] === 'same-origin' &&
+        (!request.headers.origin || request.headers.origin === 'null');
+      if (!approvedOrigin && !sameOriginSimulation) {
         return json(response, 403, { error: 'Origen no autorizado.' });
       }
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
       const input = await body(request);
       const withoutMail = route === '/api/demo/payments' && input.plan === 'Shopify Inicial' && input.demoWithoutMail === true;
+      if (!approvedOrigin && !withoutMail) return json(response, 403, { error: 'Origen no autorizado.' });
       const { row, created } = createOrder(input, admin, undefined, withoutMail);
       return json(response, created ? 201 : 200, project(row));
     }
