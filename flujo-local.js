@@ -278,12 +278,15 @@ function render(data) {
     ? 'La propuesta ya fue aprobada. Usa las acciones de entrega y soporte de esta ventana.'
     : 'Sube un solo HTML con los recursos integrados. «Guardar borrador» lo deja privado hasta que pulses «Enviar propuesta».';
   const quote = new Map(data.quoteDetails || []);
-  const appointment = quote.get('Objetivo') === 'Agendar citas';
+  const requestType = {
+    'Agendar citas': 'solicitudes de cita',
+    'Recibir solicitudes de cotización': 'solicitudes de cotización',
+  }[quote.get('Objetivo')];
   const pendingPrivacy = data.privacyNoticePending;
   const privacyNote = byId('work-contact-privacy');
-  privacyNote.hidden = !appointment && !pendingPrivacy;
+  privacyNote.hidden = !requestType && !pendingPrivacy;
   privacyNote.textContent = [
-    ...(appointment ? ['Objetivo registrado: recibir solicitudes de cita.' +
+    ...(requestType ? ['Incluye un formulario para recibir ' + requestType + ' por correo.' +
       (quote.get('Correo privado donde recibirás los mensajes del formulario') ?
         ' Destino: ' + quote.get('Correo privado donde recibirás los mensajes del formulario') + '.' : '')] : []),
     ...(pendingPrivacy ? ['El aviso de privacidad queda a cargo del cliente. Entrega las funciones acordadas listas para usar e incluye la guía para enlazar el aviso antes de recopilar datos.'] : []),

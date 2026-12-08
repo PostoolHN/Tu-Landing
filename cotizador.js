@@ -9,15 +9,14 @@ const goals = [
   ['', 'Solo presentar mi negocio', 'presentation'],
   ['Recibir contactos directos', 'Recibir contactos directos', 'contact'],
   [quotationGoal, quotationGoal, 'request'],
-  [appointmentGoal, appointmentGoal, 'calendar'],
+  [appointmentGoal, 'Recibir solicitudes de cita', 'calendar'],
 ];
 const sections = ['Servicios', 'Presentación', 'Beneficios', 'Proyectos', 'Testimonios', 'Preguntas frecuentes', 'Equipo', 'Clientes', 'Galería', 'Cómo trabajamos / Cómo funciona', 'Productos destacados', 'Precios o paquetes', 'Ubicación y horarios'];
-const channels = ['WhatsApp', 'Teléfono', 'Enlace al correo', 'Enlace a mi agenda', 'Formulario con envío por correo'];
+const channels = ['WhatsApp', 'Teléfono', 'Enlace al correo', 'Formulario con envío por correo'];
 const channelFields = [
   ['whatsapp', 'Número de WhatsApp con lada', 'tel'],
   ['phone', 'Teléfono que quieres publicar', 'tel'],
   ['publicEmail', 'Correo que quieres publicar', 'email'],
-  ['booking', 'Enlace público a tu agenda externa (opcional)', 'url'],
   ['formEmail', 'Correo privado donde recibirás los mensajes del formulario', 'email'],
 ];
 const styles = ['Minimalista', 'Elegante o de lujo', 'Corporativo', 'Cálido', 'Moderno', 'Llamativo', 'Quiero una sugerencia'];
@@ -38,11 +37,10 @@ if (previewMode) {
     goal: appointmentGoal,
     count: 3,
     selected: ['Servicios', 'Beneficios'],
-    channels: ['WhatsApp', 'Enlace a mi agenda'],
+    channels: ['WhatsApp'],
     extraContactPage: true,
     details: {
       whatsapp: '4770000000',
-      booking: 'https://example.com/agenda',
       privacyNotice: 'Después',
       dataPolicy: 'Mismo aviso',
       privacyUsage: 'Nombre y correo para confirmar una cita.',
@@ -175,7 +173,7 @@ const privacyDocuments = [
 
 function needsPrivacyMaterials() {
   return state.goal === appointmentGoal || state.goal === quotationGoal ||
-    state.channels.some(channel => channel === 'Enlace a mi agenda' || channel === 'Formulario con envío por correo');
+    state.channels.includes('Formulario con envío por correo');
 }
 
 function renderPrivacyFields() {
@@ -197,7 +195,7 @@ function renderPrivacyFields() {
 
 function contactFieldEnabled(key, index) {
   return state.channels.includes(channels[index]) ||
-    (state.goal === appointmentGoal && ['booking', 'formEmail'].includes(key));
+    ([appointmentGoal, quotationGoal].includes(state.goal) && key === 'formEmail');
 }
 
 function actionLocation() {
@@ -211,6 +209,7 @@ function updateAppointmentPlacement() {
   placement.hidden = isAppointment;
   placement.disabled = isAppointment;
   question.querySelector('#appointment-page-note').hidden = !isAppointment;
+  question.querySelector('#quotation-form-note').hidden = state.goal !== quotationGoal;
 }
 
 function renderContactFields() {
@@ -219,7 +218,7 @@ function renderContactFields() {
     const input = label.querySelector('input');
     label.hidden = !contactFieldEnabled(key, index);
     input.disabled = label.hidden;
-    input.required = !label.hidden && key !== 'booking';
+    input.required = !label.hidden;
   });
   const map = question.querySelector('[data-contact-map]');
   map.hidden = state.details.includeMap !== 'Sí';
@@ -278,7 +277,9 @@ function summary() {
       ['Imágenes generales', attachmentPreviews(state.files.imagenesGenerales)],
       ['Documentos generales', attachmentPreviews(state.files.contenido)],
       ['Propuestas adicionales', missingBrandItems().map(([, text]) => text).join(' · ') || 'Dominio, logo y paleta listos']]],
-    ['Objetivo y contacto', [['Objetivo', [presentationGoal, state.goal].filter(Boolean).join(' · ')], ['Contacto incluido', 'Datos y enlaces al final de la landing'], ['Ubicación de la acción', actionLocation()], ['Medios', state.channels.join(', ')],
+    ['Objetivo y contacto', [['Objetivo', [presentationGoal, goals.find(([value]) => value && value === state.goal)?.[1]].filter(Boolean).join(' · ')], ['Contacto incluido', 'Datos y enlaces al final de la landing'], ['Ubicación de la acción', actionLocation()],
+      ...([appointmentGoal, quotationGoal].includes(state.goal) ? [['Cómo se recibe', 'Formulario con envío por correo. Tu negocio responde directamente.']] : []),
+      ['Medios', state.channels.join(', ')],
       ...channelFields.flatMap(([key, label], index) => contactFieldEnabled(key, index) ? [[label, state.details[key]]] : []),
       ...contactMapDetails(),
       ...socialLinks().map((url, index) => ['Red social ' + (index + 1), url]),
@@ -410,7 +411,8 @@ function render() {
             </label>`).join('')}
         </div>
       </fieldset>
-      <p id="appointment-page-note" class="form-guidance" hidden>Registraremos que quieres recibir solicitudes de cita. El equipo definirá el formato durante el proyecto. Si ya tienes una agenda externa, puedes compartir su enlace de forma opcional.</p>
+      <p id="appointment-page-note" class="form-guidance" hidden>Incluye una página con un formulario para recibir por correo los datos del visitante y su horario preferido. Tú confirmas la cita directamente con la persona.</p>
+      <p id="quotation-form-note" class="form-guidance" hidden>Incluye un formulario para recibir por correo los datos del visitante y lo que necesita. Tú revisas la solicitud y preparas la cotización.</p>
       <fieldset class="action-placement">
         <legend>¿Dónde quieres que esté esta acción?</legend>
         <div class="placement-options">
@@ -461,11 +463,13 @@ function render() {
   }
   if (step === 2) {
     question.innerHTML = heading('¿Cómo quieres que te contacten?', state.goal === appointmentGoal
-      ? 'Indica el correo donde recibirás las solicitudes de cita. Puedes añadir otros medios de contacto y una liga de agenda externa si ya la tienes.'
-      : 'Selecciona todos los medios que quieras incluir. Si ya tienes una agenda digital, podemos añadir su enlace.') +
+      ? 'Indica el correo donde recibirás las solicitudes de cita. Puedes añadir otros medios de contacto.'
+      : state.goal === quotationGoal
+        ? 'Indica el correo donde recibirás las solicitudes de cotización. Puedes añadir otros medios de contacto.'
+        : 'Selecciona los medios que quieras incluir.') +
       `<fieldset><legend>Medios de contacto</legend><div class="choices">
         ${channels.map((channel, index) =>
-          choice('channel', channel, state.channels.includes(channel), 'checkbox', ['contact', 'phone', 'mail', 'calendar', 'request'][index])).join('')}
+          choice('channel', channel, state.channels.includes(channel), 'checkbox', ['contact', 'phone', 'mail', 'request'][index])).join('')}
       </div></fieldset>
       ${channelFields.map(([key, label, type]) =>
         `<label class="field" data-contact="${key}">${key === 'formEmail' && state.goal === appointmentGoal ? 'Correo privado para recibir solicitudes de cita' : label}<input name="${key}" type="${type}" maxlength="200"></label>`).join('')}
@@ -663,7 +667,7 @@ form.addEventListener('submit', event => {
     showQuoteError('Elige qué quieres que hagan tus visitantes para continuar.', question.querySelector('[name=goal]'));
     return;
   }
-  if (!previewMode && step === 2 && state.goal !== appointmentGoal && !state.channels.length) {
+  if (!previewMode && step === 2 && ![appointmentGoal, quotationGoal].includes(state.goal) && !state.channels.length) {
     showQuoteError('Elige al menos un medio de contacto.', question.querySelector('[name=channel]'));
     return;
   }
