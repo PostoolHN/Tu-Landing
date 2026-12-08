@@ -543,9 +543,15 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
   });
 
   await t.test('Completa aísla borradores, conserva entrega anticipada y genera ZIP de versión 2', async () => {
-    const create = async client => (await request('/api/demo/payments', { body: fixture('Completa', client), status: 201 })).json();
-    const a = await create('Proyecto A');
-    const b = await create('Proyecto B');
+    const create = async (client, privacyChoice) => (await request('/api/demo/payments', {
+      body: { ...fixture('Completa', client), termsAcceptedAt: new Date().toISOString(),
+        privacyDisclosureVersion: 'entrega-privacidad-2026-12', quoteDetails: [['Aviso de privacidad', privacyChoice]] },
+      status: 201,
+    })).json();
+    const a = await create('Proyecto A', 'No lo compartiré');
+    const b = await create('Proyecto B', 'Pendiente para los 7 días hábiles de soporte');
+    assert.equal(a.privacyDeliveryDisclosure.choice, 'No lo compartiré');
+    assert.equal(b.privacyDeliveryDisclosure.version, 'entrega-privacidad-2026-12');
     await publish(a, first);
     await request(clientPath(b, '/preview'), { status: 404 });
     await clientAction(a, 'delivery-route', { route: 'self' });
@@ -563,10 +569,10 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.equal(approved.route, 'self');
     await adminAction(a, 'confirm-delivery', { version: 2 }, 409);
     await request(clientPath(a, '/zip'), { status: 404 });
-    editRecord(a, record => { record.quoteDetails.push(['Aviso de privacidad', 'No lo compartiré']); });
     const qualityA = { version: 2, route: 'self', contentChecked: true, handoffChecked: true };
     await adminAction(a, 'confirm-quality', qualityA);
-    await adminAction(a, 'confirm-delivery', { version: 2 });
+    const deliveryA = await adminAction(a, 'confirm-delivery', { version: 2 });
+    assert.match(deliveryA.testEmails.find(mail => mail.key === 'delivery').message, /publica y enlaza tu aviso/);
     const guide = await (await request(clientPath(a, '/guide'))).text();
     assert.match(guide, /Versión aprobada 2/);
     const zip = Buffer.from(await (await request(clientPath(a, '/zip'))).arrayBuffer());
@@ -591,7 +597,6 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.equal(await (await request(clientPath(b, '/preview'))).text(), independent);
     assert.equal(await (await request(clientPath(a, '/preview'))).text(), second);
     await clientAction(b, 'approve', { version: 1, route: 'self' });
-    editRecord(b, record => { record.quoteDetails.push(['Aviso de privacidad', 'Pendiente para los 7 días hábiles de soporte']); });
     const qualityB = { version: 1, route: 'self', contentChecked: true, handoffChecked: true };
     await adminAction(b, 'confirm-quality', qualityB);
     await adminAction(b, 'confirm-delivery', { version: 1 });

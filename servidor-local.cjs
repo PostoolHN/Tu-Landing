@@ -232,6 +232,13 @@ function createOrder(input, manual, stripePayment) {
       },
     }),
   };
+  if (!manual && input.privacyDisclosureVersion === 'entrega-privacidad-2026-12' &&
+      privacyNoticePending(payload) && Number.isFinite(Date.parse(payload.termsAcceptedAt))) {
+    payload.privacyDeliveryDisclosure = {
+      version: 'entrega-privacidad-2026-12', acceptedAt: payload.termsAcceptedAt,
+      choice: payload.quoteDetails.find(entry => Array.isArray(entry) && entry[0] === 'Aviso de privacidad')[1],
+    };
+  }
   queueTestEmail(payload, 'payment', 'pago', manual ? 'Registramos tu pago' : 'Confirmamos tu pago', { at: registeredAt });
   payload.testEmailOutbox.payment.paymentStartNote = manual && plan === 'Esencial'
     ? 'Registramos tu pago. Empezaremos a preparar tu primera propuesta cuando registremos la recepción de tus materiales completos.'
@@ -452,8 +459,9 @@ function finalDeliveryFiles(record) {
 }
 
 function privacyNoticePending(record) {
-  return record.plan !== 'Shopify Inicial' && Boolean(record.quoteDetails?.some(([label, value]) =>
-    label === 'Aviso de privacidad' && ['Después', 'No lo compartiré', 'Pendiente para los 7 días hábiles de soporte'].includes(value)));
+  return record.plan !== 'Shopify Inicial' && Boolean(record.quoteDetails?.some(entry =>
+    Array.isArray(entry) && entry[0] === 'Aviso de privacidad' &&
+    ['Después', 'No lo compartiré', 'Pendiente para los 7 días hábiles de soporte'].includes(entry[1])));
 }
 
 function deliveryQualityCurrent(record) {
@@ -544,6 +552,9 @@ function startDelivery(record, delivered = new Date()) {
     record.plan === 'Shopify Inicial' ? 'Entrega final de tu tienda Shopify' : 'Entrega final de tu landing',
     { at: record.deliveredAt });
   record.testEmailOutbox.delivery.projectAccessUntil = record.projectAccessUntil;
+  if (privacyNoticePending(record)) {
+    record.testEmailOutbox.delivery.message = 'Dejaste pendiente tu aviso de privacidad. Tu landing se entrega con las funciones acordadas habilitadas. Revisa tus legales y publica y enlaza tu aviso antes de usar el formulario o la agenda para recopilar datos. En la guía de entrega te explicamos cómo hacerlo.';
+  }
 }
 
 function reviewIssueOpen(record) {

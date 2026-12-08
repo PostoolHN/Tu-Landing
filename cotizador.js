@@ -391,6 +391,8 @@ function render() {
   next.hidden = step === 4;
   checkoutActions.hidden = step !== 4;
   form.elements.acceptTerms.disabled = checkoutActions.hidden;
+  document.querySelector('#checkout-privacy-notice').hidden = !needsPrivacyMaterials() ||
+    !['Después', 'No lo compartiré'].includes(state.details.privacyNotice);
   if (checkoutActions.hidden) form.elements.acceptTerms.checked = false;
   next.textContent = step === 3 ? 'Ver resumen' : 'Continuar';
   error.hidden = true;
@@ -733,6 +735,7 @@ window.addEventListener('hashchange', showLogoPreview);
 
 const landingPaymentOrder = () => ({
   termsAcceptedAt: new Date().toISOString(),
+  privacyDisclosureVersion: document.querySelector('#checkout-privacy-notice:not([hidden])')?.dataset.version,
   client: state.details.business, email: state.details.email, plan: quote().name, total: quote().price,
   pricing: quote().pricing,
   proposalWindow: quote().delivery + ' desde la confirmación del pago',
