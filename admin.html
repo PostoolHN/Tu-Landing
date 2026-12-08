@@ -44,7 +44,7 @@
       <summary id="project-list-title">Pedidos <span id="project-list-count"></span></summary>
       <div class="admin-order-filters">
       <label class="field">Buscar por folio o cliente<input id="project-search" type="search"></label>
-      <label class="field">Filtrar pedidos<select id="project-filter"><option value="">Todas las etapas</option><option value="new">En preparación</option><option value="review">En revisión</option><option value="materials">Esperando materiales</option><option value="reports">Reportes pendientes</option><option value="approved">Publicación y entrega</option><option value="delivered">Entregados</option></select></label>
+      <label class="field">Filtrar pedidos<select id="project-filter"><option value="">Pedidos sin archivar</option><option value="new">En preparación</option><option value="review">En revisión</option><option value="materials">Esperando materiales</option><option value="reports">Reportes pendientes</option><option value="approved">Publicación y entrega</option><option value="delivered">Entregados</option><option value="archived">Archivados</option></select></label>
       </div>
       <ul id="project-list"></ul>
     </details>
@@ -54,6 +54,7 @@
         <span id="project-payment" class="admin-payment" hidden>Pago de prueba confirmado</span>
       </div>
       <p><a href="#project-list-title">Volver a la lista de pedidos</a></p>
+      <p id="project-cancellation-banner" class="admin-deadline" role="status" hidden></p>
       <div id="project-workspace" class="project-workspace" hidden>
         <div><strong>Enlace de trabajo</strong><p id="project-work-url"></p><p id="project-work-note"></p></div>
         <a id="project-work-link" target="_blank" rel="noopener">Abrir propuesta de trabajo ↗</a>

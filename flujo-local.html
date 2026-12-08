@@ -16,6 +16,7 @@
 <main class="email-preview">
 <article class="panel email-card">
   <a href="/landing.html" class="workflow-brand notranslate" translate="no" aria-label="Tu Landing, inicio"><img src="/tu-landing-branding/logos/tu-landing-enfasis.svg" width="150" alt="Tu Landing"></a>
+  <p id="admin-panel-back" hidden><a class="secondary" href="/admin.html">← Volver al administrador</a></p>
   <h1 id="heading">Mi proyecto</h1>
   <p id="project-access-back" hidden><a href="/mi-proyecto.html">← Volver al ingreso de proyectos</a></p>
   <p id="order"></p>
@@ -144,6 +145,7 @@
           <label class="field">Referencia del reembolso ya iniciado<input name="reference" maxlength="160" required></label>
           <button type="submit" class="secondary">Registrar trámite y avisar</button>
         </form>
+        <button id="refund-completed" class="secondary" type="button" hidden>Confirmar reembolso completado</button>
         <p id="refund-feedback" role="status"></p>
       </details>
       <details>
@@ -161,6 +163,7 @@
         <p id="test-email-mode" class="help">Los avisos se registran automáticamente en la vista de prueba.</p>
         <ul id="test-email-list"></ul>
       </section>
+      <div id="admin-production-actions">
       <section id="deadline-notices" hidden>
         <h2>Avisos de vencimiento</h2>
         <ul id="deadline-notice-list"></ul>
@@ -206,6 +209,7 @@
         <p id="review-delivery-zip" hidden><a download>Descargar ZIP privado para revisar</a></p>
         <p><label><input name="contentChecked" type="checkbox" required> Revisé la versión aprobada y los cambios acordados</label></p>
         <p><label><input name="handoffChecked" type="checkbox" required> Revisé la entrega y su guía</label></p>
+        <p id="delivery-privacy-check" hidden><label><input name="privacyControlsSafe" type="checkbox" disabled> Verifiqué que el formulario y la agenda que recopilan datos queden inactivos mientras falte el aviso de privacidad.</label></p>
         <p>Al guardar, Tu Landing limpia y verifica automáticamente los créditos y metadatos de los archivos de entrega.</p>
         <p id="fallback-quality" hidden><label><input name="fallbackReady" type="checkbox"> Revisé el ZIP y la guía para entregarlos si vence el plazo</label></p>
         <button>Guardar control de calidad</button>
@@ -222,6 +226,7 @@
         <label><input name="verified" type="checkbox" required> Comprobé que abre la versión aprobada</label>
         <button>Confirmar publicación y entrega</button>
       </form>
+      </div>
     </section>
     <p id="upload-closed" hidden>Esta liga de carga ya no está disponible. Consulta el estado del pedido en Mi proyecto.</p>
     <form id="upload-form" hidden>

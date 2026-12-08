@@ -358,6 +358,32 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     return new Date(date.getTime() - 2000).toISOString();
   }
 
+  await t.test('Archivar conserva archivos y deja visibles los pedidos con pendientes o menos de 30 días', async () => {
+    const create = async client => (await request('/api/demo/payments', {
+      body: fixture('Esencial', client), status: 201,
+    })).json();
+    const [eligible, support, refund, recent, active] = await Promise.all(
+      ['Archivable QA', 'Soporte pendiente QA', 'Reembolso pendiente QA', 'Entrega reciente QA', 'En preparación QA'].map(create));
+    const old = new Date(Date.now() - 31 * 86400000).toISOString();
+    for (const order of [eligible, support, recent]) {
+      editRecord(order, record => {
+        record.stage = 'delivered';
+        record.deliveredAt = order === recent ? new Date().toISOString() : old;
+        record.supportUntil = old;
+        if (order === support) record.supportSubmissions = [{ id: 'qa', notes: 'Pendiente', files: [] }];
+      });
+    }
+    editRecord(refund, record => { record.cancellation = { approvedAt: old, submittedAt: old, amountCents: 1000 }; });
+    const archived = await waitForSaved(eligible, record => Boolean(record.archivedAt));
+    assert.deepEqual(archived.files, materials);
+    const orders = await (await request('/api/admin/orders', { admin: true })).json();
+    for (const order of [support, refund, recent, active]) {
+      assert.equal(orders.find(item => item.folio === order.folio).archivedAt, undefined);
+    }
+    editRecord(support, record => { record.supportSubmissions[0].closedAt = new Date().toISOString(); });
+    assert.ok((await waitForSaved(support, record => Boolean(record.archivedAt))).archivedAt);
+  });
+
   await t.test('Cancelar calcula el porcentaje y solo avisa al aprobar e iniciar el trámite', async () => {
     const paidAt = new Date(Date.now() - 60000).toISOString();
     const manual = await (await request('/api/admin/manual-orders', {
@@ -388,6 +414,12 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
       const client = await (await request(clientPath(order))).json();
       assert.equal(client.cancellationStatus, 'Reembolso tramitado');
       assert.equal(client.cancellation, undefined);
+      await adminAction(order, 'confirm-refund-completed', { verified: false }, 409);
+      const completed = await adminAction(order, 'confirm-refund-completed', { verified: true });
+      assert.equal(completed.cancellationStatus, 'Cancelado y reembolsado');
+      assert.equal(completed.cancelled, true);
+      assert.ok(completed.cancellation.refundedAt);
+      await adminAction(order, 'confirm-refund-completed', { verified: true }, 409);
     }
     const sent = await (await request('/api/demo/payments', { status: 201, body: fixture('Completa', 'Propuesta enviada QA') })).json();
     const published = await publish(sent, first);
@@ -397,8 +429,10 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.match(decision.testEmails.find(mail => mail.key === 'refund-approved').subject, /cancelación/);
     assert.ok(decision.cancellation.rejectedAt);
     assert.equal(decision.cancellation.approvedAt, undefined);
+    assert.equal(decision.cancelled, false);
     assert.equal(decision.canApprove, true);
-    assert.match(decision.testEmails.find(mail => mail.key === 'refund-approved').refund.message, /Motivo:.*primera propuesta/);
+    assert.match(decision.testEmails.find(mail => mail.key === 'refund-approved').refund.message,
+      /Según nuestras políticas de cancelación y reembolsos, no corresponde un reembolso.*primera propuesta/);
   });
 
   await t.test('Esencial manual espera confirmación, cierra la liga y conserva el plazo al reintentar', async () => {
@@ -529,7 +563,10 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.equal(approved.route, 'self');
     await adminAction(a, 'confirm-delivery', { version: 2 }, 409);
     await request(clientPath(a, '/zip'), { status: 404 });
-    await adminAction(a, 'confirm-quality', { version: 2, route: 'self', contentChecked: true, handoffChecked: true, referencesChecked: true });
+    editRecord(a, record => { record.quoteDetails.push(['Aviso de privacidad', 'No lo compartiré']); });
+    const qualityA = { version: 2, route: 'self', contentChecked: true, handoffChecked: true };
+    await adminAction(a, 'confirm-quality', qualityA, 409);
+    await adminAction(a, 'confirm-quality', { ...qualityA, privacyControlsSafe: true });
     await adminAction(a, 'confirm-delivery', { version: 2 });
     const guide = await (await request(clientPath(a, '/guide'))).text();
     assert.match(guide, /Versión aprobada 2/);
@@ -555,7 +592,10 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.equal(await (await request(clientPath(b, '/preview'))).text(), independent);
     assert.equal(await (await request(clientPath(a, '/preview'))).text(), second);
     await clientAction(b, 'approve', { version: 1, route: 'self' });
-    await adminAction(b, 'confirm-quality', { version: 1, route: 'self', contentChecked: true, handoffChecked: true, referencesChecked: true });
+    editRecord(b, record => { record.quoteDetails.push(['Aviso de privacidad', 'Pendiente para los 7 días hábiles de soporte']); });
+    const qualityB = { version: 1, route: 'self', contentChecked: true, handoffChecked: true };
+    await adminAction(b, 'confirm-quality', qualityB, 409);
+    await adminAction(b, 'confirm-quality', { ...qualityB, privacyControlsSafe: true });
     await adminAction(b, 'confirm-delivery', { version: 1 });
     const guideB = await (await request(clientPath(b, '/guide'))).text();
     assert.ok(guideB.includes(b.folio));

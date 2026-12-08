@@ -173,6 +173,10 @@ document.querySelector('#record-shopify-invite').addEventListener('click', async
 });
 
 function status(project) {
+  if (project.archivedAt) return 'Archivado · ' + (project.cancellation?.refundedAt ? 'Cancelado y reembolsado' : project.cancellation?.approvedAt ? 'Cancelado' : 'Entregado');
+  if (project.cancellation?.refundedAt) return 'Cancelado y reembolsado';
+  if (project.cancellation?.approvedAt) return project.cancellation.amountCents ? 'Cancelado · Reembolso pendiente' : 'Cancelado';
+  if (project.cancellation?.rejectedAt) return 'Solicitud rechazada';
   if (project.cancellation) return 'Cancelación registrada';
   if (project.delivered) return 'Entregado';
   if (shopifyTransferPaused(project)) return 'Transferencia Shopify en pausa';
@@ -335,9 +339,10 @@ function renderList() {
   const available = readProjects().projects.filter(project => !connectedDemo || project.folio === selected);
   renderAttention(available);
   const projects = available.filter(project =>
+    (filter.value === 'archived' ? Boolean(project.archivedAt) : !project.archivedAt &&
     (!filter.value || (filter.value === 'materials' ? status(project) === 'Esperando materiales' : filter.value === 'reports'
       ? project.reviewIssue && !project.reviewIssue.resolved
-      : filter.value === (project.delivered ? 'delivered' : project.stage))) &&
+      : filter.value === (project.delivered ? 'delivered' : project.stage)))) &&
     [project.folio, project.client].some(value => value.toLowerCase().includes(term)));
   list.replaceChildren();
   document.querySelector('#project-list-count').textContent = String(projects.length);
@@ -375,7 +380,8 @@ function renderProjectView() {
   const tracking = Boolean(anchor && followup.contains(anchor));
   const serverEntry = document.querySelector('#server-followup-entry');
   const hosted = localOrderBackend && /^TL-L\d+$/.test(activeProject?.folio || '');
-  serverEntry.hidden = !hosted;
+  const cancelled = Boolean(activeProject?.cancellation?.approvedAt);
+  serverEntry.hidden = !hosted || cancelled;
   const trackingLink = document.querySelector('#post-proposal-link');
   const serverFollowup = hosted ? '/seguimiento-local?' + new URLSearchParams({ folio: activeProject.folio }) : '';
   trackingLink.href = '#post-proposal-followup';
@@ -388,12 +394,14 @@ function renderProjectView() {
     if (tracking) renderServerGuide(activeProject.folio, serverFollowup);
   }
   const quality = document.querySelector('#quality-control');
-  const reviewingQuality = Boolean(anchor && quality.contains(anchor));
+  const reviewingQuality = !cancelled && Boolean(anchor && quality.contains(anchor));
+  followup.toggleAttribute('data-cancelled-order', cancelled);
   projectViews.hidden = !managed;
   paidOrder.hidden = !managed || tracking || reviewingQuality;
   paidDetails.hidden = !managed || tracking || reviewingQuality;
   followup.hidden = !managed || !tracking;
-  quality.hidden = !managed || !reviewingQuality;
+  quality.hidden = !managed || !reviewingQuality || cancelled;
+  document.querySelector('#quality-view-link').hidden = cancelled;
   for (const [id, current] of [['order-view-link', !tracking && !reviewingQuality],
     ['post-proposal-link', tracking], ['quality-view-link', reviewingQuality]]) {
     const link = document.getElementById(id);
@@ -408,6 +416,25 @@ async function renderServerGuide(folio, workUrl) {
   try {
     const data = await localOrderRequest('/api/admin/workflow?' + new URLSearchParams({ folio }));
     if (selected !== folio || followup.hidden) return;
+    if (data.cancelled) {
+      const label = data.cancellation?.refundedAt ? 'Cancelado y reembolsado' : 'Proyecto cancelado';
+      document.querySelector('#followup-current').textContent = label;
+      document.querySelector('#followup-customer').textContent = 'Se aprobó la cancelación del pedido.';
+      document.querySelector('#followup-next').textContent = data.cancellation?.refundedAt
+        ? 'El pedido está cerrado. No hay acciones pendientes.' : 'Completa el seguimiento del reembolso si corresponde.';
+      document.querySelector('#followup-deadline').textContent = '';
+      document.querySelector('#followup-quality-link').hidden = true;
+      document.querySelector('#followup-evidence').hidden = true;
+      document.querySelector('#post-proposal-steps').replaceChildren();
+      const action = document.querySelector('#followup-action');
+      action.hidden = false;
+      action.textContent = 'Ver cancelación y reembolso ↗';
+      action.href = workUrl + '#order-refund';
+      action.target = '_blank';
+      action.rel = 'noopener';
+      status.textContent = '';
+      return;
+    }
     const phase = { new: 1, review: 2, approved: 3, delivered: 4 }[data.stage] ?? 1;
     const draftUrl = data.draft ? '/api/admin/workflow/preview?' + new URLSearchParams({ folio, draft: '1' }) : null;
     const steps = [
@@ -544,12 +571,17 @@ function selectProject(project) {
   document.querySelector('#project-payment').textContent = project?.paymentSource === 'external' ? 'Pago externo registrado' : 'Pago de prueba confirmado';
   sendProposal.hidden = !managed;
   clientReview.hidden = true;
-  workspace.hidden = !managed;
+  const closed = Boolean(project?.cancellation?.approvedAt);
+  workspace.hidden = !managed || closed;
+  const banner = document.querySelector('#project-cancellation-banner');
+  banner.hidden = !closed;
+  banner.textContent = closed ? status(project) + '. No es necesario preparar, enviar ni entregar una propuesta.' : '';
   proposalUrlForm.hidden = true;
   for (const key of ['client', 'plan', 'route', 'stage']) fields[key].disabled = managed;
   form.hidden = managed && (hosted || project.stage !== 'approved' || project.delivered || Boolean(project.cancellation));
   saveButton.hidden = form.hidden;
   if (managed) renderPaidOrder(project);
+  if (closed) document.querySelector('#first-proposal-deadline').hidden = true;
   if (hosted) {
     proposalUrlForm.hidden = true;
     sendProposal.hidden = true;

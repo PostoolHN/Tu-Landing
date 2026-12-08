@@ -243,11 +243,12 @@ function createOrder(input, manual, stripePayment) {
 }
 
 function orderAttention(record) {
+  if (record.archivedAt) return null;
   const { stage, published, draft } = record;
   if (record.cancellation && !record.cancellation.rejectedAt) {
-    const { approvedAt, submittedAt, amountCents } = record.cancellation;
-    return submittedAt || (approvedAt && amountCents === 0) ? null :
-      [approvedAt ? 'Reembolso aprobado por tramitar' : 'Solicitud de cancelación por revisar', 'Revisar solicitud registrada', 'order-refund'];
+    const { approvedAt, submittedAt, refundedAt, amountCents } = record.cancellation;
+    return refundedAt || (approvedAt && amountCents === 0) ? null :
+      [submittedAt ? 'Reembolso pendiente de confirmar' : approvedAt ? 'Reembolso aprobado por tramitar' : 'Solicitud de cancelación por revisar', 'Revisar solicitud registrada', 'order-refund'];
   }
   if (reviewIssueOpen(record)) return ['Reporte del cliente pendiente', 'Abrir reporte', 'issue-for-admin'];
   if (stage === 'delivered') {
@@ -450,9 +451,14 @@ function finalDeliveryFiles(record) {
   return [record.finalDelivery?.pdf, ...(record.finalDelivery?.logos || [])].filter(Boolean);
 }
 
+function privacyNoticePending(record) {
+  return record.plan !== 'Shopify Inicial' && Boolean(record.quoteDetails?.some(([label, value]) =>
+    label === 'Aviso de privacidad' && ['Después', 'No lo compartiré', 'Pendiente para los 7 días hábiles de soporte'].includes(value)));
+}
+
 function deliveryQualityCurrent(record) {
   return Boolean(record.deliveryQuality?.automaticReferenceCheck && record.deliveryQuality.version === record.published?.number
-    && record.deliveryQuality.route === record.route);
+    && record.deliveryQuality.route === record.route && (!privacyNoticePending(record) || record.deliveryQuality.privacyControlsSafe));
 }
 
 function workflowView(row, admin, uploadTicket = '') {
@@ -484,8 +490,10 @@ function workflowView(row, admin, uploadTicket = '') {
     : {};
   return { folio, client, plan, stage, route, approvedAt, deliveredAt, projectAccessUntil: record.projectAccessUntil,
     publicationDomain, publicationUrl, published: published?.number, shopifyScopeNote: record.shopifyScopeNote,
-    ...(record.cancellation?.rejectedAt && { cancellationStatus: 'Cancelación rechazada · Sin reembolso' }),
-    ...(record.cancellation?.approvedAt && { cancellationStatus: record.cancellation.submittedAt ? 'Reembolso tramitado' :
+    cancelled: Boolean(record.cancellation?.approvedAt), privacyNoticePending: privacyNoticePending(record),
+    ...(record.cancellation?.rejectedAt && { cancellationStatus: 'Solicitud rechazada · El proyecto sigue activo' }),
+    ...(record.cancellation?.approvedAt && { cancellationStatus: record.cancellation.refundedAt ? 'Cancelado y reembolsado' :
+      record.cancellation.submittedAt ? 'Reembolso tramitado' :
       record.cancellation.amountCents ? 'Reembolso aprobado · Pendiente de tramitar' : 'Cancelación confirmada' }),
     uploadOpen: !record.cancellation?.approvedAt && Boolean(admin ? uploadOpen : canUploadMaterials(record, uploadTicket)),
     uploadRequest: (admin ? uploadOpen : canUploadMaterials(record, uploadTicket)) ? record.uploadRequest : undefined,
@@ -627,6 +635,30 @@ function runDeadlineSweep() {
        OR (json_extract(payload, '$.stage') = 'delivered' AND json_extract(payload, '$.supportClosedAt') IS NULL)`);
   const now = new Date();
   for (const row of orders.all()) settleDeadlines(row, now);
+  archiveClosedOrders(now);
+}
+
+function archiveClosedOrders(now) {
+  const candidates = db.prepare(`SELECT id, payload FROM orders
+    WHERE json_extract(payload, '$.archivedAt') IS NULL
+      AND (json_extract(payload, '$.stage') = 'delivered' OR json_extract(payload, '$.cancellation.approvedAt') IS NOT NULL)`);
+  const save = db.prepare('UPDATE orders SET payload = ? WHERE id = ? AND payload = ?');
+  const archivedAt = now.toISOString();
+  for (const row of candidates.iterate()) {
+    const record = JSON.parse(row.payload);
+    const cancellation = record.cancellation;
+    const closedAt = cancellation?.approvedAt
+      ? (cancellation.amountCents === 0 ? cancellation.approvedAt : cancellation.refundedAt)
+      : record.deliveredAt;
+    if (!Number.isFinite(Date.parse(closedAt)) || now - Date.parse(closedAt) < 30 * 86400000 ||
+        (cancellation && !cancellation.approvedAt && !cancellation.rejectedAt) ||
+        record.uploadOpen || reviewIssueOpen(record) || (record.accessUsed && !record.accessRemoved) ||
+        record.supportSubmissions?.some(item => !item.closedAt) ||
+        (record.supportUntil && now < Date.parse(record.supportUntil)) ||
+        Object.values(record.testEmailOutbox || {}).some(mail => ['pending', 'failed'].includes(mail.delivery?.status))) continue;
+    record.archivedAt = archivedAt;
+    save.run(JSON.stringify(record), row.id, row.payload);
+  }
 }
 
 function settleDeadlines(row, now = new Date()) {
@@ -714,7 +746,7 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
   if (admin && ['confirm-delivery', 'confirm-publication', 'shopify-deliver'].includes(input.action) && !deliveryQualityCurrent(record)) {
     reject('Guarda primero el control de calidad de esta entrega.');
   }
-  if (record.cancellation?.approvedAt && !['record-refund-submitted', 'rotate-project-access'].includes(input.action)) {
+  if (record.cancellation?.approvedAt && !['record-refund-submitted', 'confirm-refund-completed', 'rotate-project-access'].includes(input.action)) {
     reject('El proyecto está cancelado. Consulta el estado del reembolso.');
   }
   if (admin && input.action === 'register-cancellation') {
@@ -770,6 +802,11 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
       { at: cancellation.submittedAt, params: { aviso: 'refund-submitted' } });
     const refund = { amountCents: cancellation.amountCents, reference, method: cancellation.refundMethod || (record.paymentSource === 'stripe-test' ? 'stripe-card' : 'external') };
     record.testEmailOutbox['refund-submitted'].refund = { ...refund, message: refundMessage(refund) };
+  } else if (admin && input.action === 'confirm-refund-completed') {
+    const cancellation = record.cancellation;
+    if (!cancellation?.approvedAt || !cancellation.amountCents || !cancellation.submittedAt ||
+        cancellation.refundedAt || input.verified !== true) reject('Verifica primero que el reembolso registrado esté completado.');
+    cancellation.refundedAt = new Date().toISOString();
   } else if (admin && input.action === 'rotate-project-access') {
     if (input.confirmed !== true) reject('Confirma que quieres reemplazar los accesos del proyecto.', 400);
     accessKey = randomBytes(24).toString('base64url');
@@ -834,6 +871,9 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
       input.route !== record.route || input.contentChecked !== true || input.handoffChecked !== true) {
       reject('Revisa la versión aprobada y los materiales de entrega antes de guardar.');
     }
+    if (privacyNoticePending(record) && input.privacyControlsSafe !== true) {
+      reject('Verifica que el formulario y la agenda que recopilan datos queden inactivos mientras falte el aviso de privacidad.');
+    }
     const requirements = finalDeliveryRequirements(record);
     if ((requirements.pdf && !record.finalDelivery?.pdf) || (requirements.logo && !record.finalDelivery?.logos?.length)) {
       reject('Guarda el PDF y, si se solicitó, los archivos del logo antes del control de calidad.');
@@ -852,6 +892,7 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
       };
     }
     record.deliveryQuality = { version: input.version, route: input.route, at: new Date().toISOString(), automaticReferenceCheck: true,
+      privacyControlsSafe: input.privacyControlsSafe === true,
       fallbackReady: record.plan !== 'Shopify Inicial' && input.fallbackReady === true };
   } else if (['shopify-invite', 'shopify-resume', 'shopify-accept', 'shopify-deliver'].includes(input.action)) {
     const shop = shopifyTransfer(record);

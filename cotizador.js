@@ -483,7 +483,7 @@ function render() {
       <fieldset class="privacy-materials" id="privacy-materials" hidden disabled>
         <legend>Aviso de privacidad y uso de datos</legend>
         <p class="help">Si eliges enviar tus documentos después, podrás subirlos durante los 7 días hábiles de soporte para que los incorporemos. Al entregar, también te damos una guía para que puedas agregarlos por tu cuenta.</p>
-        <p class="help">Si dejas pendiente el aviso de privacidad, prepararemos la página con las funciones que recopilan datos inactivas. Los otros medios de contacto elegidos pueden quedar visibles. Las solicitudes de cita se habilitan cuando incorpores tu aviso.</p>
+        <p class="help">Puedes recibir tu landing aunque no hayas compartido el aviso. Con «Después», puedes enviarlo durante los 7 días hábiles de soporte. Con «No lo compartiré», podrás incorporarlo por tu cuenta con la guía de entrega. El formulario o la agenda que recopile datos quedará inactivo hasta que publiques el aviso.</p>
         ${privacyDocuments.map(({ key, label, question: documentQuestion }) => `
           <label class="field">${documentQuestion}
             <select name="${key}" required>

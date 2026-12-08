@@ -211,3 +211,4 @@ body:has(.admin){background:#f5f4fa}
 #post-proposal-review-link[hidden]{display:none}
 
 .post-proposal-owner{display:table;margin-top:5px;padding:2px 6px;border-radius:5px;background:#f0eafa;color:#49358c;font-size:.76rem;font-weight:700}
+#post-proposal-followup[data-cancelled-order] :is(.followup-overview,.admin-followup-stage){display:none}

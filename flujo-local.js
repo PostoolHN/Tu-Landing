@@ -7,6 +7,7 @@ const byId = id => document.getElementById(id);
 const statusLine = byId('status');
 const confirmDialog = byId('workflow-confirm');
 byId('project-access-back').hidden = adminView;
+byId('admin-panel-back').hidden = !adminView;
 document.body.classList.toggle('admin-workspace-page', adminView);
 if (!adminView) {
   document.body.classList.add('client-workspace-page');
@@ -127,6 +128,7 @@ async function openClientWorkspace() {
 function render(data) {
   const firstRender = !workflow;
   workflow = data;
+  document.body.toggleAttribute('data-cancelled-order', data.cancelled);
   byId('heading').textContent = adminView ? 'Ventana de trabajo' : 'Mi proyecto';
   byId('order').textContent = data.folio + ' · ' + data.client + ' · ' + data.plan;
   byId('workflow').hidden = false;
@@ -135,12 +137,14 @@ function render(data) {
   const delivered = data.stage === 'delivered';
   const approved = delivered || data.stage === 'approved';
   const awaitingMaterials = data.awaitingManualMaterials === true;
-  byId('version').textContent = data.published
+  byId('version').textContent = data.cancelled
+    ? (data.cancellationStatus === 'Cancelado y reembolsado' ? data.cancellationStatus : 'Proyecto cancelado')
+    : data.published
     ? (data.approvalMethod === 'expired' ? 'Propuesta aprobada por vencimiento · Versión '
       : approved ? 'Propuesta aprobada · Versión '
       : data.published > 1 ? 'Propuesta revisada publicada · Versión ' : 'Primera propuesta publicada · Versión ') + data.published
     : awaitingMaterials ? 'Esperando materiales completos' : 'Primera propuesta en preparación';
-  byId('preparation-guidance').hidden = adminView || Boolean(data.published);
+  byId('preparation-guidance').hidden = adminView || data.cancelled || Boolean(data.published);
   byId('client-start-guide').hidden = adminView || !data.canApprove;
   byId('client-guide-delivery').textContent = data.plan === 'Shopify Inicial'
     ? 'Entrega. Después de aprobar, acepta la invitación de transferencia de Shopify para recibir la tienda.'
@@ -153,7 +157,7 @@ function render(data) {
       timeZone: 'America/Mexico_City', dateStyle: 'long', timeStyle: 'short',
     }).format(new Date(deadline));
   }
-  byId('first-proposal-deadline').hidden = !adminView || Boolean(data.published);
+  byId('first-proposal-deadline').hidden = !adminView || data.cancelled || Boolean(data.published);
   byId('first-proposal-due').textContent = data.firstProposalDueAt
     ? new Intl.DateTimeFormat('es-MX', {
       timeZone: 'America/Mexico_City', dateStyle: 'full', timeStyle: 'short',
@@ -174,7 +178,7 @@ function render(data) {
     ? 'Pendiente de entrega. El cliente aún no elige cómo recibirla. Puedes guardar los archivos mientras esperas.'
     : 'La propuesta fue aprobada. Elige cómo quieres recibir tu landing.');
   const deliveryForm = byId('delivery-route');
-  deliveryForm.hidden = adminView || Boolean(data.cancellationStatus) || (!approved && !data.published) || delivered || data.plan === 'Shopify Inicial';
+  deliveryForm.hidden = adminView || data.cancelled || (!approved && !data.published) || delivered || data.plan === 'Shopify Inicial';
   if (!adminView) renderClientOrder(data, approved, delivered, awaitingMaterials);
   byId('delivery-downloads').hidden = adminView || !delivered || data.route !== 'self';
   if (!adminView && delivered && data.route === 'self') {
@@ -267,14 +271,15 @@ function render(data) {
   byId('issue-panel').hidden = adminView || !data.canReportIssue;
   byId('issue-pending').hidden = adminView || !data.reviewIssuePending;
   if (!adminView) return;
-  byId('work-version').hidden = false;
+  byId('work-version').hidden = data.cancelled;
+  byId('admin-production-actions').hidden = data.cancelled;
+  if (data.cancelled) byId('shopify-handoff').hidden = true;
   byId('work-version-note').textContent = approved
     ? 'La propuesta ya fue aprobada. Usa las acciones de entrega y soporte de esta ventana.'
     : 'Sube un solo HTML con los recursos integrados. «Guardar borrador» lo deja privado hasta que pulses «Enviar propuesta».';
   const quote = new Map(data.quoteDetails || []);
-  const privacy = quote.get('Aviso de privacidad');
   const appointment = quote.get('Objetivo') === 'Agendar citas';
-  const pendingPrivacy = ['Después', 'No lo compartiré'].includes(privacy);
+  const pendingPrivacy = data.privacyNoticePending;
   const privacyNote = byId('work-contact-privacy');
   privacyNote.hidden = !appointment && !pendingPrivacy;
   privacyNote.textContent = [
@@ -312,7 +317,8 @@ function render(data) {
       cancellation.basis,
       ...(cancellation.amountCents && cancellation.refundMethod === 'bank-transfer' ? ['Transferencia directa: enviar dentro de 2 días hábiles desde la aprobación.'] : []),
       ...(cancellation.amountCents && cancellation.refundMethod === 'stripe-card' ? ['Tarjeta por Stripe: el abono suele verse entre 5 y 10 días hábiles desde que se inicia el reembolso.'] : []),
-      ...(cancellation.submittedAt ? ['Trámite registrado: ' + dateLabel(cancellation.submittedAt), 'Referencia: ' + cancellation.reference] :
+      ...(cancellation.submittedAt ? ['Trámite registrado: ' + dateLabel(cancellation.submittedAt), 'Referencia: ' + cancellation.reference,
+        cancellation.refundedAt ? 'Cancelado y reembolsado · ' + dateLabel(cancellation.refundedAt) : 'Pendiente de confirmar el reembolso'] :
         cancellation.approvedAt && cancellation.amountCents ? ['Aprobado · Pendiente de tramitar'] :
         cancellation.approvedAt ? ['Cancelación confirmada'] :
         cancellation.rejectedAt ? ['Cancelación rechazada · Sin reembolso'] : ['Pendiente de decisión']),
@@ -322,6 +328,7 @@ function render(data) {
   approveRefund.hidden = !cancellation || cancellation.percent === null || Boolean(cancellation.approvedAt || cancellation.rejectedAt);
   approveRefund.textContent = cancellation?.percent === 0 ? 'Rechazar solicitud y avisar' : 'Aprobar cancelación y avisar';
   byId('refund-submitted-form').hidden = !cancellation?.approvedAt || !cancellation.amountCents || Boolean(cancellation.submittedAt);
+  byId('refund-completed').hidden = !cancellation?.submittedAt || Boolean(cancellation.refundedAt);
   byId('refund-method').textContent = data.payment?.paymentSource === 'stripe-test'
     ? 'Inicia la devolución desde el pago original en Stripe Sandbox.' +
       (data.payment.reference ? ' Referencia del pago: ' + data.payment.reference + '.' : '') +
@@ -368,6 +375,11 @@ function render(data) {
     return item;
   }));
   byId('delivery-quality').hidden = data.stage !== 'approved';
+  const privacyCheck = byId('delivery-privacy-check');
+  const privacyInput = privacyCheck.querySelector('input');
+  privacyCheck.hidden = !pendingPrivacy;
+  privacyInput.disabled = !pendingPrivacy;
+  privacyInput.required = Boolean(pendingPrivacy);
   const reviewZip = byId('review-delivery-zip');
   reviewZip.hidden = data.stage !== 'approved' || data.plan === 'Shopify Inicial';
   reviewZip.querySelector('a').href = workflowUrl('/zip');
@@ -443,7 +455,7 @@ function renderClientOrder(data, approved, delivered, awaitingMaterials) {
   byId('client-shopify-scope-note').textContent = data.shopifyScopeNote ? 'Alcance de tu tienda · ' + data.shopifyScopeNote : '';
   const stage = byId('client-current-stage');
   stage.classList.toggle('client-stage-complete', delivered);
-  byId('client-stage-title').textContent = data.cancellationStatus ? 'Proyecto cancelado' : delivered ? 'Proyecto entregado'
+  byId('client-stage-title').textContent = data.cancelled ? 'Proyecto cancelado' : delivered ? 'Proyecto entregado'
     : approved ? 'Preparando tu entrega'
     : data.adjustmentsPending ? 'Ajustes recibidos'
     : data.published ? 'Propuesta disponible'
@@ -519,6 +531,11 @@ function renderTestEmails(data) {
 }
 
 function adminNextAction(data) {
+  if (data.cancelled) {
+    const cancellation = data.cancellation;
+    if (!cancellation?.amountCents || cancellation.refundedAt) return 'Pedido cerrado. No hay acciones pendientes.';
+    return cancellation.submittedAt ? 'Verifica la devolución y confirma que se completó.' : 'Tramita el reembolso aprobado y guarda su referencia.';
+  }
   if (data.stage === 'delivered') {
     return data.supportSubmissions.some(item => !item.closedAt) ? 'Revisa el documento de soporte y cierra el ajuste cuando esté incorporado.' : '';
   }
@@ -781,6 +798,8 @@ byId('approve-refund').onclick = () => confirmWorkflow('¿Confirmas la decisión
   { action: 'approve-cancellation' }, 'Decisión registrada y aviso preparado.');
 bindForm('refund-submitted-form', form => ({ action: 'record-refund-submitted', reference: form.elements.reference.value }),
   'Trámite registrado y aviso preparado.', byId('refund-feedback'));
+byId('refund-completed').onclick = () => confirmWorkflow('¿Verificaste en Stripe o en tu banco que la devolución se completó?',
+  { action: 'confirm-refund-completed', verified: true }, 'Pedido cerrado: cancelado y reembolsado.');
 
 bindForm('request-files-form', form => ({ action: 'request-files', description: form.elements.description.value }),
   'Liga de carga habilitada. Ya puedes revisar el correo de prueba.');
@@ -874,6 +893,7 @@ bindForm('final-delivery-files', async form => {
 }, 'Archivos guardados. La entrega aún no está confirmada. Revisa la modalidad y completa el control de calidad.', byId('final-delivery-feedback'));
 bindForm('delivery-quality', form => ({ action: 'confirm-quality', version: workflow.published, route: workflow.route,
   contentChecked: form.elements.contentChecked.checked, handoffChecked: form.elements.handoffChecked.checked,
+  privacyControlsSafe: !form.elements.privacyControlsSafe.disabled && form.elements.privacyControlsSafe.checked,
   fallbackReady: !byId('fallback-quality').hidden && form.elements.fallbackReady.checked }), 'Control de calidad guardado y referencias verificadas.');
 bindForm('assisted-handoff', form => ({ action: 'confirm-publication', version: workflow.published,
   url: form.elements.url.value, verified: form.elements.verified.checked }), 'Publicación y entrega confirmadas.');
