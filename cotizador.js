@@ -199,16 +199,11 @@ function contactFieldEnabled(key, index) {
 }
 
 function actionLocation() {
-  if (state.goal === appointmentGoal) return contactPageTypes[appointmentGoal];
   return state.extraContactPage ? (contactPageTypes[state.goal] || 'Página de contacto') : 'En la misma landing';
 }
 
-function updateAppointmentPlacement() {
-  const isAppointment = state.goal === appointmentGoal;
-  const placement = question.querySelector('.action-placement');
-  placement.hidden = isAppointment;
-  placement.disabled = isAppointment;
-  question.querySelector('#appointment-page-note').hidden = !isAppointment;
+function updateGoalGuidance() {
+  question.querySelector('#appointment-page-note').hidden = state.goal !== appointmentGoal;
   question.querySelector('#quotation-form-note').hidden = state.goal !== quotationGoal;
 }
 
@@ -411,7 +406,7 @@ function render() {
             </label>`).join('')}
         </div>
       </fieldset>
-      <p id="appointment-page-note" class="form-guidance" hidden>Incluye una página con un formulario para recibir por correo los datos del visitante y su horario preferido. Tú confirmas la cita directamente con la persona.</p>
+      <p id="appointment-page-note" class="form-guidance" hidden>Incluye un formulario para recibir por correo los datos del visitante y su horario preferido. Tú confirmas la cita directamente con la persona.</p>
       <p id="quotation-form-note" class="form-guidance" hidden>Incluye un formulario para recibir por correo los datos del visitante y lo que necesita. Tú revisas la solicitud y preparas la cotización.</p>
       <fieldset class="action-placement">
         <legend>¿Dónde quieres que esté esta acción?</legend>
@@ -429,7 +424,7 @@ function render() {
         </div>
         <p class="help">Si eliges «Solo presentar mi negocio», esta selección aplica al contacto.</p>
       </fieldset>`;
-    updateAppointmentPlacement();
+    updateGoalGuidance();
   }
   if (step === 1) {
     question.innerHTML = heading('Define el alcance de tu landing', 'El paquete se calcula aquí según cuántas secciones quieras y si necesitas alguna propuesta.') +
@@ -587,7 +582,7 @@ form.addEventListener('input', event => {
   question.querySelector('[aria-describedby="error"]')?.removeAttribute('aria-describedby');
   if (step === 0 && name === 'goal') {
     state.goal = value;
-    updateAppointmentPlacement();
+    updateGoalGuidance();
   }
   if (step === 0 && name === 'actionPlacement') state.extraContactPage = value === 'extra';
   if (step === 1) {
