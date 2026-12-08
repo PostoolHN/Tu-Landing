@@ -50,6 +50,7 @@ async function checkPayment() {
       return;
     }
     if (speiPending) {
+      document.querySelector('.payment-note').textContent = 'Esta transferencia se simula en Stripe Sandbox. No envíes dinero.';
       document.querySelector('#payment-heading').textContent = 'Transferencia pendiente';
       document.querySelector('#payment-title').textContent = 'Esperamos la confirmación de tu pago';
       document.querySelector('#payment-description').textContent = 'Cuando Stripe confirme el abono completo, te enviaremos el folio y el acceso a Mi proyecto por correo.';

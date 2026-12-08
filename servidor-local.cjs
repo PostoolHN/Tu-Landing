@@ -60,6 +60,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS stripe_test_checkouts (
 if (!db.prepare('PRAGMA table_info(stripe_test_checkouts)').all().some(column => column.name === 'created_at')) {
   db.exec('ALTER TABLE stripe_test_checkouts ADD COLUMN created_at INTEGER');
 }
+if (!db.prepare('PRAGMA table_info(stripe_test_checkouts)').all().some(column => column.name === 'pending_notice')) {
+  db.exec('ALTER TABLE stripe_test_checkouts ADD COLUMN pending_notice TEXT');
+}
 db.prepare('UPDATE stripe_test_checkouts SET created_at = ? WHERE created_at IS NULL').run(Date.now());
 db.exec('CREATE INDEX IF NOT EXISTS stripe_unpaid_created ON stripe_test_checkouts(created_at) WHERE order_id IS NULL');
 const stripeTestKey = process.env.TULANDING_STRIPE_TEST_KEY?.trim();
@@ -129,25 +132,30 @@ async function dispatchTestEmails() {
   sendingTestEmails = true;
   try {
     const pending = db.prepare(`
-      SELECT orders.id AS order_id, orders.access_key AS project_access, mail.value AS entry
-      FROM orders, json_each(orders.payload, '$.testEmailOutbox') AS mail
-      WHERE json_extract(mail.value, '$.delivery.status') = 'pending'
-        AND json_extract(mail.value, '$.delivery.to') = ?
-        AND (json_extract(mail.value, '$.delivery.nextAttemptAt') IS NULL
-          OR json_extract(mail.value, '$.delivery.nextAttemptAt') <= ?)
+      SELECT * FROM (
+        SELECT NULL AS receipt, orders.id AS order_id, orders.access_key AS project_access, mail.value AS entry
+        FROM orders, json_each(orders.payload, '$.testEmailOutbox') AS mail
+        UNION ALL
+        SELECT receipt, NULL, NULL, pending_notice FROM stripe_test_checkouts WHERE pending_notice IS NOT NULL
+      )
+      WHERE json_extract(entry, '$.delivery.status') = 'pending'
+        AND json_extract(entry, '$.delivery.to') = ?
+        AND (json_extract(entry, '$.delivery.nextAttemptAt') IS NULL
+          OR json_extract(entry, '$.delivery.nextAttemptAt') <= ?)
+      ORDER BY json_extract(entry, '$.at')
       LIMIT 10`).all(testMail.to, new Date().toISOString());
     const load = db.prepare('SELECT payload FROM orders WHERE id = ?');
     const save = db.prepare('UPDATE orders SET payload = ? WHERE id = ?');
     for (const row of pending) {
       const email = JSON.parse(row.entry);
-      const folio = 'TL-L' + String(row.order_id).padStart(4, '0');
+      const folio = row.receipt ? null : 'TL-L' + String(row.order_id).padStart(4, '0');
       const delivery = { ...email.delivery, attempts: email.delivery.attempts + 1 };
       try {
         if (Date.now() - Date.parse(email.at) >= 20 * 60 * 60 * 1000) {
           throw Object.assign(new Error('Venció la ventana de envío seguro de este aviso.'), { retryable: false });
         }
         delivery.providerId = await sendTestEmail(testMail, folio, { ...email, projectAccess: row.project_access,
-          projectCode: shortProjectCode(row.project_access) });
+          projectCode: row.project_access ? shortProjectCode(row.project_access) : null });
         delivery.status = 'accepted';
         delivery.acceptedAt = new Date().toISOString();
         delete delivery.error;
@@ -156,6 +164,11 @@ async function dispatchTestEmails() {
         delivery.error = error.retryable === undefined ? 'No se pudo conectar con el proveedor.' : error.message;
         if (delivery.attempts >= 3 || error.retryable === false) delivery.status = 'failed';
         else delivery.nextAttemptAt = new Date(Date.now() + 60000 * delivery.attempts).toISOString();
+      }
+      if (row.receipt) {
+        db.prepare('UPDATE stripe_test_checkouts SET pending_notice = ? WHERE receipt = ? AND pending_notice = ?')
+          .run(JSON.stringify({ ...email, delivery }), row.receipt, row.entry);
+        continue;
       }
       const current = JSON.parse(load.get(row.order_id).payload);
       const entry = current.testEmailOutbox?.[email.key];
@@ -1040,8 +1053,10 @@ async function receiveStripeTestWebhook(request, response) {
   const event = signedStripeEvent(raw, request.headers['stripe-signature'], stripeTestSecret);
   if (!event || event.livemode !== false) return json(response, 400, { error: 'Evento de prueba no autorizado.' });
   const session = event.data?.object;
-  if (!['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(event.type) ||
-      session?.payment_status !== 'paid') return json(response, 200, { received: true });
+  const pendingSpei = event.type === 'checkout.session.completed' && session?.payment_status === 'unpaid' &&
+    session.payment_method_types?.includes('customer_balance');
+  if (!pendingSpei && (!['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(event.type) ||
+      session?.payment_status !== 'paid')) return json(response, 200, { received: true });
   const pending = typeof session.client_reference_id === 'string' &&
     db.prepare('SELECT * FROM stripe_test_checkouts WHERE receipt = ?').get(session.client_reference_id);
   if (!pending) return json(response, 200, { received: true });
@@ -1050,6 +1065,17 @@ async function receiveStripeTestWebhook(request, response) {
       typeof session.payment_intent !== 'string' || !session.payment_intent.startsWith('pi_') ||
       !Number.isSafeInteger(event.created) || !Number.isFinite(new Date(event.created * 1000).getTime())) {
     return json(response, 409, { error: 'El pago no coincide con el pedido.' });
+  }
+  if (pendingSpei) {
+    const notice = { ...JSON.parse(pending.payload), testEmailOutbox: {} };
+    queueTestEmail(notice, 'spei-pending', 'spei-pending', 'Recibimos tu pedido. Tu transferencia está pendiente');
+    const email = notice.testEmailOutbox['spei-pending'];
+    email.checkoutReceipt = pending.receipt;
+    email.checkoutReference = 'SPEI-' + createHash('sha256').update(pending.receipt).digest('hex').slice(0, 10).toUpperCase();
+    email.checkoutTotalCents = pending.base_cents + pending.tax_cents;
+    db.prepare('UPDATE stripe_test_checkouts SET pending_notice = ? WHERE receipt = ? AND pending_notice IS NULL AND order_id IS NULL')
+      .run(JSON.stringify(email), pending.receipt);
+    return json(response, 200, { received: true });
   }
   if (!pending.order_id) {
     db.exec('BEGIN IMMEDIATE');

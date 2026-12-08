@@ -39,6 +39,11 @@ function refundMessage(refund) {
 }
 
 async function sendTestEmail(config, folio, email, transport = fetch) {
+  const pendingSpei = email.template === 'spei-pending';
+  const checkoutLink = pendingSpei && config.previewOrigin?.protocol === 'https:'
+    ? new URL('/pago-stripe.html?' + new URLSearchParams({ pedido: email.checkoutReceipt }), config.previewOrigin) : null;
+  const checkoutTotal = pendingSpei
+    ? new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(email.checkoutTotalCents / 100) + ' MXN' : null;
   const preview = config.previewOrigin && ['http:', 'https:'].includes(config.previewOrigin.protocol)
     ? new URL('/correo-' + email.template + '.html?' + new URLSearchParams({ folio, ...email.params }), config.previewOrigin) : null;
   const entry = (anchor = '', options = {}) => config.previewOrigin?.protocol === 'https:' && email.projectAccess
@@ -55,7 +60,9 @@ async function sendTestEmail(config, folio, email, transport = fetch) {
       .format(new Date(email.projectAccessUntil)) : null;
   const text = [
     'Aviso de prueba de Tu Landing.',
-    'Folio ' + folio + ' · ' + email.subject + '.',
+    pendingSpei ? 'Recibimos tu pedido por ' + checkoutTotal + '. El pago por transferencia SPEI está pendiente. Referencia del pedido: ' + email.checkoutReference + '.' : 'Folio ' + folio + ' · ' + email.subject + '.',
+    pendingSpei ? 'Cuando Stripe confirme el abono completo, te enviaremos otro correo con tu folio y acceso a Mi proyecto. En ese momento empieza el plazo de tu primera propuesta.' : null,
+    checkoutLink ? 'Consulta el estado y las instrucciones SPEI: ' + checkoutLink.href : null,
     email.paymentStartNote || null,
     email.refund ? refundMessage(email.refund) : null,
     email.shopifyScopeNote ? 'Alcance de tu tienda: ' + email.shopifyScopeNote : null,
@@ -67,7 +74,7 @@ async function sendTestEmail(config, folio, email, transport = fetch) {
     guide ? 'Descarga la guía de tu pedido (PDF): ' + guide.href : null,
     guide ? 'Consulta la guía general: ' + new URL('/guia-contenido-entrega.html', project).href : null,
     project ? 'Abre Mi proyecto: ' + project.href : null,
-    !project && (preview ? 'Consulta el detalle desde el panel de prueba: ' + preview.href : 'Consulta el detalle en la bandeja de prueba del administrador.'),
+    !pendingSpei && !project && (preview ? 'Consulta el detalle desde el panel de prueba: ' + preview.href : 'Consulta el detalle en la bandeja de prueba del administrador.'),
   ].filter(Boolean).join('\n\n');
   const response = await transport('https://api.resend.com/emails', {
     method: 'POST',
@@ -76,7 +83,7 @@ async function sendTestEmail(config, folio, email, transport = fetch) {
       'Content-Type': 'application/json',
       'Idempotency-Key': 'tulanding-test/' + email.delivery.id,
     },
-    body: JSON.stringify({ from: config.from, to: [email.delivery.to], subject: '[Prueba Tu Landing] ' + folio + ' · ' + email.subject, text }),
+    body: JSON.stringify({ from: config.from, to: [email.delivery.to], subject: '[Prueba Tu Landing] ' + (folio ? folio + ' · ' : '') + email.subject, text }),
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
