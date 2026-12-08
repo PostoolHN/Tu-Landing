@@ -226,8 +226,8 @@
           <label class="field">URL donde probaste el formulario<input name="url" type="url" required placeholder="https://minegocio.mx"></label>
           <label class="field">Tipo de solicitud<select name="type" required><option value="">Elige una opción</option><option>Contacto</option><option>Cotización</option><option>Cita</option></select></label>
           <label class="field">Correo que recibió la prueba<input name="email" type="email" maxlength="200" required></label>
-          <label><input name="received" type="checkbox" required> El cliente confirmó que recibió el correo de prueba</label>
-          <button>Registrar recepción del correo</button>
+          <label><input name="received" type="checkbox" required> Envié la solicitud de prueba desde la URL indicada</label>
+          <button>Solicitar confirmación en Mi proyecto</button>
         </form>
         <p id="publication-form-result" class="help" role="status"></p>
       </section>
@@ -274,6 +274,19 @@
       <button>Guardar forma de entrega</button>
       <p id="delivery-route-feedback" class="help" role="status" tabindex="-1"></p>
     </form>
+    <section id="client-form-destination" hidden>
+      <h3>Correo para tu formulario</h3>
+      <p id="client-form-destination-guidance" class="help"></p>
+      <form id="client-form-email">
+        <label class="field">Correo donde quieres recibir las solicitudes<input name="email" type="email" maxlength="200" required></label>
+        <button>Guardar correo del formulario</button>
+      </form>
+      <p id="client-form-test-status" class="help" role="status"></p>
+      <div id="client-form-test-actions" hidden>
+        <button id="client-form-received" type="button">Sí, recibí el correo de prueba</button>
+        <button id="client-form-missing" type="button" class="secondary">No lo recibí</button>
+      </div>
+    </section>
     <form id="publication-domain" hidden>
       <label class="field">Dominio donde quieres publicar<input name="domain" required maxlength="253" placeholder="minegocio.mx"></label>
       <button>Guardar dominio</button>

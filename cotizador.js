@@ -213,13 +213,18 @@ function renderContactFields() {
     const label = question.querySelector(`[data-contact="${key}"]`);
     const input = label.querySelector('input');
     label.hidden = !contactFieldEnabled(key, index);
-    input.disabled = label.hidden;
-    input.required = !label.hidden;
+    const defer = key === 'formEmail' && question.querySelector('[name=deferFormEmail]').checked;
+    input.disabled = label.hidden || defer;
+    input.required = !input.disabled;
   });
   const map = question.querySelector('[data-contact-map]');
   map.hidden = state.details.includeMap !== 'Sí';
   for (const input of map.querySelectorAll('input')) input.disabled = map.hidden;
   map.querySelector('[name=mapAddress]').required = !map.hidden;
+}
+
+function contactFieldValue(key) {
+  return key === 'formEmail' && state.details.deferFormEmail ? '' : state.details[key];
 }
 
 function contactMapDetails() {
@@ -280,7 +285,7 @@ function summary() {
     ['Objetivo y contacto', [['Objetivo', [presentationGoal, goals.find(([value]) => value && value === state.goal)?.[1]].filter(Boolean).join(' · ')], ['Contacto incluido', 'Datos y enlaces al final de la landing'], ['Ubicación de la acción', actionLocation()],
       ...([appointmentGoal, quotationGoal].includes(state.goal) ? [['Cómo se recibe', 'Formulario con envío por correo. Tu negocio responde directamente.']] : []),
       ['Medios', state.channels.join(', ')],
-      ...channelFields.flatMap(([key, label], index) => contactFieldEnabled(key, index) ? [[label, state.details[key]]] : []),
+      ...channelFields.flatMap(([key, label], index) => contactFieldEnabled(key, index) ? [[label, contactFieldValue(key) || 'Lo indicaré después']] : []),
       ...contactMapDetails(),
       ...socialLinks().map((url, index) => ['Red social ' + (index + 1), url]),
       ...(state.details.publicDetails ? [['Otros datos públicos', state.details.publicDetails]] : [])]],
@@ -473,7 +478,7 @@ function render() {
           choice('channel', channel, state.channels.includes(channel), 'checkbox', ['contact', 'phone', 'mail', 'request'][index])).join('')}
       </div></fieldset>
       ${channelFields.map(([key, label, type]) =>
-        `<label class="field" data-contact="${key}">${key === 'formEmail' && state.goal === appointmentGoal ? 'Correo privado para recibir solicitudes de cita' : label}<input name="${key}" type="${type}" maxlength="200"></label>`).join('')}
+        `<div data-contact="${key}"><label class="field">${key === 'formEmail' && state.goal === appointmentGoal ? 'Correo privado para recibir solicitudes de cita' : key === 'formEmail' && state.goal === quotationGoal ? 'Correo privado para recibir solicitudes de cotización' : label}<input name="${key}" type="${type}" maxlength="200"></label>${key === 'formEmail' ? '<label class="choice"><input type="checkbox" name="deferFormEmail"> Lo indicaré después</label><p class="help">Puedes guardar un correo en Mi proyecto. Si eliges publicación asistida, lo necesitaremos para comprobar que recibes las solicitudes antes de confirmar la publicación.</p>' : ''}</div>`).join('')}
       <label class="field">Redes sociales (opcional)
         <small>Escribe un enlace por línea. Incluye el enlace completo de cada perfil que quieras publicar.</small>
         <textarea name="socialLinks" rows="3" maxlength="1800" placeholder="https://www.instagram.com/tumarca/"></textarea>
@@ -507,7 +512,7 @@ function render() {
           </label>`).join('')}
         <label class="field">¿Qué datos se pedirán y para qué se usarán? (Opcional por ahora)<textarea name="privacyUsage" rows="2" maxlength="1600" placeholder="Por ejemplo, nombre y teléfono para confirmar una cita."></textarea></label>
       </fieldset>`;
-    for (const input of question.querySelectorAll('[data-contact] input, [name=publicDetails], [name=socialLinks], [name=includeMap], [data-contact-map] input, #privacy-materials select, [name=privacyUsage]')) {
+    for (const input of question.querySelectorAll('[data-contact] input:not([type=checkbox]), [name=publicDetails], [name=socialLinks], [name=includeMap], [data-contact-map] input, #privacy-materials select, [name=privacyUsage]')) {
       input.value = state.details[input.name] || '';
     }
     for (const { key } of privacyDocuments) {
@@ -515,6 +520,7 @@ function render() {
       for (const file of state.files[key] || []) transfer.items.add(file);
       question.querySelector('[name="' + key + 'File"]').files = transfer.files;
     }
+    question.querySelector('[name=deferFormEmail]').checked = Boolean(state.details.deferFormEmail);
     renderContactFields();
     renderPrivacyFields();
     validateSocialLinks(question.querySelector('[name=socialLinks]'));
@@ -617,6 +623,7 @@ form.addEventListener('input', event => {
     updateQuote();
   }
   if (step === 2) {
+    if (name === 'deferFormEmail') state.details.deferFormEmail = checked;
     if (event.target.type === 'file') state.files[name.slice(0, -4)] = [...event.target.files];
     else if (event.target.matches('input:not([type=checkbox]), textarea, select')) state.details[name] = value.trim();
     if (name === 'socialLinks') validateSocialLinks(event.target);
@@ -757,7 +764,9 @@ const landingPaymentOrder = () => ({
     ['Estilo', state.details.style], ['Tipografía preferida', state.details.typography], ['Idea general', state.details.materials],
     ['Página de referencia', state.details.referencia],
     ...brandQuestions.map(([name, label]) => [label, [state.details[name], state.details[name + '-detalle']].filter(Boolean).join(' · ')]),
-    ...channelFields.flatMap(([name, label], index) => contactFieldEnabled(name, index) ? [[label, state.details[name]]] : []),
+    ...channelFields.flatMap(([name, label], index) => contactFieldEnabled(name, index) ? [[label, contactFieldValue(name)]] : []),
+    ...(contactFieldEnabled('formEmail', channels.indexOf('Formulario con envío por correo'))
+      ? [['Correo del formulario', state.details.deferFormEmail ? 'Lo indicaré después' : 'Indicado al cotizar']] : []),
     ...contactMapDetails(),
     ...socialLinks().map((url, index) => ['Red social ' + (index + 1), url]),
     ['Otros datos públicos', state.details.publicDetails],

@@ -17,6 +17,7 @@ if (!adminView) {
     byId('publication-link-row'), byId('delivery-downloads'), byId('final-delivery-downloads'), byId('project-access-deadline'));
   byId('client-original-materials').append(byId('files'));
   byId('client-delivery').before(byId('client-review-actions'));
+  byId('client-delivery').before(byId('client-form-destination'));
   byId('client-original-materials').before(byId('delivery-support'));
   byId('client-session-footer').before(byId('delivery-content-guide-row'));
   byId('client-session-footer').prepend(byId('refresh'));
@@ -225,6 +226,23 @@ function render(data) {
   const domainForm = byId('publication-domain');
   domainForm.hidden = adminView || delivered || !approved || data.route !== 'assisted';
   domainForm.elements.domain.value = data.publicationDomain || '';
+  const destination = byId('client-form-destination');
+  destination.hidden = adminView || data.cancelled || !data.publicationForm || delivered;
+  if (!destination.hidden) {
+    const emailForm = byId('client-form-email');
+    const test = data.publicationFormPendingTest;
+    const waitingForReply = Boolean(test && !test.response);
+    if (!editedForms.has(emailForm)) emailForm.elements.email.value = data.publicationForm.email;
+    byId('client-form-destination-guidance').textContent = 'Usaremos este correo para las solicitudes de ' +
+      data.publicationForm.type.toLowerCase() +
+      '. Si elegiste publicación asistida, lo necesitaremos para verificar el formulario en el dominio final antes de confirmar la entrega.';
+    byId('client-form-test-actions').hidden = !waitingForReply;
+    byId('client-form-test-status').textContent = waitingForReply
+      ? 'Enviamos una solicitud de prueba. Busca el mensaje en ' + data.publicationForm.email + ' y confirma si te llegó.'
+      : test?.response === 'received' ? 'Recepción confirmada. Tu Landing puede continuar con la entrega.'
+        : test?.response === 'missing' ? 'Registramos que el correo no llegó. Revisaremos el envío.'
+          : data.publicationForm.email ? 'Correo guardado para tu formulario.' : 'Pendiente de indicar.';
+  }
   byId('publication-link-row').hidden = !delivered || !data.publicationUrl;
   if (delivered && data.publicationUrl) byId('publication-link').href = data.publicationUrl;
   byId('approve').hidden = adminView || !data.canApprove;
@@ -286,11 +304,11 @@ function render(data) {
   }[quote.get('Objetivo')];
   const pendingPrivacy = data.privacyNoticePending;
   const privacyNote = byId('work-contact-privacy');
-  privacyNote.hidden = !requestType && !pendingPrivacy;
+  privacyNote.hidden = !requestType && !data.publicationForm && !pendingPrivacy;
   privacyNote.textContent = [
-    ...(requestType ? ['Incluye un formulario para recibir ' + requestType + ' por correo.' +
-      (quote.get('Correo privado donde recibirás los mensajes del formulario') ?
-        ' Destino: ' + quote.get('Correo privado donde recibirás los mensajes del formulario') + '.' : '')] : []),
+    ...(data.publicationForm ? ['Formulario de ' + data.publicationForm.type.toLowerCase() + ' · ' +
+      (data.publicationForm.email ? 'Correo de destino: ' + data.publicationForm.email : 'El cliente debe guardar el correo en Mi proyecto.')] :
+      requestType ? ['Incluye un formulario para recibir ' + requestType + ' por correo.'] : []),
     ...(pendingPrivacy ? ['El aviso de privacidad queda a cargo del cliente. Entrega las funciones acordadas listas para usar e incluye la guía para enlazar el aviso antes de recopilar datos.'] : []),
   ].join(' ');
   byId('saved-draft-version').hidden = !data.draft;
@@ -396,18 +414,23 @@ function render(data) {
     (!data.publicationForm || (check.type === data.publicationForm.type &&
       (!data.publicationForm.email || check.email.toLowerCase() === data.publicationForm.email.toLowerCase())));
   const checkForm = byId('publication-form-test');
+  const missingEmail = Boolean(data.publicationForm && !data.publicationForm.email);
   byId('publication-form-check').hidden = !assisted && !(data.stage === 'delivered' && check);
   checkForm.hidden = !assisted;
+  checkForm.querySelector('button').disabled = missingEmail || Boolean(data.publicationFormTest && !data.publicationFormTest.response);
   if (assisted && !editedForms.has(checkForm)) {
     checkForm.elements.type.value = data.publicationForm?.type || check?.type || '';
     checkForm.elements.email.value = data.publicationForm?.email || check?.email || '';
   }
   byId('publication-form-result').textContent = currentCheck
     ? 'Recepción confirmada · ' + check.type + ' · ' + check.email + ' · ' + new Date(check.receivedAt).toLocaleString('es-MX', { timeZone: 'America/Mexico_City' }) + ' · ' + check.url
-    : data.publicationForm || check ? 'Recepción pendiente en el dominio final.' : 'Registra esta prueba si el proyecto acordó un formulario.';
+    : missingEmail ? 'El cliente aún debe guardar el correo del formulario en Mi proyecto.'
+      : data.publicationFormTest?.response === 'missing' ? 'El cliente indicó que no recibió la prueba. Revisa el envío y registra una nueva prueba.'
+        : data.publicationFormTest ? 'La prueba se envió a ' + data.publicationFormTest.email + '. Esperando confirmación en Mi proyecto.'
+          : data.publicationForm || check ? 'Recepción pendiente en el dominio final.' : 'Registra esta prueba si el proyecto acordó un formulario.';
   const handoff = byId('assisted-handoff');
   if (assisted && currentCheck && !handoff.elements.url.value) handoff.elements.url.value = check.url;
-  handoff.querySelector('button').disabled = !data.deliveryQuality || Boolean((data.publicationForm || check) && !currentCheck);
+  handoff.querySelector('button').disabled = !data.deliveryQuality || Boolean((data.publicationForm || check || data.publicationFormTest) && !currentCheck);
   byId('zip-handoff').hidden = data.stage !== 'approved' || data.route !== 'self';
   handoff.hidden = !assisted;
   byId('back-to-order').href = '/admin.html?' + new URLSearchParams({ folio: data.folio }) + '#paid-order';
@@ -917,12 +940,23 @@ byId('publication-form-test').addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.currentTarget;
   const { url, type, email, received } = form.elements;
-  if (await perform(() => ({ action: 'record-publication-form', version: workflow.published,
-    url: url.value, type: type.value, email: email.value, received: received.checked }), 'Recepción del correo registrada.')) {
+  if (await perform(() => ({ action: 'request-publication-form-test', version: workflow.published,
+    url: url.value, type: type.value, email: email.value, received: received.checked }), 'La confirmación ya aparece en Mi proyecto.')) {
     received.checked = false;
     editedForms.delete(form);
   }
 });
+byId('client-form-email').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (await perform(() => ({ action: 'set-publication-form-email', email: form.elements.email.value }),
+    'Correo del formulario guardado.')) editedForms.delete(form);
+});
+for (const [button, received] of [['client-form-received', true], ['client-form-missing', false]]) {
+  byId(button).onclick = () => perform(() => ({ action: 'respond-publication-form-test',
+    testId: workflow.publicationFormPendingTest.id, received }),
+  received ? 'Recepción confirmada.' : 'Avisamos a Tu Landing que no recibiste la prueba.');
+}
 bindForm('assisted-handoff', form => ({ action: 'confirm-publication', version: workflow.published,
   url: form.elements.url.value, verified: form.elements.verified.checked }), 'Publicación y entrega confirmadas.');
 byId('project-session-close').onclick = async () => {

@@ -14,6 +14,11 @@ Busca Administrar DNS, Registros DNS o Editor de zona. Ejemplos: Namecheap → D
 5. Si tu dominio todavía no apunta al sitio, sigue las instrucciones DNS de tu alojamiento. Usa los registros que te indique el proveedor y conserva los del correo.
 6. Activa o verifica HTTPS. Abre el dominio en celular y computadora. Envía una solicitud ficticia desde cada formulario y comprueba que llegue al buzón indicado antes de compartir la página.
 
+Si dejaste pendiente el correo del formulario:
+- Elige un buzón activo. En el servicio que recibe los envíos, abre Destinatario o Notificaciones, guarda el correo y verifica el buzón si se solicita.
+- Si falta conectar el formulario, consulta las instrucciones del alojamiento o del servicio de formularios. Cuando corresponda, aplica la dirección de envío indicada en los archivos de la landing y vuelve a publicarlos. Guarda las claves solo en el panel del proveedor.
+- Envía una prueba desde el dominio final y confirma que llegue a tu bandeja. Si necesitas ayuda, escribe al equipo con tu folio.
+
 Guarda este ZIP para actualizar la landing. Antes de publicar cambios, respalda la versión anterior.
 Si tienes documentos pendientes, consulta en Mi proyecto la fecha de cierre de tus siete días hábiles de soporte.
 

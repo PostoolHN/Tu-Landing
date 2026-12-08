@@ -496,8 +496,8 @@ function workflowView(row, admin, uploadTicket = '') {
     shopifyIntegrationRequest: record.shopifyIntegrationRequest,
     sectionCopy: record.sectionCopy,
     deliveryQuality: deliveryQualityCurrent(record),
-    publicationForm: publicationForm(record),
     publicationFormCheck: record.publicationFormCheck,
+    publicationFormTest: record.publicationFormTest,
     deadlineNotices: Object.values(record.deadlineNotices || {}),
     testEmails: Object.values(record.testEmailOutbox || {}),
     testMailTo: testMail?.to,
@@ -506,7 +506,11 @@ function workflowView(row, admin, uploadTicket = '') {
     reviewIssue: record.reviewIssue, cancellation: record.cancellation }
     : {};
   return { folio, client, plan, stage, route, approvedAt, deliveredAt, projectAccessUntil: record.projectAccessUntil,
-    publicationDomain, publicationUrl, published: published?.number, shopifyScopeNote: record.shopifyScopeNote,
+    publicationDomain, publicationUrl, publicationForm: publicationForm(record),
+    publicationFormPendingTest: record.publicationFormTest ? {
+      id: record.publicationFormTest.id, response: record.publicationFormTest.response,
+    } : undefined,
+    published: published?.number, shopifyScopeNote: record.shopifyScopeNote,
     cancelled: Boolean(record.cancellation?.approvedAt), privacyNoticePending: privacyNoticePending(record),
     ...(record.cancellation?.rejectedAt && { cancellationStatus: 'Solicitud rechazada · El proyecto sigue activo' }),
     ...(record.cancellation?.approvedAt && { cancellationStatus: record.cancellation.refundedAt ? 'Cancelado y reembolsado' :
@@ -533,10 +537,14 @@ function publicationForm(record) {
   const quote = new Map(record.quoteDetails || []);
   const types = new Map([['Agendar citas', 'Cita'], ['Recibir solicitudes de cita', 'Cita'],
     ['Recibir solicitudes de cotización', 'Cotización']]);
-  const email = quote.get('Correo privado donde recibirás los mensajes del formulario') || '';
-  const type = types.get(quote.get('Objetivo')) ||
-    ((email || quote.get('Medios de contacto')?.includes('Formulario con envío por correo')) ? 'Contacto' : '');
-  return type ? { type, email } : null;
+  const email = record.publicationFormEmail || quote.get('Correo privado donde recibirás los mensajes del formulario') || '';
+  const type = types.get(quote.get('Objetivo')) || record.publicationFormTest?.type ||
+    ((email || quote.has('Correo del formulario') || quote.get('Medios de contacto')?.includes('Formulario con envío por correo')) ? 'Contacto' : '');
+  return type ? { type, email: email || record.publicationFormTest?.email || '' } : null;
+}
+
+function validPublicationEmail(email) {
+  return email.length <= 200 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email);
 }
 
 function finalPublicationUrl(record, value, reject) {
@@ -618,6 +626,8 @@ function setLandingDeliveryRoute(record, route) {
   if (record.route !== route) {
     delete record.publicationDomain;
     delete record.deliveryQuality;
+    delete record.publicationFormTest;
+    delete record.publicationFormCheck;
   }
   record.route = route;
 }
@@ -981,19 +991,50 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     if (domain.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) {
       reject('Escribe un dominio válido, por ejemplo minegocio.mx.', 400);
     }
+    if (record.publicationDomain !== domain) {
+      delete record.publicationFormTest;
+      delete record.publicationFormCheck;
+    }
     record.publicationDomain = domain;
-  } else if (admin && input.action === 'record-publication-form') {
+  } else if (!admin && input.action === 'set-publication-form-email') {
+    const expected = publicationForm(record);
+    if (!expected || !['new', 'review', 'approved'].includes(record.stage)) reject('Este pedido no admite cambios al correo del formulario.');
+    const email = typeof input.email === 'string' ? input.email.trim() : '';
+    if (!validPublicationEmail(email)) reject('Escribe un correo válido para tu formulario.', 400);
+    if (email.toLowerCase() !== expected.email.toLowerCase()) {
+      record.publicationFormEmail = email;
+      delete record.publicationFormTest;
+      delete record.publicationFormCheck;
+    }
+  } else if (!admin && input.action === 'respond-publication-form-test') {
+    const test = record.publicationFormTest;
+    if (record.stage !== 'approved' || record.route !== 'assisted' || !test || test.response ||
+        test.id !== input.testId || test.version !== record.published?.number) reject('Esta prueba ya no está pendiente de respuesta.');
+    if (typeof input.received !== 'boolean') reject('Indica si recibiste el correo de prueba.', 400);
+    test.response = input.received ? 'received' : 'missing';
+    test.respondedAt = new Date().toISOString();
+    if (input.received) {
+      record.publicationFormCheck = { version: test.version, url: test.url, type: test.type, email: test.email,
+        receivedAt: test.respondedAt, confirmedBy: 'client' };
+    }
+  } else if (admin && ['record-publication-form', 'request-publication-form-test'].includes(input.action)) {
     if (record.stage !== 'approved' || record.route !== 'assisted' || !record.publicationDomain ||
         record.published?.number !== input.version) reject('La prueba requiere una versión aprobada y un dominio registrado.');
     const expected = publicationForm(record);
     const email = typeof input.email === 'string' ? input.email.trim() : '';
     if (!['Contacto', 'Cotización', 'Cita'].includes(input.type) || (expected && expected.type !== input.type) ||
-        email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-        (expected?.email && expected.email.toLowerCase() !== email.toLowerCase()) || input.received !== true) {
-      reject('Comprueba el tipo de formulario y su correo de destino, y confirma que el cliente recibió la prueba.', 400);
+        !validPublicationEmail(email) ||
+        (expected && expected.email.toLowerCase() !== email.toLowerCase()) || input.received !== true) {
+      reject('Comprueba el tipo y el correo del formulario. Si falta el correo, pídele al cliente que lo guarde en Mi proyecto.', 400);
     }
-    record.publicationFormCheck = { version: input.version, url: finalPublicationUrl(record, input.url, reject),
-      type: input.type, email, receivedAt: new Date().toISOString() };
+    const proof = { version: input.version, url: finalPublicationUrl(record, input.url, reject), type: input.type, email };
+    if (input.action === 'request-publication-form-test') {
+      delete record.publicationFormCheck;
+      record.publicationFormTest = { ...proof, id: randomBytes(16).toString('hex'), sentAt: new Date().toISOString() };
+    } else {
+      delete record.publicationFormTest;
+      record.publicationFormCheck = { ...proof, receivedAt: new Date().toISOString() };
+    }
   } else if (admin && input.action === 'confirm-publication') {
     if (record.stage !== 'approved' || record.route !== 'assisted' || !record.publicationDomain
         || record.published?.number !== input.version || input.verified !== true) {
@@ -1002,7 +1043,7 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     const url = finalPublicationUrl(record, input.url, reject);
     const expected = publicationForm(record);
     const check = record.publicationFormCheck;
-    if ((expected || check) && (!check || check.version !== input.version || check.url !== url ||
+    if ((expected || check || record.publicationFormTest) && (!check || check.version !== input.version || check.url !== url ||
         (expected && (check.type !== expected.type || (expected.email && check.email.toLowerCase() !== expected.email.toLowerCase()))))) {
       reject('Registra la recepción de la prueba del formulario en esta URL antes de confirmar la publicación.');
     }
@@ -1286,7 +1327,8 @@ const server = createServer(async (request, response) => {
       const { row, created } = createOrder({
         paymentKey, client: 'Estudio Brújula QA', email: 'brujula@example.com', plan: 'Esencial',
         quoteDetails: [['Origen', 'Cotización de ejemplo · Pago simulado desde el administrador'], ['Secciones', '3'],
-          ['Secciones elegidas', 'Portada · Servicios · Proyectos'], ['Objetivo', 'Presentar los servicios y recibir consultas por correo'],
+          ['Secciones elegidas', 'Portada · Servicios · Proyectos'], ['Objetivo', 'Agendar citas'],
+          ['Correo del formulario', 'Lo indicaré después'],
           ['Giro', 'Diseño y producción de cerámica'], ['Público', 'Marcas, comercios y personas que buscan piezas de cerámica a medida'],
           ['Estilo', 'Minimalista'], ['Dominio actual', 'estudio-brujula.example'], ['Color principal', '#4637F0'],
           ['Medios de contacto', 'Enlace al correo'], ['Correo que quieres publicar', 'brujula@example.com'],
