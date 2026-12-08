@@ -458,9 +458,16 @@ async function renderServerEmailPreview(type) {
   subject.hidden = true;
   try {
     const query = new URLSearchParams({ folio: demoFolio });
+    const deliveryPreview = type === 'entrega' && new URLSearchParams(location.search).get('vistaEntrega') === 'vencimiento';
+    if (deliveryPreview) query.set('vistaEntrega', 'vencimiento');
     const project = await localOrderRequest('/api/admin/workflow?' + query);
     if (project.folio !== demoFolio || !project.access) throw new Error('Pedido no disponible.');
-    const entryLink = (anchor = '', options = {}) => projectEntryLink(project.access, { ...(anchor ? { anchor } : {}), ...options });
+    const entryLink = (anchor = '', options = {}) => {
+      if (deliveryPreview && anchor === 'descarga-zip') return '/api/admin/workflow/zip?' + query;
+      if (deliveryPreview && anchor === 'descarga-guia') return '/api/admin/workflow/guide.pdf?' + query;
+      if (deliveryPreview) return '/seguimiento-local?' + query + (anchor ? '#' + anchor : '');
+      return projectEntryLink(project.access, { ...(anchor ? { anchor } : {}), ...options });
+    };
     const projectUrl = entryLink();
     const action = card.querySelector('.preview-action');
     const review = ['propuesta', 'final', 'correccion', 'recordatorio'].includes(type);
@@ -613,6 +620,9 @@ async function renderServerEmailPreview(type) {
         : project.publicationUrl ? 'Confirmamos la publicación y entrega de tu landing.'
           : 'Ya puedes descargar el ZIP y la guía de publicación desde Mi proyecto.';
       set('#delivery-summary', summary);
+      const setup = card.querySelector('#delivery-setup-notice');
+      setup.textContent = project.deliverySetupNotice || '';
+      setup.hidden = !project.deliverySetupNotice;
       if (project.projectAccessUntil) {
         const accessDeadline = card.querySelector('#delivery-project-access');
         accessDeadline.querySelector('strong').textContent = workflowDate(project.projectAccessUntil);
@@ -630,7 +640,7 @@ async function renderServerEmailPreview(type) {
       guide.querySelector('a').href = entryLink('descarga-guia');
       guide.hidden = false;
       card.querySelector('#delivery-shopify-guide').hidden = project.route !== 'shopify';
-      card.querySelector('#delivery-support-upload').hidden = !project.supportOpen;
+      card.querySelector('#delivery-support-upload').hidden = !project.supportOpen || deliveryPreview;
       if (project.supportOpen) card.querySelector('#delivery-support-upload').href = entryLink('delivery-support');
       if (project.supportUntil) {
         const deadline = card.querySelector('#delivery-support-deadline');
@@ -690,6 +700,7 @@ async function renderServerEmailPreview(type) {
       if (action) action.after(row);
       else card.querySelector('.email-signoff').before(row);
     }
+    if (deliveryPreview) subject.querySelector('strong').append(' · Vista previa sin envío');
     subject.hidden = false;
     card.hidden = false;
   } catch {

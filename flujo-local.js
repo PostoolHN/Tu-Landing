@@ -1,13 +1,21 @@
-const adminView = location.pathname === '/seguimiento-local';
 const params = new URLSearchParams(location.search);
+const deliveryPreview = location.pathname === '/seguimiento-local' && params.get('vistaEntrega') === 'vencimiento';
+const adminView = location.pathname === '/seguimiento-local' && !deliveryPreview;
 const query = new URLSearchParams({ folio: params.get('folio') || '' });
+if (deliveryPreview) query.set('vistaEntrega', 'vencimiento');
 if (!adminView && params.has('carga')) query.set('carga', params.get('carga'));
-const endpoint = adminView ? '/api/admin/workflow' : '/api/project/workflow';
+const endpoint = adminView || deliveryPreview ? '/api/admin/workflow' : '/api/project/workflow';
 const byId = id => document.getElementById(id);
 const statusLine = byId('status');
 const confirmDialog = byId('workflow-confirm');
-byId('project-access-back').hidden = adminView;
-byId('admin-panel-back').hidden = !adminView;
+byId('project-access-back').hidden = adminView || deliveryPreview;
+byId('admin-panel-back').hidden = !adminView && !deliveryPreview;
+if (deliveryPreview) {
+  const note = document.createElement('p');
+  note.className = 'form-guidance';
+  note.textContent = 'Vista previa de vencimiento · El pedido y los correos siguen sin cambios.';
+  statusLine.after(note);
+}
 document.body.classList.toggle('admin-workspace-page', adminView);
 if (!adminView) {
   document.body.classList.add('client-workspace-page');
@@ -100,7 +108,7 @@ function showProjectRecovery(status, folio = '') {
 
 async function openClientWorkspace() {
   const entry = new URLSearchParams(location.hash.slice(1));
-  if (entry.has('access')) {
+  if (!deliveryPreview && entry.has('access')) {
     history.replaceState(null, '', location.pathname + location.search);
     try {
       const { url } = await localOrderRequest('/api/project/session', { access: entry.get('access'), carga: entry.get('carga') });
@@ -134,7 +142,7 @@ function render(data) {
   byId('heading').textContent = adminView ? 'Ventana de trabajo' : 'Mi proyecto';
   byId('order').textContent = data.folio + ' · ' + data.client + ' · ' + data.plan;
   byId('workflow').hidden = false;
-  byId('project-session-close').hidden = adminView;
+  byId('project-session-close').hidden = adminView || deliveryPreview;
   if (!adminView) byId('project-access-back').hidden = true;
   const delivered = data.stage === 'delivered';
   const approved = delivered || data.stage === 'approved';
@@ -183,6 +191,9 @@ function render(data) {
   deliveryForm.hidden = adminView || data.cancelled || (!approved && !data.published) || delivered || data.plan === 'Shopify Inicial';
   if (!adminView) renderClientOrder(data, approved, delivered, awaitingMaterials);
   byId('delivery-downloads').hidden = adminView || !delivered || data.route !== 'self';
+  const deliverySetupNotice = byId('delivery-setup-notice');
+  deliverySetupNotice.hidden = !data.deliverySetupNotice;
+  deliverySetupNotice.textContent = data.deliverySetupNotice || '';
   if (!adminView && delivered && data.route === 'self') {
     byId('delivery-zip').href = workflowUrl('/zip');
   }
@@ -626,8 +637,8 @@ function renderShopify({ shopify, stage }) {
 
 function renderSupport(data) {
   byId('delivery-support').hidden = !data.supportUntil;
-  byId('support-upload-panel').hidden = adminView || !data.supportOpen;
-  byId('support-upload').hidden = adminView || !data.supportOpen;
+  byId('support-upload-panel').hidden = adminView || deliveryPreview || !data.supportOpen;
+  byId('support-upload').hidden = adminView || deliveryPreview || !data.supportOpen;
   if (!data.supportUntil) return;
   const deadline = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(data.supportUntil));
   byId('support-status').textContent = data.supportOpen ? 'Carga de contenido disponible hasta el ' + deadline
@@ -704,6 +715,7 @@ function renderSupport(data) {
 }
 
 async function perform(makePayload, success, quiet = false, feedback = statusLine) {
+  if (deliveryPreview && makePayload) return false;
   if (working || (quiet && backgroundRefresh)) return false;
   const controller = quiet ? new AbortController() : null;
   if (quiet) backgroundRefresh = controller;

@@ -481,6 +481,8 @@ function workflowView(row, admin, uploadTicket = '') {
   const { files, client, plan, stage, route, published, draft, adjustments, uploadOpen, approvedAt, deliveredAt, publicationDomain, publicationUrl, supportSubmissions = [] } = record;
   const { folio } = project(row);
   const supportUntil = record.supportUntil || (deliveredAt && supportDeadline(new Date(deliveredAt)));
+  const form = publicationForm(record);
+  const setupNotice = stage === 'delivered' && route === 'self' ? deliverySetupNotice(record, form) : '';
   const adjustmentsPending = Boolean(published && stage === 'review' &&
     adjustments?.some(item => item.version === published.number));
   const canApprove = Boolean(!record.cancellation?.approvedAt && published && stage === 'review' && !adjustmentsPending && !reviewIssueOpen(record));
@@ -506,7 +508,7 @@ function workflowView(row, admin, uploadTicket = '') {
     reviewIssue: record.reviewIssue, cancellation: record.cancellation }
     : {};
   return { folio, client, plan, stage, route, approvedAt, deliveredAt, projectAccessUntil: record.projectAccessUntil,
-    publicationDomain, publicationUrl, publicationForm: publicationForm(record),
+    publicationDomain, publicationUrl, publicationForm: form, deliverySetupNotice: setupNotice,
     publicationFormPendingTest: record.publicationFormTest ? {
       id: record.publicationFormTest.id, response: record.publicationFormTest.response,
     } : undefined,
@@ -588,9 +590,43 @@ function startDelivery(record, delivered = new Date()) {
     record.plan === 'Shopify Inicial' ? 'Entrega final de tu tienda Shopify' : 'Entrega final de tu landing',
     { at: record.deliveredAt });
   record.testEmailOutbox.delivery.projectAccessUntil = record.projectAccessUntil;
-  if (privacyNoticePending(record)) {
+  const setupNotice = record.route === 'self' ? deliverySetupNotice(record, publicationForm(record)) : '';
+  if (setupNotice) record.testEmailOutbox.delivery.message = setupNotice;
+  else if (privacyNoticePending(record)) {
     record.testEmailOutbox.delivery.message = 'Dejaste pendiente tu aviso de privacidad. Tu landing se entrega con las funciones acordadas habilitadas. Revisa tus legales y publica y enlaza tu aviso antes de usar el formulario o la agenda para recopilar datos. En la guía de entrega te explicamos cómo hacerlo.';
   }
+}
+
+function deliverySetupNotice(record, form) {
+  const missingPrivacy = privacyNoticePending(record);
+  if (!form || (form.email && !missingPrivacy)) return '';
+  const steps = [
+    ...(!form.email ? ['configura el correo de destino'] : []),
+    ...(missingPrivacy ? ['publica y enlaza tu aviso de privacidad'] : []),
+    'envía una solicitud de prueba desde tu dominio',
+  ];
+  return 'Tu landing se entregó por ZIP. Antes de recibir solicitudes, ' +
+    steps.slice(0, -1).join(', ') + ' y ' + steps.at(-1) + '. La guía te lleva paso a paso.';
+}
+
+function previewExpiredDelivery(row) {
+  const record = JSON.parse(row.payload);
+  const schedule = deliverySchedule(record);
+  if (!schedule || !record.published || !publicationForm(record) || record.cancellation?.approvedAt) return null;
+  const delivered = new Date(schedule.dueAt);
+  record.stage = 'delivered';
+  record.route = 'self';
+  record.deliveredAt = record.deliveryFallbackAt = delivered.toISOString();
+  record.supportUntil = supportDeadline(delivered);
+  record.projectAccessUntil = new Date(delivered.getTime() + 30 * 86400000).toISOString();
+  delete record.publicationUrl;
+  delete record.publicationFormTest;
+  delete record.publicationFormCheck;
+  delete record.publicationFormEmail;
+  record.quoteDetails = (record.quoteDetails || []).filter(([label]) =>
+    !['Correo privado donde recibirás los mensajes del formulario', 'Aviso de privacidad', 'Correo del formulario'].includes(label));
+  record.quoteDetails.push(['Correo del formulario', 'Lo indicaré después'], ['Aviso de privacidad', 'Después']);
+  return { ...row, payload: JSON.stringify(record) };
 }
 
 function reviewIssueOpen(record) {
@@ -1388,15 +1424,22 @@ const server = createServer(async (request, response) => {
       return json(response, 200, { folio, client, plan, total });
     }
     if (['/api/admin/workflow', '/api/project/workflow', '/api/admin/workflow/preview', '/api/project/workflow/preview',
-      '/api/admin/workflow/file', '/api/admin/workflow/delivery-file', '/api/admin/workflow/zip',
+      '/api/admin/workflow/file', '/api/admin/workflow/delivery-file', '/api/admin/workflow/zip', '/api/admin/workflow/guide.pdf',
       '/api/project/workflow/zip', '/api/project/workflow/guide',
       '/api/project/workflow/guide.pdf', '/api/project/workflow/delivery-file'].includes(route)) {
-      const row = lookupWorkflow(url, admin, request);
+      let row = lookupWorkflow(url, admin, request);
       if (!row || (!admin && clientAccessExpired(row))) {
         const recovery = !admin && request.method === 'GET' && !route.endsWith('/workflow') &&
           request.headers['sec-fetch-mode'] === 'navigate'
           ? '/proyecto-local?' + new URLSearchParams({ folio: url.searchParams.get('folio') || '' }) : '';
         return unavailableProject(response, row, recovery);
+      }
+      if (url.searchParams.has('vistaEntrega')) {
+        if (!admin || request.method !== 'GET' || url.searchParams.get('vistaEntrega') !== 'vencimiento') {
+          return json(response, 403, { error: 'Vista previa de solo lectura.' });
+        }
+        row = previewExpiredDelivery(row);
+        if (!row) return json(response, 409, { error: 'La simulación requiere una landing aprobada con formulario.' });
       }
       if (request.method === 'POST' && route.endsWith('/workflow')) {
         if (!request.headers['content-type']?.startsWith('application/json') ||
@@ -1425,7 +1468,7 @@ const server = createServer(async (request, response) => {
           'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         return response.end(Buffer.from(file.content, 'base64'));
       }
-      if (request.method === 'GET' && ['/api/admin/workflow/zip', '/api/project/workflow/zip',
+      if (request.method === 'GET' && ['/api/admin/workflow/zip', '/api/admin/workflow/guide.pdf', '/api/project/workflow/zip',
         '/api/project/workflow/guide', '/api/project/workflow/guide.pdf'].includes(route)) {
         const pdfOnly = route.endsWith('.pdf');
         const previewZip = admin && record.stage === 'approved' && record.plan !== 'Shopify Inicial';
