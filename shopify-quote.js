@@ -31,7 +31,7 @@ const shopCheckout = document.querySelector('#checkout-preview');
 const shopOptions = {
   categoria: { moda: 'Ropa y accesorios', optica: 'Óptica y armazones', belleza: 'Belleza y cuidado personal', hogar: 'Hogar y decoración', alimentos: 'Alimentos y bebidas', otra: 'Otra categoría' },
   variantes: { talla: 'Talla', color: 'Color', material: 'Material', medida: 'Medida o capacidad', modelo: 'Modelo o acabado' },
-  pagos: { tarjeta: 'Tarjeta', transferencia: 'Transferencia', paypal: 'PayPal', pendiente: 'Por definir' },
+  pagos: { tarjeta: 'Tarjeta', transferencia: 'Transferencia', paypal: 'PayPal' },
   envios: { nacional: 'Envío nacional', recoger: 'Recogida local', ambos: 'Envío nacional y recogida' },
   estilo: { minimalista: 'Minimalista', elegante: 'Elegante', moderno: 'Moderno', calido: 'Cálido', editorial: 'Editorial', sugerencia: 'Quiero una sugerencia' },
 };
@@ -84,7 +84,7 @@ for (const templateButton of document.querySelectorAll('[data-shop-template]')) 
   const templateStatus = document.getElementById(templateButton.getAttribute('aria-describedby'));
   templateButton.addEventListener('click', async () => {
     const general = templateButton.dataset.shopTemplate === 'general';
-    const optionNames = general ? ['Opción 1', 'Opción 2', 'Opción 3'] : selectedVariantNames();
+    const optionNames = general ? [] : selectedVariantNames();
     if (optionNames.some(name => !name)) {
       templateStatus.textContent = 'Escribe el nombre de cada variante que añadiste o quita la que no usarás.';
       extraVariants.querySelector('input:placeholder-shown')?.focus();
@@ -98,7 +98,7 @@ for (const templateButton of document.querySelectorAll('[data-shop-template]')) 
     templateButton.disabled = true;
     templateStatus.textContent = 'Preparando el Excel…';
     try {
-      const file = await makeShopifyTemplate(optionNames, general);
+      const file = await makeShopifyTemplate(optionNames);
       const url = URL.createObjectURL(file);
       const link = document.createElement('a');
       link.href = url;
@@ -119,18 +119,17 @@ const paymentChoices = [...form.querySelectorAll('[name=pagos]')];
 const operationMessage = document.querySelector('#shop-operation-error');
 const shippingSettings = document.querySelector('#shop-shipping-settings');
 const pickupSettings = document.querySelector('#shop-pickup-settings');
+const policyFiles = document.querySelector('#shop-policy-files');
 
-function updateOperationOptions(changed) {
-  if (changed?.name === 'pagos' && changed.checked) {
-    for (const option of paymentChoices) {
-      if ((changed.value === 'pendiente' && option !== changed) ||
-          (changed.value !== 'pendiente' && option.value === 'pendiente')) option.checked = false;
-    }
-  }
+function updateOperationOptions() {
   shippingSettings.disabled = shippingSettings.hidden = !['nacional', 'ambos'].includes(fields.envios.value);
   pickupSettings.disabled = pickupSettings.hidden = !['recoger', 'ambos'].includes(fields.envios.value);
   fields.tarifaFija.disabled = document.querySelector('#shop-flat-fee').hidden = fields.tipoTarifa.value !== 'flat';
   fields.tarifasZonas.disabled = document.querySelector('#shop-zone-fees').hidden = fields.tipoTarifa.value !== 'zones';
+}
+
+function updatePolicyFiles() {
+  fields.politicas.disabled = policyFiles.hidden = fields.entregaPoliticas.value !== 'adjunto';
 }
 
 function deliveryDetails() {
@@ -138,7 +137,8 @@ function deliveryDetails() {
   const feeType = fields.tipoTarifa.value;
   return [
     ...(['nacional', 'ambos'].includes(mode) ? [
-      ['Origen del envío', fields.origenEnvio.value.trim()],
+      ['Origen del envío', [fields.origenEnvio.value.trim(), fields.estadoEnvio.value.trim(),
+        fields.cpEnvio.value.trim()].filter(Boolean).join(' · ')],
       ['Zonas de entrega', fields.zonasEnvio.value.trim()],
       ['Tarifa de envío', feeType === 'free' ? 'Gratis' : feeType === 'flat'
         ? projectMoney.format(Number(fields.tarifaFija.value)) + ' MXN' : fields.tarifasZonas.value.trim()],
@@ -157,6 +157,9 @@ const shopifyDelivery = 'De 7 a 14 días hábiles a partir de la confirmación d
 const shopifyPricing = projectPricing(4999);
 const shopifyTotal = projectMoney.format(shopifyPricing.totalCents / 100);
 const catalogStatus = document.querySelector('#catalog-status');
+const productPhotoSection = document.querySelector('#shop-product-photos');
+const productPhotoList = document.querySelector('#shop-product-photo-list');
+const productPhotoFormats = /\.(jpe?g|png|webp)$/i;
 const csvDownload = document.querySelector('#download-shopify-csv');
 let catalog;
 let catalogRevision = 0;
@@ -179,22 +182,79 @@ function scopeReasons() {
 }
 
 function shopifyUploads() {
-  return [...form.querySelectorAll('input[type="file"]')].flatMap(input =>
-    [...input.files].map(file => ({
+  const otherFiles = [...form.querySelectorAll('input[type="file"]:not([data-product-photo])')].flatMap(input =>
+    [...(input === fields.politicas && input.disabled ? [] : input.files)].map(file => ({
       file, label: input.name === 'logo-detalle' ? 'Logo'
-        : input.name === 'catalogo' ? 'Excel de catálogo Shopify' : 'Material de la tienda',
+        : input.name === 'catalogo' ? 'Excel de catálogo Shopify'
+        : input.name === 'politicas' ? 'Aviso y políticas de la tienda' : 'Material de la tienda',
     })));
+  return [...otherFiles, ...(catalog?.content || []).flatMap((product, index) =>
+    productPhotos(index).map(({ file }) => ({ file, label: 'Fotos de producto · ' + product.title })))];
+}
+
+function productPhotos(index) {
+  const input = productPhotoList.querySelector('[data-product-photo="' + index + '"]');
+  return [...(input?.files || [])].filter(file => productPhotoFormats.test(file.name)).map((original, photoIndex) => {
+    const extension = original.name.match(productPhotoFormats)[0].toLowerCase();
+    const stem = original.name.slice(0, -extension.length).replace(/[\\/\x00-\x1f\x7f]/g, '-').slice(0, 100);
+    const storedName = 'producto-' + (index + 1) + '-foto-' + (photoIndex + 1) + '-' + stem + extension;
+    return { original, file: new File([original], storedName, { type: original.type }) };
+  });
+}
+
+function renderProductPhotos() {
+  productPhotoSection.hidden = !catalog;
+  productPhotoList.replaceChildren(...(catalog?.content || []).map((product, index) => {
+    const row = document.createElement('section');
+    row.className = 'form-guidance';
+    const title = document.createElement('h3');
+    title.textContent = product.title;
+    const label = document.createElement('label');
+    label.className = 'field';
+    label.textContent = 'Adjuntar fotos de ' + product.title;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.jpg,.jpeg,.png,.webp';
+    input.multiple = true;
+    input.dataset.productPhoto = index;
+    label.append(input);
+    const preview = document.createElement('div');
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'secondary';
+    remove.textContent = 'Quitar todas las fotos';
+    remove.hidden = true;
+    const update = () => {
+      input.setCustomValidity([...input.files].some(file => !productPhotoFormats.test(file.name))
+        ? 'Adjunta únicamente fotos JPG, PNG o WebP.' : '');
+      preview.replaceChildren(attachmentPreviews(productPhotos(index).map(({ original }) => original)));
+      remove.hidden = !input.files.length;
+      fields.acceptPending.checked = false;
+      syncShopifyChecklist();
+      updatePrice();
+    };
+    input.addEventListener('change', update);
+    remove.addEventListener('click', () => {
+      input.value = '';
+      update();
+      input.focus();
+    });
+    row.append(title, label, preview, remove);
+    return row;
+  }));
 }
 
 function pendingProducts() {
   const names = new Set([...fields.archivos.files].filter(file => file.type.startsWith('image/') ||
     /\.(png|jpe?g|webp|gif|avif|svg|heic)$/i.test(file.name)).map(file => file.name.toLowerCase()));
-  return (catalog?.content || []).flatMap(product => {
+  return (catalog?.content || []).flatMap((product, index) => {
     const missing = [];
     if (!product.description) missing.push('descripción');
-    const unmatched = product.photoNames.filter(name => !names.has(name.toLowerCase()));
-    if (unmatched.length) missing.push('fotos ' + unmatched.join(', '));
-    else if (!product.image && !product.photoNames.length) missing.push('foto');
+    if (!productPhotos(index).length) {
+      const unmatched = product.photoNames.filter(name => !names.has(name.toLowerCase()));
+      if (unmatched.length) missing.push('fotos ' + unmatched.join(', '));
+      else if (!product.image && !product.photoNames.length) missing.push('foto');
+    }
     return missing.length ? [product.title + ' (' + missing.join(', ') + ')'] : [];
   });
 }
@@ -266,9 +326,14 @@ function renderSummary() {
     ['Catálogo y operación', [['Catálogo', catalog ? catalog.products + ' productos físicos · ' + catalog.collections + ' colecciones' : 'Pendiente de validar'],
       ['Archivo de catálogo', fileNames(fields.catalogo.files) || (previewMode && catalog ? 'Catálogo de demostración' : '')], ['Configuración solicitada', fields.productosPrevistos.value + ' productos · ' + fields.coleccionesPrevistas.value + ' colecciones'], ['Categorías en el Excel', catalog?.collectionNames.join(', ') || 'Pendiente de validar'], ['Tipos de variantes', variantLabels.join(', ') || 'Sin indicar'], ['Mercado', 'México'],
       ['Pagos', paymentLabels.join(', ')], ['Envíos', shopOptions.envios[fields.envios.value]], ...deliveryDetails(),
-      ...(fields.proveedorEnvios.value.trim() ? [['Proveedor de envíos', fields.proveedorEnvios.value.trim()]] : []),
       ['Fuera del paquete', 'Apps de terceros, conexiones por API y automatizaciones'],
       ['Detalles de operación', fields.operacionDetalle.value || 'Sin detalle adicional'], ['Costos externos', 'El cliente cubre licencias, suscripciones y cargos de uso de los servicios que contrate']]],
+    ['Fotos por producto', (catalog?.content || []).map((product, index) => {
+      const photos = productPhotos(index);
+      return [product.title + (photos.length ? ' · ' + photos.length + (photos.length === 1 ? ' foto' : ' fotos') : ''),
+        photos.length ? attachmentPreviews(photos.map(({ original }) => original))
+          : product.image ? 'Imagen del catálogo' : product.photoNames.join(', ') || 'Fotos pendientes'];
+    })],
     ['Diseño y materiales', [['Primera propuesta', 'Tema gratuito adaptado a tu marca con colores, tipografía y organización de la portada'], ['Estilo', shopOptions.estilo[fields.estilo.value]], ...brandQuestions.map(([name, title]) =>
       [title, fields[name].value !== 'Sí' ? (fields[name].value === 'No' ? shopifyBrandProposals[name] + ' · Incluido' : 'Por indicar') : {
         dominio: () => fields['dominio-detalle'].value,
@@ -276,6 +341,9 @@ function renderSummary() {
         paleta: () => palettePreview(fields['paleta-detalle'].value, fields['paleta-secundario'].value, fields['paleta-otros'].value),
       }[name]()]),
       ['Archivos adjuntos', attachmentPreviews(fields.archivos.files)],
+      ['Correo público de atención', fields.correoPublico.value.trim()],
+      ['Aviso y políticas', fields.entregaPoliticas.selectedOptions[0]?.textContent],
+      ...(fields.entregaPoliticas.value === 'adjunto' ? [['Documentos de la tienda', attachmentPreviews(fields.politicas.files)]] : []),
       ['Idea general', fields.materiales.value],
       ...(fields.referencia.value.trim() ? [['Página de referencia', fields.referencia.value.trim()]] : [])]],
   ], true);
@@ -322,8 +390,9 @@ form.addEventListener('input', event => {
   if (current === 2) {
     operationMessage.hidden = true;
     paymentChoices[0].removeAttribute('aria-describedby');
-    updateOperationOptions(event.target);
+    updateOperationOptions();
   }
+  if (event.target.name === 'entregaPoliticas') updatePolicyFiles();
   if (brandContainer.contains(event.target)) {
     if (handlePaletteInput(event.target)) return;
     updateBrandFields(brandContainer);
@@ -336,6 +405,7 @@ fields.catalogo.addEventListener('change', async () => {
   const revision = ++catalogRevision;
   const file = fields.catalogo.files[0];
   catalog = undefined;
+  renderProductPhotos();
   csvDownload.hidden = true;
   catalogStatus.textContent = file ? 'Validando catálogo…' : '';
   fields.catalogo.setCustomValidity(file ? 'Espera a que termine la validación del catálogo.' : '');
@@ -345,9 +415,10 @@ fields.catalogo.addEventListener('change', async () => {
     const result = convertCatalog(await workbookRows(file));
     if (revision !== catalogRevision) return;
     catalog = result;
+    renderProductPhotos();
     fields.catalogo.setCustomValidity('');
     catalogStatus.textContent = `Catálogo válido: ${catalog.products} productos, ${catalog.collections} colecciones y ${catalog.variants} filas de producto o variante. Categorías: ${catalog.collectionNames.join(', ')}.` +
-      (catalog.pendingMedia ? '\nLas fotos indicadas por nombre se adjuntan en Materiales y se enlazan en Shopify después.' : '') +
+      (catalog.pendingMedia ? '\nPuedes asociar las fotos aquí, debajo del producto correspondiente.' : '') +
       (catalog.manualDetails ? '\nLas notas y las medidas de empaque incompletas se conservan en el Excel para revisión.' : '');
     csvDownload.hidden = !previewMode;
   } catch (error) {
@@ -409,7 +480,7 @@ form.addEventListener('submit', event => {
     }
   }
   if (!previewMode && current === 2 && !paymentChoices.some(input => input.checked)) {
-    operationMessage.textContent = 'Elige al menos una forma de pago o marca «Por definir».';
+    operationMessage.textContent = 'Elige al menos una forma de pago que quieras ofrecer en tu tienda.';
     operationMessage.hidden = false;
     paymentChoices[0].setAttribute('aria-describedby', operationMessage.id);
     paymentChoices[0].focus();
@@ -442,7 +513,9 @@ if (previewMode) {
     productosPrevistos: '2',
     coleccionesPrevistas: '2',
     envios: 'nacional',
-    origenEnvio: 'Domicilio de ejemplo, Ciudad de México, 06000',
+    origenEnvio: 'Cuauhtémoc',
+    estadoEnvio: 'Ciudad de México',
+    cpEnvio: '06000',
     zonasEnvio: 'Todo México',
     tipoTarifa: 'flat',
     tarifaFija: '95',
@@ -450,6 +523,8 @@ if (previewMode) {
     marca: 'Óptica Horizonte',
     correo: 'contacto@example.com',
     correoPropietario: 'tienda@example.com',
+    correoPublico: 'atencion@example.com',
+    entregaPoliticas: 'despues',
     estilo: 'minimalista',
     materiales: 'Tienda de armazones con colecciones por estilo y fotografías de los productos.',
   })) fields[name].value = value;
@@ -468,6 +543,7 @@ if (previewMode) {
     cells: new Map(values.map((value, column) => [String.fromCharCode(65 + column), { value }])),
   }));
   catalog = convertCatalog(exampleRows);
+  renderProductPhotos();
   fields.acceptPending.checked = true;
   catalogStatus.textContent = 'Catálogo de demostración: 2 productos y 2 colecciones.';
   csvDownload.hidden = false;
@@ -475,6 +551,7 @@ if (previewMode) {
 
 updateTemplateMode();
 updateOperationOptions();
+updatePolicyFiles();
 show(demoParam === 'resumen' ? steps.length - 1 : 0, false);
 
 const shopifyPaymentOrder = () => ({
@@ -483,15 +560,31 @@ const shopifyPaymentOrder = () => ({
   client: fields.marca.value, email: fields.correo.value, plan: 'Shopify Inicial', total: shopifyTotal, pricing: shopifyPricing,
   proposalWindow: shopifyDelivery,
   shopifyOwnerEmail: fields.correoPropietario.value.trim(),
+  shopifyPublicEmail: fields.correoPublico.value.trim(),
+  shopifyPolicyChoice: fields.entregaPoliticas.value,
   shopifyScope: shopifyScope(),
   shopifyProductsDescription: fields.giro.value.trim(),
-  shopifyProductMedia: catalog?.content.map(product => product.photoNames) || [],
+  ...(['nacional', 'ambos'].includes(fields.envios.value) && {
+    shopifyShippingOrigin: {
+      city: fields.origenEnvio.value.trim(), state: fields.estadoEnvio.value.trim(), postalCode: fields.cpEnvio.value.trim(),
+    },
+  }),
+  shopifyProductMedia: catalog?.content.map((product, index) => {
+    const photos = productPhotos(index);
+    return photos.length ? photos.map(({ file }) => file.name) : product.photoNames;
+  }) || [],
   materialFiles: [
     ...shopifyUploads(),
     ...(catalog ? [{ file: new File([catalog.csv], 'catalogo-para-shopify.csv', { type: 'text/csv;charset=utf-8' }), label: 'CSV interno de Shopify' }] : []),
   ],
   quoteDetails: [
+    ...(catalog?.content || []).flatMap((product, index) => {
+      const files = productPhotos(index);
+      return files.length ? [['Fotos · ' + product.title, files.map(({ file }) => file.name).join(', ')]] : [];
+    }),
     ...deliveryDetails(),
+    ['Correo público de atención', fields.correoPublico.value.trim()],
+    ['Aviso y políticas', fields.entregaPoliticas.selectedOptions[0]?.textContent || ''],
     ['Propuestas de identidad incluidas', requestedShopifyBrandProposals().join(' · ')],
     ...(catalog ? [
       ['Productos validados', String(catalog.products)],
@@ -502,8 +595,8 @@ const shopifyPaymentOrder = () => ({
     ] : []),
     ...[...form.querySelectorAll('input[name],select[name],textarea[name]')].flatMap(field => {
       if (field.disabled || field.closest('#shop-custom-variants[disabled], #shop-pending-content[hidden]')) return [];
-      if (['marca', 'correo', 'origenEnvio', 'zonasEnvio', 'tipoTarifa', 'tarifaFija', 'tarifasZonas',
-        'plazoEnvio', 'domicilioRecogida', 'instruccionesRecogida'].includes(field.name)) return [];
+      if (['marca', 'correo', 'origenEnvio', 'estadoEnvio', 'cpEnvio', 'zonasEnvio', 'tipoTarifa', 'tarifaFija', 'tarifasZonas',
+        'plazoEnvio', 'domicilioRecogida', 'instruccionesRecogida', 'correoPublico', 'entregaPoliticas'].includes(field.name)) return [];
     if (['checkbox', 'radio'].includes(field.type) && !field.checked) return [];
     const value = field.type === 'file' ? Array.from(field.files, file => file.name).join(', ') : field.value;
     const label = field.labels?.[0]?.textContent.trim() || field.name;

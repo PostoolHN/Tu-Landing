@@ -30,7 +30,7 @@ async function buildDeliveryGuidePdf({ folio, client, route, domain, supportUnti
         document.querySelector('[aria-labelledby=delivery-guide-support] p').textContent =
           'Tu periodo de soporte termina el ' + supportDate + '. Consulta Mi proyecto para ver el plazo y enviar contenido pendiente.';
       }
-      document.querySelector('a[href^="mailto:"]').href =
+      document.querySelector('[aria-labelledby="delivery-guide-support"] a[href^="mailto:"]').href =
         'mailto:equipo@tulanding.mx?subject=' + encodeURIComponent('Soporte de mi proyecto ' + folio);
     }, { folio, client, route, domain, supportDate, section: sections[route], logo });
   });

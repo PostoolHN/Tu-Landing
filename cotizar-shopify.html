@@ -42,7 +42,7 @@
   <p id="shop-demo-note" class="quote-demo-note" hidden><strong>Modo de prueba.</strong> Abre cualquier paso con datos de ejemplo.</p>
   <section class="shop-catalog-downloads" aria-labelledby="shop-catalog-downloads-title">
     <h2 id="shop-catalog-downloads-title">Prepara tu catálogo</h2>
-    <p>Consulta el ejemplo y descarga el Excel. Al abrirlo verás cómo llenarlo. En Catálogo puedes usar ese formato general o elegir tus variantes para descargar un Excel con sus columnas.</p>
+    <p>Descarga el Excel básico con producto, descripción, colección y precio. Si usas variantes, elígelas en Catálogo para generar sus columnas. Después de subir el catálogo se abrirá un espacio para adjuntar las fotos de cada producto.</p>
     <div class="shop-download-links">
       <button class="secondary" type="button" data-shop-template="general" aria-describedby="shop-template-intro-status">Descargar Excel</button>
       <p class="help" id="shop-template-intro-status" data-shop-template-status role="status"></p>
@@ -68,7 +68,8 @@
         <div class="form-guidance">
           <strong>Alcance fijo de Shopify Inicial</strong>
           <p><span aria-hidden="true">✓</span> Tienda nueva · Productos físicos · Ventas en México</p>
-          <p>Para vender productos digitales, operar en otros países o conectar una integración, <a href="preguntas-frecuentes.html#shopify-personalizada">cotiza tu Shopify personalizada</a>.</p>
+          <p>Si todavía no tienes logo, paleta de colores o dominio, indícalo en <strong>Tu negocio</strong>. La primera propuesta incluye ideas para lo que te falte, sin costo adicional.</p>
+          <p>¿Necesitas productos digitales, ventas internacionales o una integración como Envia.com? Solicita una <a href="preguntas-frecuentes.html#shopify-personalizada">cotización de Shopify personalizada</a> en <a href="mailto:cotizacion@tulanding.mx?subject=Cotizaci%C3%B3n%20de%20Shopify%20personalizada">cotizacion@tulanding.mx</a>.</p>
         </div>
         <details class="summary-detail" id="shop-access-guide">
           <summary>Qué necesitamos para configurar tu tienda</summary>
@@ -99,7 +100,8 @@
           </div>
         </fieldset>
         <div class="shop-custom-template" id="shop-general-template">
-          <p class="help">Llena el Excel según las instrucciones. Si usas variantes, puedes nombrar sus columnas en el formato.</p>
+          <p class="help">Completa las cuatro columnas del Excel básico. Si usas variantes, elige cuáles necesitas para generar sus columnas.</p>
+          <p class="help">El SKU es un código interno para identificar un producto o una variante. Si ya lo usas, puedes compartir tu listado como material. Si te falta, podemos proponerte un código al preparar el catálogo.</p>
           <button type="button" class="secondary" data-shop-template="general" aria-describedby="shop-general-status">Descargar Excel general</button>
           <p class="help" id="shop-general-status" data-shop-template-status role="status"></p>
         </div>
@@ -117,6 +119,11 @@
         <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Sube tu Excel ya lleno</span><input type="file" name="catalogo" accept=".xlsx" required aria-describedby="catalog-status"></label>
         <p class="help">Completa el nombre, el precio y la colección de cada producto. Escribe una combinación por fila: por ejemplo, Negro en Color y Mediana en Talla. Si un producto no usa alguna opción, deja vacía esa columna en todas las filas de ese producto.</p>
         <p id="catalog-status" class="catalog-status" role="status"></p>
+        <section id="shop-product-photos" aria-labelledby="shop-product-photos-title" hidden>
+          <h2 id="shop-product-photos-title">Fotos por producto</h2>
+          <p class="help">Sube JPG, PNG o WebP. Si puedes, nombra cada foto con el SKU o el nombre del producto, por ejemplo <strong>TAZA-01.jpg</strong> o <strong>taza-horizonte-02.jpg</strong>. Elige juntas las fotos de cada producto. Si reemplazas el Excel, vuelve a asociarlas al catálogo nuevo.</p>
+          <div id="shop-product-photo-list"></div>
+        </section>
         <button class="secondary" id="use-catalog-count" type="button" hidden>Usar las cantidades del Excel</button>
         <button type="button" class="secondary" id="download-shopify-csv" hidden>Descargar CSV para Shopify</button>
         <p class="help" id="shop-csv-demo-note" hidden>CSV interno de prueba. Para importarlo, abre Productos → Importar en Shopify y selecciona el archivo generado. Haz las correcciones en el Excel y vuelve a generar el CSV.</p>
@@ -135,7 +142,12 @@
         </fieldset>
         <fieldset id="shop-shipping-settings" class="shop-option-group" hidden disabled>
           <legend>Datos para configurar los envíos nacionales</legend>
-          <label class="field">Domicilio desde donde enviarás los pedidos<input name="origenEnvio" maxlength="240" placeholder="Calle, número, municipio, estado y código postal" required></label>
+          <p class="help">Para definir las tarifas basta la zona de origen. Después de recibir la tienda, registra el domicilio exacto directamente en Shopify si lo necesitas para despachar o generar guías.</p>
+          <div class="shop-catalog-quantities">
+            <label class="field">Municipio o alcaldía de origen<input name="origenEnvio" maxlength="100" placeholder="Por ejemplo, Cuauhtémoc" required></label>
+            <label class="field">Estado de origen<input name="estadoEnvio" maxlength="80" placeholder="Por ejemplo, Ciudad de México" required></label>
+          </div>
+          <label class="field">Código postal de origen<input name="cpEnvio" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Por ejemplo, 06000" required></label>
           <label class="field">Zonas de entrega<input name="zonasEnvio" maxlength="240" placeholder="Por ejemplo, todo México o los estados que sí cubres" required></label>
           <label class="field">¿Cómo cobrarás el envío?<select name="tipoTarifa" required>
             <option value="">Elige una opción</option>
@@ -149,10 +161,10 @@
         </fieldset>
         <fieldset id="shop-pickup-settings" class="shop-option-group" hidden disabled>
           <legend>Datos para configurar la recogida local</legend>
+          <p class="help">Comparte el domicilio exacto solo si tus clientes podrán recoger allí. Usa un punto de recogida autorizado que puedas comunicarles.</p>
           <label class="field">Domicilio de recogida<input name="domicilioRecogida" maxlength="240" placeholder="Calle, número, municipio, estado y código postal" required></label>
           <label class="field">Horario e instrucciones para recoger<textarea name="instruccionesRecogida" rows="2" maxlength="500" required></textarea></label>
         </fieldset>
-        <label class="field">¿Qué paquetería consideras usar? (Opcional)<small>Lo tomamos como referencia. Si decides contratar una app de paquetería después de la entrega, la guía explica qué revisar para conectarla desde tu cuenta.</small><input name="proveedorEnvios" maxlength="160" placeholder="Por ejemplo, Envia.com"></label>
         <div class="form-guidance">
           <strong>Pagos estándar y entregas en México</strong>
           <p>Elige los medios de pago y la modalidad de entrega que usarás. Para configurar otro medio de pago, envíos internacionales, apps o APIs, <a href="preguntas-frecuentes.html#shopify-personalizada">cotiza tu Shopify personalizada</a>.</p>
@@ -164,7 +176,8 @@
         <label class="field">Nombre de la marca<input name="marca" required maxlength="120"></label>
         <label class="field">Correo para hablar sobre este pedido<input name="correo" type="email" required maxlength="160"></label>
         <label class="field">Correo de la futura persona propietaria en Shopify<input name="correoPropietario" type="email" required maxlength="160"></label>
-        <p class="help">Pueden ser el mismo correo. Al segundo se enviará la invitación de transferencia de la tienda.</p>
+        <label class="field">Correo de atención que verán tus clientes<input name="correoPublico" type="email" required maxlength="160"></label>
+        <p class="help">Puedes usar el mismo correo para los tres campos. La invitación de transferencia va al correo de la futura persona propietaria.</p>
         <fieldset class="shop-option-group"><legend>¿Qué estilo visual te gustaría para tu tienda?</legend><div data-shop-options="estilo" class="choices"></div></fieldset>
         <div class="form-guidance">
           <strong>Diseño incluido con un tema gratuito</strong>
@@ -174,7 +187,13 @@
         <p class="help">Marca «No» en lo que te falte. Incluiremos en tu primera propuesta, sin costo adicional, un concepto de logo, una paleta de colores o hasta tres ideas de dominio, según tus respuestas. La compra y renovación del dominio se pagan por separado.</p>
         <label class="field">Idea general e indicaciones<small class="quote-idea-hint">Explícanos con tus palabras de qué trata tu proyecto y qué quieres destacar. Si ya tienes un estilo en mente, cuéntanos cómo te imaginas tu tienda.</small><textarea name="materiales" rows="4" maxlength="1600" required placeholder="Por ejemplo, quiero una tienda clara, con fotos grandes y colecciones visibles desde la portada."></textarea></label>
         <label class="field">Página de referencia (opcional)<small class="quote-idea-hint">Escribe el enlace o el nombre de una página que te guste.</small><input name="referencia" type="text" maxlength="500" placeholder="Por ejemplo, https://ejemplo.mx"></label>
-        <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Adjunta fotos, textos y políticas de tu tienda (opcional)</span><small>Si tienes un manual de marca, también puedes adjuntarlo aquí en PDF.</small><input type="file" name="archivos" accept="image/*,.pdf,.docx,.txt,.zip" multiple></label>
+        <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Adjunta fotos y textos de tu tienda (opcional)</span><small>Si tienes un manual de marca, también puedes adjuntarlo aquí en PDF.</small><input type="file" name="archivos" accept="image/*,.pdf,.docx,.txt,.zip" multiple></label>
+        <label class="field">Aviso de privacidad y políticas de envío y devoluciones<select name="entregaPoliticas" required>
+          <option value="">Elige cómo las incorporarás</option>
+          <option value="adjunto">Adjunto mis documentos para que los incorporen</option>
+          <option value="despues">Los incorporaré en Shopify antes de abrir la tienda</option>
+        </select></label>
+        <label class="field" id="shop-policy-files" hidden>Adjunta tus avisos y políticas en PDF, DOCX o TXT<input type="file" name="politicas" accept=".pdf,.docx,.txt" multiple required disabled></label>
         <p id="shop-material-size" class="help" role="status"></p>
         <div id="shop-pending-content" class="form-guidance" hidden>
           <p id="shop-pending-products"></p>

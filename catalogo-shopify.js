@@ -91,7 +91,7 @@ function convertCatalog(rows) {
   const variantColumns = [...(header?.cells || [])]
     .filter(([, cell]) => cell.value.startsWith('Variante: '))
     .map(([column, cell], index) => ({ name: cell.value.slice('Variante: '.length).trim(), column, index }));
-  const requiredHeaders = catalogHeaders.slice(0, 13).filter(name => name !== 'Variante');
+  const requiredHeaders = catalogHeaders.slice(0, 4);
   if (requiredHeaders.some(name => !columnsByName.has(name))) {
     throw new Error('Los encabezados de la fila 5 no coinciden con el formato.');
   }

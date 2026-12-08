@@ -60,7 +60,8 @@ function validateShopifyQuote(quote) {
     product.image ||= Boolean(row[col('Product image URL')]);
   }
   if (!handles.size) throw new Error('Agrega al menos un producto al catálogo.');
-  const attachmentNames = new Set(files.filter(file => file.label === 'Material de la tienda' &&
+  const attachmentNames = new Set(files.filter(file => (file.label === 'Material de la tienda' ||
+    (typeof file.label === 'string' && file.label.startsWith('Fotos de producto · '))) &&
     (String(file.type || '').startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|svg|heic)$/i.test(file.name)))
     .map(file => file.name.toLowerCase()));
   const media = Array.isArray(quote.shopifyProductMedia) ? quote.shopifyProductMedia : [];

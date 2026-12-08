@@ -50,7 +50,7 @@ function excelZip(entries) {
   });
 }
 
-async function makeShopifyTemplate(optionNames, general = false) {
+async function makeShopifyTemplate(optionNames) {
   const response = await fetch('formato-catalogo-shopify.xlsx');
   if (!response.ok) throw new Error('No pudimos cargar el formato base.');
   const file = new File([await response.blob()], 'formato-catalogo-shopify.xlsx');
@@ -73,12 +73,10 @@ async function makeShopifyTemplate(optionNames, general = false) {
     }
     return letters;
   }
-  const columns = catalogHeaders.flatMap((label, index) => {
-    if (label === 'Nombre de opción') return [];
-    if (label === 'Variante') return optionNames.map(name => ({ index, label: 'Variante: ' + name }));
-    return [{ index, label }];
-  });
-  columns.push({ index: catalogHeaders.indexOf('Notas'), label: 'ID de producto', blank: true });
+  const columns = [
+    ...catalogHeaders.slice(0, 4).map((label, index) => ({ index, label })),
+    ...optionNames.map(name => ({ index: catalogHeaders.indexOf('Variante'), label: 'Variante: ' + name, blank: true })),
+  ];
   const widths = catalog.querySelector('cols');
   const originalWidths = [...widths.children];
   widths.replaceChildren(...columns.map(({ index }, target) => {
@@ -110,15 +108,16 @@ async function makeShopifyTemplate(optionNames, general = false) {
     cell.setAttribute('ref', cell.getAttribute('ref').replace(/:[A-Z]+/, ':' + lastColumn));
   }
   catalog.querySelector('c[r="A2"] t').textContent =
-    'Indica producto, colección y precio. Repite el mismo ID de producto en sus variantes y usa otro ID si dos productos se llaman igual.';
+    'Completa el nombre, la descripción, la colección y el precio de cada producto.';
   catalog.querySelector('c[r="A3"] t').textContent =
     'Completa hasta 10 productos y 3 colecciones para Shopify Inicial. Guarda el Excel y súbelo en Catálogo.';
   guide.querySelector('c[r="A5"] t').textContent = 'Columnas de variantes';
-  guide.querySelector('c[r="B5"] t').textContent = general
-    ? 'Renombra Opción 1, 2 o 3, conservando el prefijo «Variante:». Usa una fila por combinación y deja vacías las opciones que no apliquen.'
-    : optionNames.length
-    ? 'Escribe una combinación por fila. Completa las opciones que correspondan al producto (máximo tres por producto).'
+  guide.querySelector('c[r="B5"] t').textContent = optionNames.length
+    ? 'Usa una fila por combinación y repite exactamente el nombre del producto. Usa nombres distintos para productos diferentes.'
     : 'La plantilla se preparó sin variantes. Si las necesitas, elígelas en el cotizador y vuelve a descargarla.';
+  guide.querySelector('c[r="A3"] t').textContent = 'Descripción';
+  guide.querySelector('c[r="B3"] t').textContent = 'Escribe el texto que quieras mostrar en la ficha del producto.';
+  for (const row of [6, 7, 8, 9]) guide.querySelector('sheetData row[r="' + row + '"]')?.remove();
   entries.set(catalogPath, encoder.encode(serializer.serializeToString(catalog)));
   entries.set(guidePath, encoder.encode(serializer.serializeToString(guide)));
   return excelZip([...entries]);

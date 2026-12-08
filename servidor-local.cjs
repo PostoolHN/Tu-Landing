@@ -228,7 +228,7 @@ function acceptedScope(quote, terms, totalCents) {
     selections: ['Secciones', 'Secciones elegidas', 'Propuestas solicitadas', 'Objetivo', 'Ubicación de la acción',
       'Productos validados', 'Colecciones validadas', 'Propuestas de identidad incluidas',
       'Origen del envío', 'Zonas de entrega', 'Tarifa de envío', 'Tiempo estimado de entrega',
-      'Domicilio de recogida', 'Horario e instrucciones de recogida']
+      'Domicilio de recogida', 'Horario e instrucciones de recogida', 'Correo público de atención', 'Aviso y políticas']
       .flatMap(label => details.get(label) ? [[label, details.get(label)]] : []),
     deliverables,
   };
@@ -1282,7 +1282,28 @@ async function startStripeCheckout(request, response) {
         quote.shopifyProductsDescription.length > 500) {
       return json(response, 400, { error: 'Describe los productos que quieres vender en hasta 500 caracteres.' });
     }
+    if (!Array.isArray(quote.shopifyScope?.payments) || !quote.shopifyScope.payments.length ||
+        quote.shopifyScope.payments.some(method => !['tarjeta', 'transferencia', 'paypal'].includes(method))) {
+      return json(response, 400, { error: 'Selecciona los medios de pago estándar que quieres ofrecer.' });
+    }
+    if (typeof quote.shopifyPublicEmail !== 'string' || quote.shopifyPublicEmail.length > 160 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(quote.shopifyPublicEmail)) {
+      return json(response, 400, { error: 'Indica un correo público de atención válido.' });
+    }
+    if (!['adjunto', 'despues'].includes(quote.shopifyPolicyChoice) ||
+        (quote.shopifyPolicyChoice === 'adjunto' && !quote.files?.some(file =>
+          file.label === 'Aviso y políticas de la tienda' && /\.(pdf|docx|txt)$/i.test(file.name)))) {
+      return json(response, 400, { error: 'Adjunta tus avisos y políticas o confirma que los agregarás directamente en Shopify.' });
+    }
     const mode = quote.shopifyScope?.shipping;
+    if (['nacional', 'ambos'].includes(mode)) {
+      const { city, state, postalCode } = quote.shopifyShippingOrigin || {};
+      if (typeof city !== 'string' || !city.trim() || city.length > 100 ||
+          typeof state !== 'string' || !state.trim() || state.length > 80 ||
+          typeof postalCode !== 'string' || !/^\d{5}$/.test(postalCode)) {
+        return json(response, 400, { error: 'Indica municipio o alcaldía, estado y código postal de origen.' });
+      }
+    }
     const requiredDetails = [
       ...(['nacional', 'ambos'].includes(mode) ? ['Origen del envío', 'Zonas de entrega', 'Tarifa de envío', 'Tiempo estimado de entrega'] : []),
       ...(['recoger', 'ambos'].includes(mode) ? ['Domicilio de recogida', 'Horario e instrucciones de recogida'] : []),
