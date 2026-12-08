@@ -286,7 +286,7 @@ function render(data) {
     ...(appointment ? ['Objetivo registrado: recibir solicitudes de cita.' +
       (quote.get('Correo privado donde recibirás los mensajes del formulario') ?
         ' Destino: ' + quote.get('Correo privado donde recibirás los mensajes del formulario') + '.' : '')] : []),
-    ...(pendingPrivacy ? ['Aviso de privacidad pendiente. Mantén inactivos el formulario y la agenda cuando impliquen recopilar datos. Conserva visibles los demás medios de contacto elegidos.'] : []),
+    ...(pendingPrivacy ? ['El aviso de privacidad queda a cargo del cliente. Entrega las funciones acordadas listas para usar e incluye la guía para enlazar el aviso antes de recopilar datos.'] : []),
   ].join(' ');
   byId('saved-draft-version').hidden = !data.draft;
   byId('saved-draft-version').textContent = data.draft ? 'Borrador privado guardado · Versión ' + data.draft : '';
@@ -375,11 +375,6 @@ function render(data) {
     return item;
   }));
   byId('delivery-quality').hidden = data.stage !== 'approved';
-  const privacyCheck = byId('delivery-privacy-check');
-  const privacyInput = privacyCheck.querySelector('input');
-  privacyCheck.hidden = !pendingPrivacy;
-  privacyInput.disabled = !pendingPrivacy;
-  privacyInput.required = Boolean(pendingPrivacy);
   const reviewZip = byId('review-delivery-zip');
   reviewZip.hidden = data.stage !== 'approved' || data.plan === 'Shopify Inicial';
   reviewZip.querySelector('a').href = workflowUrl('/zip');
@@ -893,7 +888,6 @@ bindForm('final-delivery-files', async form => {
 }, 'Archivos guardados. La entrega aún no está confirmada. Revisa la modalidad y completa el control de calidad.', byId('final-delivery-feedback'));
 bindForm('delivery-quality', form => ({ action: 'confirm-quality', version: workflow.published, route: workflow.route,
   contentChecked: form.elements.contentChecked.checked, handoffChecked: form.elements.handoffChecked.checked,
-  privacyControlsSafe: !form.elements.privacyControlsSafe.disabled && form.elements.privacyControlsSafe.checked,
   fallbackReady: !byId('fallback-quality').hidden && form.elements.fallbackReady.checked }), 'Control de calidad guardado y referencias verificadas.');
 bindForm('assisted-handoff', form => ({ action: 'confirm-publication', version: workflow.published,
   url: form.elements.url.value, verified: form.elements.verified.checked }), 'Publicación y entrega confirmadas.');

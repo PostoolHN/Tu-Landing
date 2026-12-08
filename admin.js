@@ -27,7 +27,7 @@ const preview = document.querySelector('#delivery-preview');
 const saveButton = form.querySelector('[type="submit"]');
 const orderEditForm = document.querySelector('#order-edit-form');
 const stages = { new: 'En preparación', review: 'En revisión del cliente', approved: 'Propuesta aprobada' };
-const checks = ['packageReady', 'published', 'accessUsed', 'accessRemoved', 'privacyControlsSafe', 'delivered'];
+const checks = ['packageReady', 'published', 'accessUsed', 'accessRemoved', 'delivered'];
 const materialRequestForm = document.querySelector('#material-request-form');
 const cancellationForm = document.querySelector('#order-cancellation-form');
 const cancellationResult = document.querySelector('#order-cancellation-result');
@@ -52,7 +52,6 @@ function deliveryBlock(project) {
   if (!project.packageReady) return project.route === 'shopify' ? 'Confirma la transferencia de la tienda.' : 'Prepara el ZIP y la guía.';
   if (project.route === 'assisted' && (!project.published || !project.url)) return 'Verifica la publicación y registra su enlace.';
   if (project.accessUsed && !project.accessRemoved) return 'Verifica el retiro de todos los permisos temporales.';
-  if (privacyActivationPending(project) && !project.privacyControlsSafe) return 'Verifica el estado del formulario y la agenda antes de entregar.';
   return '';
 }
 
@@ -62,8 +61,7 @@ function publicationDeadline(project) {
 }
 
 function publicationFallbackAvailable(project) {
-  return Boolean(project.archiveKey && project.packageReady && (!project.accessUsed || project.accessRemoved)
-    && (!privacyActivationPending(project) || project.privacyControlsSafe));
+  return Boolean(project.archiveKey && project.packageReady && (!project.accessUsed || project.accessRemoved));
 }
 
 function applyPublicationDeadline(project) {
@@ -237,8 +235,6 @@ function renderForm() {
   fields.url.disabled = !assisted;
   fields.accessUsed.disabled = !assisted && !shopify;
   fields.accessRemoved.disabled = fields.accessUsed.disabled || !fields.accessUsed.checked;
-  fields.privacyControlsSafe.disabled = !privacyActivationPending(activeProject);
-  document.querySelector('#privacy-delivery-check').hidden = fields.privacyControlsSafe.disabled;
   const block = deliveryBlock(draft());
   fields.delivered.disabled = Boolean(block);
   if (block) fields.delivered.checked = false;
@@ -747,7 +743,7 @@ function projectQualityChecklist(project) {
   ] : [
     ['scope', 'Secciones y contenido', context(['Secciones', 'Estructura', 'Propuestas solicitadas'], 'Compara portada, secciones, textos e imágenes con el pedido.')],
     ['contact', 'Contacto, enlaces y privacidad', privacyActivationPending(project)
-      ? 'Verifica que el formulario y la agenda queden inactivos mientras falte el aviso de privacidad.'
+      ? 'Incluye la guía para que el cliente publique y enlace su aviso antes de recopilar datos.'
       : 'Prueba los enlaces y la acción de contacto acordada del pedido.'],
   ];
   const items = [...content, ['responsive', 'Celular y escritorio', 'Revisa lectura, navegación e imágenes en ambos tamaños.']];

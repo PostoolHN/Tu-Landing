@@ -291,7 +291,7 @@ function summary() {
       })[state.details[key]] || 'Sin indicar']),
       ...(state.details.privacyUsage ? [['Datos y finalidades', state.details.privacyUsage]] : []),
       ...(['Después', 'No lo compartiré'].includes(state.details.privacyNotice)
-        ? [['Activación de contacto', 'La página se prepara, pero el formulario de solicitud de cita, el formulario de contacto o el enlace a la agenda que recopile datos quedan inactivos mientras falte el aviso de privacidad.']] : []),
+        ? [['Aviso pendiente en la entrega', 'Las funciones de contacto acordadas se entregan habilitadas. Publica tu aviso antes de usarlas para recopilar datos. La guía explica cómo enlazarlo.']] : []),
     ]]] : []),
     ['Contenido de las secciones', [['Secciones elegidas', sectionStructure()], ['Idea general', state.details.materials],
       ...(state.details.referencia ? [['Página de referencia', state.details.referencia]] : []),
@@ -483,7 +483,7 @@ function render() {
       <fieldset class="privacy-materials" id="privacy-materials" hidden disabled>
         <legend>Aviso de privacidad y uso de datos</legend>
         <p class="help">Si eliges enviar tus documentos después, podrás subirlos durante los 7 días hábiles de soporte para que los incorporemos. Al entregar, también te damos una guía para que puedas agregarlos por tu cuenta.</p>
-        <p class="help">Puedes recibir tu landing aunque no hayas compartido el aviso. Con «Después», puedes enviarlo durante los 7 días hábiles de soporte. Con «No lo compartiré», podrás incorporarlo por tu cuenta con la guía de entrega. El formulario o la agenda que recopile datos quedará inactivo hasta que publiques el aviso.</p>
+        <p class="help">Tu landing se entrega con las funciones acordadas habilitadas. Publica tu aviso antes de usarlas para recopilar datos. Con «Después», puedes enviarlo durante los 7 días hábiles de soporte. Con «No lo compartiré», la guía de entrega te explica cómo incorporarlo por tu cuenta.</p>
         ${privacyDocuments.map(({ key, label, question: documentQuestion }) => `
           <label class="field">${documentQuestion}
             <select name="${key}" required>

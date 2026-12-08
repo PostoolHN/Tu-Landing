@@ -458,7 +458,7 @@ function privacyNoticePending(record) {
 
 function deliveryQualityCurrent(record) {
   return Boolean(record.deliveryQuality?.automaticReferenceCheck && record.deliveryQuality.version === record.published?.number
-    && record.deliveryQuality.route === record.route && (!privacyNoticePending(record) || record.deliveryQuality.privacyControlsSafe));
+    && record.deliveryQuality.route === record.route);
 }
 
 function workflowView(row, admin, uploadTicket = '') {
@@ -871,9 +871,6 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
       input.route !== record.route || input.contentChecked !== true || input.handoffChecked !== true) {
       reject('Revisa la versión aprobada y los materiales de entrega antes de guardar.');
     }
-    if (privacyNoticePending(record) && input.privacyControlsSafe !== true) {
-      reject('Verifica que el formulario y la agenda que recopilan datos queden inactivos mientras falte el aviso de privacidad.');
-    }
     const requirements = finalDeliveryRequirements(record);
     if ((requirements.pdf && !record.finalDelivery?.pdf) || (requirements.logo && !record.finalDelivery?.logos?.length)) {
       reject('Guarda el PDF y, si se solicitó, los archivos del logo antes del control de calidad.');
@@ -892,7 +889,6 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
       };
     }
     record.deliveryQuality = { version: input.version, route: input.route, at: new Date().toISOString(), automaticReferenceCheck: true,
-      privacyControlsSafe: input.privacyControlsSafe === true,
       fallbackReady: record.plan !== 'Shopify Inicial' && input.fallbackReady === true };
   } else if (['shopify-invite', 'shopify-resume', 'shopify-accept', 'shopify-deliver'].includes(input.action)) {
     const shop = shopifyTransfer(record);

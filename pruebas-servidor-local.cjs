@@ -565,8 +565,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     await request(clientPath(a, '/zip'), { status: 404 });
     editRecord(a, record => { record.quoteDetails.push(['Aviso de privacidad', 'No lo compartiré']); });
     const qualityA = { version: 2, route: 'self', contentChecked: true, handoffChecked: true };
-    await adminAction(a, 'confirm-quality', qualityA, 409);
-    await adminAction(a, 'confirm-quality', { ...qualityA, privacyControlsSafe: true });
+    await adminAction(a, 'confirm-quality', qualityA);
     await adminAction(a, 'confirm-delivery', { version: 2 });
     const guide = await (await request(clientPath(a, '/guide'))).text();
     assert.match(guide, /Versión aprobada 2/);
@@ -594,8 +593,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     await clientAction(b, 'approve', { version: 1, route: 'self' });
     editRecord(b, record => { record.quoteDetails.push(['Aviso de privacidad', 'Pendiente para los 7 días hábiles de soporte']); });
     const qualityB = { version: 1, route: 'self', contentChecked: true, handoffChecked: true };
-    await adminAction(b, 'confirm-quality', qualityB, 409);
-    await adminAction(b, 'confirm-quality', { ...qualityB, privacyControlsSafe: true });
+    await adminAction(b, 'confirm-quality', qualityB);
     await adminAction(b, 'confirm-delivery', { version: 1 });
     const guideB = await (await request(clientPath(b, '/guide'))).text();
     assert.ok(guideB.includes(b.folio));
