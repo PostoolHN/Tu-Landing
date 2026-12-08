@@ -748,6 +748,7 @@ window.addEventListener('hashchange', showLogoPreview);
 
 const landingPaymentOrder = () => ({
   termsAcceptedAt: new Date().toISOString(),
+  termsVersion: document.querySelector('meta[name="tulanding-terms-version"]')?.content,
   privacyDisclosureVersion: document.querySelector('#checkout-privacy-notice:not([hidden])')?.dataset.version,
   client: state.details.business, email: state.details.email, plan: quote().name, total: quote().price,
   pricing: quote().pricing,

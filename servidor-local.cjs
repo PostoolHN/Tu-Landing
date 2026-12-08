@@ -204,6 +204,33 @@ function validateOrder(input) {
   return files;
 }
 
+function currentTerms() {
+  const legal = readFileSync(path.join(root, 'legal.html'), 'utf8');
+  const sections = [...legal.matchAll(/<section\b[^>]*\bid="(?:terminos|exclusiones)"[^>]*>([\s\S]*?)<\/section>/g)];
+  if (sections.length !== 2) throw new Error('No se encontraron los términos vigentes.');
+  const html = sections.map(section => section[1].trim()).join('\n');
+  return { version: createHash('sha256').update(html).digest('hex'), html };
+}
+
+function acceptedScope(quote, terms, totalCents) {
+  const details = new Map((Array.isArray(quote.quoteDetails) ? quote.quoteDetails : [])
+    .filter(entry => Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string'));
+  const shopify = quote.plan === 'Shopify Inicial';
+  const proposals = details.get('Propuestas solicitadas') || '';
+  const deliverables = shopify ? ['Tienda nueva con catálogo, pagos y envíos', 'Transferencia de la tienda y guía de catálogo']
+    : ['Landing diseñada y estructurada', 'ZIP de la página y guía de entrega'];
+  if (/\blogo\b/i.test(proposals)) deliverables.push('Un concepto de logo en PNG transparente y SVG');
+  if (/paleta|colores/i.test(proposals)) deliverables.push('Una paleta con códigos HEX aplicada al diseño');
+  if (/dominio/i.test(proposals)) deliverables.push('Hasta tres ideas de dominio sujetas a disponibilidad');
+  if (deliverables.length > 2 && !shopify) deliverables.push('PDF con las propuestas de identidad solicitadas');
+  return {
+    plan: quote.plan, totalCents, acceptedAt: quote.termsAcceptedAt, terms,
+    selections: ['Secciones', 'Secciones elegidas', 'Propuestas solicitadas', 'Objetivo', 'Ubicación de la acción',
+      'Productos validados', 'Colecciones validadas'].flatMap(label => details.get(label) ? [[label, details.get(label)]] : []),
+    deliverables,
+  };
+}
+
 function createOrder(input, manual, stripePayment, demoWithoutMail = false) {
   const files = validateOrder(input);
   const { paymentKey, client, email, plan } = input;
@@ -240,6 +267,15 @@ function createOrder(input, manual, stripePayment, demoWithoutMail = false) {
       },
     }),
   };
+  if (!manual && Number.isFinite(Date.parse(input.termsAcceptedAt))) {
+    const terms = stripePayment?.acceptedTerms || (!stripePayment && currentTerms());
+    if (terms) {
+      if (!stripePayment && input.termsVersion && input.termsVersion !== terms.version) {
+        throw Object.assign(new Error('Los términos cambiaron. Recarga la cotización y vuelve a aceptarlos.'), { status: 409 });
+      }
+      payload.acceptedScope = acceptedScope(input, terms, payload.totalCents);
+    }
+  }
   if (!manual && input.privacyDisclosureVersion === 'entrega-privacidad-2026-12' &&
       privacyNoticePending(payload) && Number.isFinite(Date.parse(payload.termsAcceptedAt))) {
     payload.privacyDeliveryDisclosure = {
@@ -296,13 +332,13 @@ function orderAttention(record) {
 
 function project(row, includeInternalNote = false) {
   const record = JSON.parse(row.payload);
-  const { files, totalCents, draft, published, adjustments, internalNote, testEmailOutbox, finalDelivery, deliveryProposals, generatedDeliveryPdf, ...details } = record;
+  const { files, totalCents, draft, published, adjustments, internalNote, testEmailOutbox, finalDelivery, deliveryProposals, generatedDeliveryPdf, acceptedScope, ...details } = record;
   return {
     ...details, folio: 'TL-L' + String(row.id).padStart(4, '0'),
     total: new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(totalCents / 100),
     customerAccessKey: row.access_key,
     materials: files.map(({name, label}) => ({name, label})),
-    ...(includeInternalNote ? { internalNote, attention: orderAttention(record) } : {}),
+    ...(includeInternalNote ? { internalNote, attention: orderAttention(record), acceptedTermsVersion: acceptedScope?.terms.version } : {}),
   };
 }
 
@@ -320,7 +356,7 @@ function editOrderDetails(row, input) {
   record.internalNote = internalNote;
   const payload = JSON.stringify(record);
   db.prepare('UPDATE orders SET payload = ? WHERE id = ?').run(payload, row.id);
-  return { ...project({ ...row, payload }), internalNote };
+  return project({ ...row, payload }, true);
 }
 
 const projectSessionSeconds = 8 * 60 * 60;
@@ -515,6 +551,7 @@ function workflowView(row, admin, uploadTicket = '') {
     reviewIssue: record.reviewIssue, cancellation: record.cancellation }
     : {};
   return { folio, client, plan, stage, route, approvedAt, deliveredAt, projectAccessUntil: record.projectAccessUntil,
+    acceptedScope: record.acceptedScope,
     publicationDomain, publicationUrl, publicationForm: form, deliverySetupNotice: setupNotice,
     deliveryFallbackReason: record.deliveryFallbackAt ? fallbackDeliveryReason(record, form) : '',
     publicationFormPendingTest: record.publicationFormTest ? {
@@ -1234,7 +1271,11 @@ async function startStripeCheckout(request, response) {
   if (!Number.isFinite(Date.parse(quote.termsAcceptedAt))) {
     return json(response, 400, { error: 'Confirma los términos antes de iniciar el pago.' });
   }
-  const payload = JSON.stringify(quote);
+  const terms = currentTerms();
+  if (quote.termsVersion !== terms.version) {
+    return json(response, 409, { error: 'Los términos cambiaron. Recarga la cotización y vuelve a aceptarlos.' });
+  }
+  const payload = JSON.stringify({ ...quote, acceptedTerms: terms });
   const baseCents = prices[quote.plan];
   db.prepare(`INSERT INTO stripe_test_checkouts (receipt, payment_key, payload, base_cents, tax_cents, created_at)
     VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(payment_key) DO NOTHING`)
@@ -1283,7 +1324,9 @@ async function receiveStripeTestWebhook(request, response) {
   if (!pending.order_id) {
     db.exec('BEGIN IMMEDIATE');
     try {
-      const { row } = createOrder(JSON.parse(pending.payload), false, {
+      const quote = JSON.parse(pending.payload);
+      const { row } = createOrder(quote, false, {
+        acceptedTerms: quote.acceptedTerms,
         baseCents: pending.base_cents, taxCents: pending.tax_cents, reference: session.payment_intent,
         spei: event.type === 'checkout.session.async_payment_succeeded' && session.payment_method_types?.includes('customer_balance'),
         paidAt: new Date(event.created * 1000).toISOString(),
@@ -1330,6 +1373,7 @@ const server = createServer(async (request, response) => {
       return json(response, 401, { error: 'Acceso de administración requerido.' });
     }
     const pageMetadata = '<meta name="tulanding-local-backend" content="enabled">' +
+      (['/index.html', '/', '/cotizar-shopify.html'].includes(route) ? '<meta name="tulanding-terms-version" content="' + currentTerms().version + '">' : '') +
       (onAdminOrigin && previewOrigin ? '<meta name="tulanding-project-origin" content="' + previewOrigin.origin + '">' : '') +
       (onAdminOrigin ? '<meta name="tulanding-admin-access" content="enabled">' : '');
     if (previewAuth && !authenticatedAdmin && !matchesAuthorization(request, previewAuth)) {
@@ -1389,14 +1433,17 @@ const server = createServer(async (request, response) => {
       }
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
       const { paymentKey, scenario } = await body(request);
+      const acceptedScopeSample = scenario === 'accepted-scope';
       const fullIdentitySample = scenario === 'full-identity-expiry';
       const identitySample = scenario === 'identity-expiry' || fullIdentitySample;
       let { row, created } = createOrder({
-        paymentKey, client: identitySample ? 'Estudio Brújula · Identidad QA' : 'Estudio Brújula QA',
-        email: 'brujula@example.com', plan: identitySample ? 'Completa' : 'Esencial',
+        ...(acceptedScopeSample && { termsAcceptedAt: new Date().toISOString(), termsVersion: currentTerms().version }),
+        paymentKey, client: acceptedScopeSample ? 'Estudio de Identidad QA' : identitySample ? 'Estudio Brújula · Identidad QA' : 'Estudio Brújula QA',
+        email: 'brujula@example.com', plan: identitySample || acceptedScopeSample ? 'Completa' : 'Esencial',
         quoteDetails: [['Origen', 'Cotización de ejemplo · Pago simulado desde el administrador'], ['Secciones', '3'],
           ['Secciones elegidas', 'Portada · Servicios · Proyectos'], ['Objetivo', 'Agendar citas'],
           ['Correo del formulario', 'Lo indicaré después'],
+          ...(acceptedScopeSample ? [['Propuestas solicitadas', 'Diseño de la landing · Concepto de logo · Paleta de colores']] : []),
           ...(identitySample ? [['Propuestas solicitadas', fullIdentitySample
             ? 'Concepto de logo · Paleta de colores · Ideas de dominio' : 'Concepto de logo']] : []),
           ['Giro', 'Diseño y producción de cerámica'], ['Público', 'Marcas, comercios y personas que buscan piezas de cerámica a medida'],
@@ -1414,7 +1461,7 @@ const server = createServer(async (request, response) => {
           { name: 'notas-del-cliente-qa.txt', label: 'Contenido del cliente',
             content: Buffer.from('Folleto ficticio de Estudio Brújula. Destacar cerámica a medida, series pequeñas y contacto por correo.').toString('base64') },
         ],
-      }, false, undefined, identitySample);
+      }, false, undefined, identitySample || acceptedScopeSample);
       if (identitySample && created) {
         const record = JSON.parse(row.payload);
         const approvedAt = new Date(Date.now() - 14 * 86400000).toISOString();

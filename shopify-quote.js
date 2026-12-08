@@ -461,6 +461,7 @@ show(demoParam === 'resumen' ? steps.length - 1 : 0, false);
 
 const shopifyPaymentOrder = () => ({
   termsAcceptedAt: new Date().toISOString(),
+  termsVersion: document.querySelector('meta[name="tulanding-terms-version"]')?.content,
   client: fields.marca.value, email: fields.correo.value, plan: 'Shopify Inicial', total: shopifyTotal, pricing: shopifyPricing,
   proposalWindow: shopifyDelivery,
   shopifyOwnerEmail: fields.correoPropietario.value.trim(),

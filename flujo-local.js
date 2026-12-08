@@ -142,6 +142,7 @@ function render(data) {
   byId('heading').textContent = adminView ? 'Ventana de trabajo' : 'Mi proyecto';
   byId('order').textContent = data.folio + ' · ' + data.client + ' · ' + data.plan;
   byId('workflow').hidden = false;
+  renderAcceptedScope(data.acceptedScope);
   byId('project-session-close').hidden = adminView || deliveryPreview;
   if (!adminView) byId('project-access-back').hidden = true;
   const delivered = data.stage === 'delivered';
@@ -531,6 +532,35 @@ function renderClientOrder(data, approved, delivered, awaitingMaterials) {
     delivery.before(review);
     byId('approve').before(route);
   }
+}
+
+function renderAcceptedScope(scope) {
+  byId('accepted-scope').hidden = !scope;
+  if (!scope || byId('accepted-scope-fields').childElementCount) return;
+  if (location.hash === '#accepted-scope') byId('accepted-scope').open = true;
+  const rows = [
+    ['Paquete', scope.plan],
+    ['Total aceptado', new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(scope.totalCents / 100) + ' MXN'],
+    ...scope.selections,
+    ['Entregables', scope.deliverables.join(' · ')],
+    ['Aceptación', new Intl.DateTimeFormat('es-MX', {
+      dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Mexico_City',
+    }).format(new Date(scope.acceptedAt)) + ' (hora del centro de México)'],
+    ['Versión de términos', scope.terms.version.slice(0, 12)],
+  ];
+  byId('accepted-scope-fields').replaceChildren(...rows.flatMap(([label, value]) => {
+    const term = document.createElement('dt');
+    const description = document.createElement('dd');
+    term.textContent = label;
+    description.textContent = value;
+    return [term, description];
+  }));
+  const archive = new DOMParser().parseFromString(scope.terms.html, 'text/html');
+  byId('accepted-terms-copy').replaceChildren(...[...archive.querySelectorAll('h2,h3,h4,p,li')].map(source => {
+    const block = document.createElement(source.matches('h2,h3,h4') ? 'h3' : 'p');
+    block.textContent = source.textContent;
+    return block;
+  }));
 }
 
 function renderReceivedQuote(data) {
