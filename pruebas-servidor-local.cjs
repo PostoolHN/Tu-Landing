@@ -370,7 +370,8 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
       const cancellation = await adminAction(order, 'register-cancellation', { receivedAt: new Date().toISOString(), reason: 'QA' });
       assert.equal(cancellation.cancellation.percent, percent);
       assert.equal(cancellation.cancellation.amountCents, amount);
-      assert.deepEqual(cancellation.testEmails.map(mail => mail.key), ['payment']);
+      assert.deepEqual(cancellation.testEmails.map(mail => mail.key), ['payment', 'cancellation-received']);
+      assert.match(cancellation.testEmails[1].message, /Revisaremos la etapa/);
       assert.match(cancellation.testEmails[0].paymentStartNote, percent === 100
         ? /cuando registremos la recepción de tus materiales completos/
         : /Al confirmarse tu pago, iniciamos/);

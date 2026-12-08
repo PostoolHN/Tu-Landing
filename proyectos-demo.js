@@ -468,10 +468,11 @@ async function renderServerEmailPreview(type) {
     if (type === 'reembolso') {
       const key = new URLSearchParams(location.search).get('aviso');
       const notice = project.testEmails?.find(item => item.template === type && item.key === key);
-      if (!notice?.refund?.message) throw new Error('Aviso de reembolso no disponible.');
+      const message = notice?.message || notice?.refund?.message;
+      if (!message) throw new Error('Aviso de cancelación o reembolso no disponible.');
       subject.querySelector('strong').textContent = notice.subject;
       set('h1', notice.subject);
-      set('#refund-email-body', notice.refund.message);
+      set('#refund-email-body', message);
       action.href = projectUrl;
       status.textContent = 'Vista de prueba · ' + project.folio;
       card.hidden = false;

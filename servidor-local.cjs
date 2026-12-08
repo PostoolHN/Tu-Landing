@@ -122,7 +122,7 @@ function queueTestEmail(record, key, template, subject, { at = new Date().toISOS
   const delivery = testMail ? {
     id: randomBytes(16).toString('hex'), to: testMail.to, status: 'pending', attempts: 0,
   } : undefined;
-  outbox[key] = { key, template, subject, recipient: record.email, at, params, delivery };
+  outbox[key] = { key, template, subject, recipient: record.email, projectName: record.client, plan: record.plan, at, params, delivery };
   if (template === 'entrega' && record.route === 'self') outbox[key].includeZipLink = true;
 }
 
@@ -133,10 +133,12 @@ async function dispatchTestEmails() {
   try {
     const pending = db.prepare(`
       SELECT * FROM (
-        SELECT NULL AS receipt, orders.id AS order_id, orders.access_key AS project_access, mail.value AS entry
+        SELECT NULL AS receipt, orders.id AS order_id, orders.access_key AS project_access, mail.value AS entry,
+          json_extract(orders.payload, '$.client') AS project_name, json_extract(orders.payload, '$.plan') AS plan
         FROM orders, json_each(orders.payload, '$.testEmailOutbox') AS mail
         UNION ALL
-        SELECT receipt, NULL, NULL, pending_notice FROM stripe_test_checkouts WHERE pending_notice IS NOT NULL
+        SELECT receipt, NULL, NULL, pending_notice, json_extract(payload, '$.client'), json_extract(payload, '$.plan')
+        FROM stripe_test_checkouts WHERE pending_notice IS NOT NULL
       )
       WHERE json_extract(entry, '$.delivery.status') = 'pending'
         AND json_extract(entry, '$.delivery.to') = ?
@@ -154,7 +156,7 @@ async function dispatchTestEmails() {
         if (Date.now() - Date.parse(email.at) >= 20 * 60 * 60 * 1000) {
           throw Object.assign(new Error('Venció la ventana de envío seguro de este aviso.'), { retryable: false });
         }
-        delivery.providerId = await sendTestEmail(testMail, folio, { ...email, projectAccess: row.project_access,
+        delivery.providerId = await sendTestEmail(testMail, folio, { ...email, projectName: row.project_name, plan: row.plan, projectAccess: row.project_access,
           projectCode: row.project_access ? shortProjectCode(row.project_access) : null });
         delivery.status = 'accepted';
         delivery.acceptedAt = new Date().toISOString();
@@ -742,6 +744,10 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
         ? record.materialsRegisteredAt || null : record.paidAt,
       firstSentAt: record.firstProposalSentAt || null,
     };
+    queueTestEmail(record, 'cancellation-received', 'reembolso', 'Recibimos tu solicitud de cancelación',
+      { params: { aviso: 'cancellation-received' } });
+    record.testEmailOutbox['cancellation-received'].message =
+      'Registramos tu solicitud. Revisaremos la etapa de tu proyecto y te enviaremos por correo la decisión y el importe del reembolso, si corresponde.';
   } else if (admin && input.action === 'approve-cancellation') {
     const cancellation = record.cancellation;
     if (!cancellation || cancellation.approvedAt || cancellation.rejectedAt || cancellation.percent === null) reject('Revisa la solicitud y confirma primero el porcentaje aplicable.');
