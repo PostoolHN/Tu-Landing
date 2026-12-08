@@ -899,16 +899,23 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
   }
   if (admin && input.action === 'register-cancellation') {
     const receivedAt = Date.parse(input.receivedAt);
-    if (record.cancellation || !Number.isFinite(receivedAt) || receivedAt < Date.parse(record.paidAt) || receivedAt > Date.now() ||
-      typeof input.reason !== 'string' || input.reason.trim().length > 1000) reject('Verifica la fecha de recepción y el motivo de la solicitud.', 400);
+    if (record.cancellation) reject('La solicitud ya está registrada. Consulta la decisión en Seguimiento.', 409);
+    if (!Number.isFinite(receivedAt) || receivedAt > Date.now()) reject('Indica una fecha de recepción válida que no esté en el futuro.', 400);
+    const recordedTime = value => {
+      const time = Date.parse(value);
+      // The administrative form records the receipt to the second.
+      return receivedAt % 1000 === 0 ? Math.floor(time / 1000) * 1000 : time;
+    };
+    if (receivedAt < recordedTime(record.paidAt)) reject('La recepción debe ser igual o posterior a la confirmación del pago.', 400);
+    if (typeof input.reason !== 'string' || input.reason.trim().length > 1000) reject('El motivo o referencia admite hasta 1,000 caracteres.', 400);
     if (input.refundMethod !== undefined && (record.paymentSource !== 'external' || !['bank-transfer', 'external'].includes(input.refundMethod))) {
       reject('Selecciona el medio de pago original.', 400);
     }
     const refundMethod = record.paymentSource === 'stripe-test'
       ? (record.paymentMethod === 'spei' ? 'stripe-spei' : 'stripe-card') : input.refundMethod || 'external';
-    const firstSent = Date.parse(record.firstProposalSentAt);
+    const firstSent = recordedTime(record.firstProposalSentAt);
     const beforeMaterials = record.paymentSource === 'external' && record.plan === 'Esencial' &&
-      (!record.materialsRegisteredAt || receivedAt < Date.parse(record.materialsRegisteredAt));
+      (!record.materialsRegisteredAt || receivedAt < recordedTime(record.materialsRegisteredAt));
     const noVerifiedProposal = !Number.isFinite(firstSent) && Boolean(record.proposalSentAt || record.published || record.stage === 'approved' || record.stage === 'delivered');
     const percent = noVerifiedProposal ? null : receivedAt >= firstSent ? 0 : beforeMaterials ? 100 : 50;
     const basis = {
@@ -1436,6 +1443,17 @@ const server = createServer(async (request, response) => {
       }
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
       const { paymentKey, scenario } = await body(request);
+      if (['cancellation-100', 'cancellation-50', 'cancellation-0'].includes(scenario)) {
+        const percent = Number(scenario.split('-')[1]);
+        const manual = percent === 100;
+        const second = Math.floor(Date.now() / 1000) * 1000 - 60000;
+        const { row, created } = createOrder({
+          paymentKey, client: 'Cancelación ' + percent + ' % · Prueba', email: 'cancelacion@example.com',
+          plan: 'Esencial', paidAt: new Date(second + 600).toISOString(), totalCents: 347884, files: [],
+          quoteDetails: [['Origen', 'Pedido ficticio para simular cancelación sin pago ni correo']],
+        }, manual, undefined, true);
+        return json(response, created ? 201 : 200, project(row));
+      }
       if (scenario === 'shopify-identity') {
         const { row, created } = createOrder({
           paymentKey, client: 'Óptica Horizonte · Prueba', email: 'optica@example.com', plan: 'Shopify Inicial',

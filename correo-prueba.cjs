@@ -29,7 +29,10 @@ function refundMessage(refund) {
       ? 'Aprobamos devolver ' + amount + ' (' + refund.percent + ' % del importe pagado) al medio de pago original. ' + (refund.method === 'bank-transfer'
         ? 'Enviaremos la transferencia dentro de los 2 días hábiles siguientes a la aprobación. ' : '') + 'Te avisaremos cuando se inicie el trámite.'
       : 'No procede la solicitud de cancelación con reembolso. El importe a devolver es $0.00 MXN (0 %). Tu proyecto sigue disponible en Mi proyecto.';
-    return [decision, context, 'Motivo: ' + refund.basis + ' Aplicamos la política de cancelaciones y reembolsos de Tu Landing.'].filter(Boolean).join('\n\n');
+    const basis = refund.basis.replace(/^./u, letter => letter.toLocaleLowerCase('es-MX'));
+    const policy = 'Según nuestras políticas de cancelación y reembolsos, ' +
+      (refund.percent === 0 ? 'no corresponde un reembolso porque ' : 'corresponde un reembolso del ' + refund.percent + ' % porque ') + basis;
+    return (refund.percent === 0 ? [policy, decision, context] : [decision, context, policy]).filter(Boolean).join('\n\n');
   }
   return 'Iniciamos la devolución de ' + amount + ' al medio de pago original.\nReferencia: ' + refund.reference + '\n' +
     (refund.method === 'stripe-card'
