@@ -499,7 +499,7 @@ async function renderServerEmailPreview(type) {
     status.textContent = 'Vista de prueba · ' + project.folio + ' · ' + project.plan;
     if (review) {
       if (!project.published) {
-        status.textContent = 'Este pedido aún no tiene una propuesta publicada.';
+        status.textContent = 'Este pedido aún no tiene una propuesta disponible para revisión.';
         return;
       }
       if ((type === 'final' && project.published < 2) ||
@@ -519,8 +519,8 @@ async function renderServerEmailPreview(type) {
           note.hidden = false;
         }
         set('#shopify-intro', shopify
-          ? 'Tu tienda Shopify ya está lista. Revisa la versión publicada y entra a Mi proyecto para aprobarla o pedir cambios en una de tus dos rondas incluidas.'
-          : 'Tu landing ya está lista. Revisa la versión publicada y entra a Mi proyecto para aprobarla o pedir hasta cinco cambios en tu ronda incluida.');
+          ? 'La propuesta de tu tienda Shopify ya está disponible. Revísala en Mi proyecto para aprobarla o pedir cambios en una de tus dos rondas incluidas.'
+          : 'La propuesta de tu landing ya está disponible. Revísala en Mi proyecto para aprobarla o pedir hasta cinco cambios en tu ronda incluida.');
       }
       if (type === 'final') {
         const moreRounds = shopify && project.reviewRoundsUsed < 2;
@@ -534,7 +534,7 @@ async function renderServerEmailPreview(type) {
       }
       const notice = document.createElement('p');
       notice.className = 'help';
-      notice.textContent = 'Versión publicada ' + project.published + (project.reviewDueAt
+      notice.textContent = 'Versión para revisión ' + project.published + (project.reviewDueAt
         ? ' · Fecha límite de revisión: ' + workflowDate(project.reviewDueAt) + '.'
         : project.stage === 'review' ? ' · Tienes 5 días hábiles desde el aviso para revisarla.' : '');
       action.before(notice);
@@ -618,8 +618,12 @@ async function renderServerEmailPreview(type) {
       }
       const summary = project.route === 'shopify' ? 'Confirmamos la entrega de tu tienda Shopify.'
         : project.publicationUrl ? 'Confirmamos la publicación y entrega de tu landing.'
-          : 'Ya puedes descargar el ZIP y la guía de publicación desde Mi proyecto.';
+          : project.deliveryFallbackAt
+            ? 'Venció el plazo de entrega. ' + project.deliveryFallbackReason + ' Te entregamos por ZIP la versión aprobada para que la publiques en tu dominio.'
+            : 'Te entregamos por ZIP la versión aprobada para que la publiques en tu dominio.';
       set('#delivery-summary', summary);
+      card.querySelector('#delivery-publication-details').hidden = project.route !== 'assisted' || !project.publicationUrl;
+      card.querySelector('#delivery-privacy-guide').hidden = !project.privacyNoticePending || Boolean(project.deliverySetupNotice);
       const setup = card.querySelector('#delivery-setup-notice');
       setup.textContent = project.deliverySetupNotice || '';
       setup.hidden = !project.deliverySetupNotice;
@@ -693,7 +697,7 @@ async function renderServerEmailPreview(type) {
     projectLink.href = entryLink(type === 'acceso-soporte' ? 'delivery-support'
       : type === 'shopify-invitacion-demo' ? 'shopify-handoff' : '');
     projectLink.hidden = false;
-    if (!projectLink.isConnected) {
+    if (!projectLink.isConnected && !(type === 'entrega' && project.route === 'self')) {
       projectLink.textContent = 'Abrir Mi proyecto ↗';
       const row = document.createElement('p');
       row.append(projectLink);

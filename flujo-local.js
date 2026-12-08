@@ -152,7 +152,7 @@ function render(data) {
     : data.published
     ? (data.approvalMethod === 'expired' ? 'Propuesta aprobada por vencimiento · Versión '
       : approved ? 'Propuesta aprobada · Versión '
-      : data.published > 1 ? 'Propuesta revisada publicada · Versión ' : 'Primera propuesta publicada · Versión ') + data.published
+      : data.published > 1 ? 'Propuesta revisada disponible · Versión ' : 'Primera propuesta disponible para revisión · Versión ') + data.published
     : awaitingMaterials ? 'Esperando materiales completos' : 'Primera propuesta en preparación';
   byId('preparation-guidance').hidden = adminView || data.cancelled || Boolean(data.published);
   byId('client-start-guide').hidden = adminView || !data.canApprove;
@@ -177,7 +177,9 @@ function render(data) {
   const deliveryStatus = byId('delivery-status');
   deliveryStatus.hidden = !approved;
   deliveryStatus.textContent = delivered
-    ? (data.deliveryFallbackAt ? 'Entrega por ZIP y guía confirmada por vencimiento · ' : 'Entrega confirmada · ')
+    ? (data.deliveryFallbackAt ? 'Entregada por ZIP al vencer el plazo · '
+      : data.route === 'self' ? 'Entregada por ZIP · '
+        : data.publicationUrl ? 'Publicada en tu dominio · ' : 'Entrega confirmada · ')
       + new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(data.deliveredAt))
     : {
     self: adminView ? 'El cliente eligió recibir el ZIP con su guía de publicación.' : 'Recibirás el ZIP con la guía para publicar tu landing.',
@@ -191,6 +193,9 @@ function render(data) {
   deliveryForm.hidden = adminView || data.cancelled || (!approved && !data.published) || delivered || data.plan === 'Shopify Inicial';
   if (!adminView) renderClientOrder(data, approved, delivered, awaitingMaterials);
   byId('delivery-downloads').hidden = adminView || !delivered || data.route !== 'self';
+  const fallbackReason = byId('delivery-fallback-reason');
+  fallbackReason.hidden = !data.deliveryFallbackReason;
+  fallbackReason.textContent = data.deliveryFallbackReason || '';
   const deliverySetupNotice = byId('delivery-setup-notice');
   deliverySetupNotice.hidden = !data.deliverySetupNotice;
   deliverySetupNotice.textContent = data.deliverySetupNotice || '';

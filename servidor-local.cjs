@@ -509,6 +509,7 @@ function workflowView(row, admin, uploadTicket = '') {
     : {};
   return { folio, client, plan, stage, route, approvedAt, deliveredAt, projectAccessUntil: record.projectAccessUntil,
     publicationDomain, publicationUrl, publicationForm: form, deliverySetupNotice: setupNotice,
+    deliveryFallbackReason: record.deliveryFallbackAt ? fallbackDeliveryReason(record, form) : '',
     publicationFormPendingTest: record.publicationFormTest ? {
       id: record.publicationFormTest.id, response: record.publicationFormTest.response,
     } : undefined,
@@ -590,10 +591,16 @@ function startDelivery(record, delivered = new Date()) {
     record.plan === 'Shopify Inicial' ? 'Entrega final de tu tienda Shopify' : 'Entrega final de tu landing',
     { at: record.deliveredAt });
   record.testEmailOutbox.delivery.projectAccessUntil = record.projectAccessUntil;
-  const setupNotice = record.route === 'self' ? deliverySetupNotice(record, publicationForm(record)) : '';
+  const form = publicationForm(record);
+  const setupNotice = record.route === 'self' ? deliverySetupNotice(record, form) : '';
   if (setupNotice) record.testEmailOutbox.delivery.message = setupNotice;
   else if (privacyNoticePending(record)) {
     record.testEmailOutbox.delivery.message = 'Dejaste pendiente tu aviso de privacidad. Tu landing se entrega con las funciones acordadas habilitadas. Revisa tus legales y publica y enlaza tu aviso antes de usar el formulario o la agenda para recopilar datos. En la guía de entrega te explicamos cómo hacerlo.';
+  }
+  if (record.deliveryFallbackAt) {
+    const notice = record.testEmailOutbox.delivery;
+    notice.message = ['Venció el plazo para completar la publicación. ' + fallbackDeliveryReason(record, form),
+      'Tu landing se entregó por ZIP para que la publiques en tu dominio.', notice.message].filter(Boolean).join('\n\n');
   }
 }
 
@@ -605,8 +612,18 @@ function deliverySetupNotice(record, form) {
     ...(missingPrivacy ? ['publica y enlaza tu aviso de privacidad'] : []),
     'envía una solicitud de prueba desde tu dominio',
   ];
-  return 'Tu landing se entregó por ZIP. Antes de recibir solicitudes, ' +
-    steps.slice(0, -1).join(', ') + ' y ' + steps.at(-1) + '. La guía te lleva paso a paso.';
+  return 'Antes de recibir solicitudes, ' + steps.slice(0, -1).join(', ') + ' y ' + steps.at(-1) + '. Consulta la guía de publicación.';
+}
+
+function fallbackDeliveryReason(record, form) {
+  if (record.deliveryRouteBeforeFallback === 'self') return 'Elegiste publicar por tu cuenta.';
+  if (record.deliveryRouteBeforeFallback === '') return 'No se registró una forma de entrega dentro del plazo.';
+  if (!record.publicationDomain && !form) return 'La publicación en tu dominio quedó pendiente.';
+  if (!record.publicationDomain && !form?.email) return 'Quedaron pendientes el dominio y el correo del formulario.';
+  if (!record.publicationDomain) return 'Faltó indicar el dominio.';
+  if (form && !form.email) return 'Faltó indicar el correo del formulario.';
+  if (form && !record.publicationFormCheck) return 'Quedó pendiente confirmar la recepción del correo de prueba.';
+  return 'No se completó la publicación en tu dominio.';
 }
 
 function previewExpiredDelivery(row) {
@@ -615,6 +632,7 @@ function previewExpiredDelivery(row) {
   if (!schedule || !record.published || !publicationForm(record) || record.cancellation?.approvedAt) return null;
   const delivered = new Date(schedule.dueAt);
   record.stage = 'delivered';
+  record.deliveryRouteBeforeFallback = record.route;
   record.route = 'self';
   record.deliveredAt = record.deliveryFallbackAt = delivered.toISOString();
   record.supportUntil = supportDeadline(delivered);
@@ -692,6 +710,7 @@ function processOrderDeadlines(record, now) {
       (record.route === 'self' || record.deliveryQuality.fallbackReady) &&
       (!record.accessUsed || record.accessRemoved);
     if (ready) {
+      record.deliveryRouteBeforeFallback = record.route || '';
       record.route = 'self';
       record.deliveryFallbackAt = now.toISOString();
       startDelivery(record, now);
