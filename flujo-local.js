@@ -330,7 +330,9 @@ function render(data) {
   byId('issue-panel').hidden = adminView || !data.canReportIssue;
   byId('revised-review-note').hidden = adminView || !data.canReportIssue || !data.reviewRoundsUsed;
   byId('issue-pending').hidden = adminView || !data.reviewIssuePending;
+  renderNextAction(data);
   if (!adminView) return;
+  byId('workflow-work-package').href = '/api/admin/work-package?' + new URLSearchParams({ folio: data.folio });
   byId('work-version').hidden = data.cancelled;
   byId('admin-production-actions').hidden = data.cancelled;
   if (data.cancelled) byId('shopify-handoff').hidden = true;
@@ -417,6 +419,9 @@ function render(data) {
     return item;
   }));
   byId('final-delivery-files').hidden = data.stage !== 'approved' || data.plan === 'Shopify Inicial';
+  byId('manual-delivery-guide').hidden = data.stage !== 'approved' || !data.route || data.cancelled;
+  byId('manual-delivery-guide-saved').hidden = !data.manualGuideName;
+  byId('manual-delivery-guide-saved').textContent = data.manualGuideName ? 'Guía guardada: ' + data.manualGuideName : '';
   const proposalFields = [...byId('delivery-proposals').querySelectorAll('[data-proposal]')];
   for (const field of proposalFields) {
     const key = field.dataset.proposal;
@@ -715,6 +720,12 @@ function renderNextAction(data) {
         if (!adminView) detail = data.shopify.requestedAt ? 'Recibimos tu solicitud de reenvío.' : 'Solicita una nueva invitación para continuar con la entrega.';
       }
     }
+    if (adminView && data.deliveryFailure && !data.manualGuideName) {
+      title = 'No se pudo generar un archivo';
+      detail = 'Falló ' + data.deliveryFailure + '. La entrega sigue pendiente. Reintenta la confirmación o adjunta la guía manual.';
+      target = 'manual-delivery-guide';
+      label = 'Adjuntar guía PDF';
+    }
   } else if (data.reviewIssuePending) {
     title = 'Reporte técnico recibido';
     detail = adminView ? 'Revisa el problema que escribió el cliente y prepara la corrección.'
@@ -923,7 +934,13 @@ async function perform(makePayload, success, quiet = false, feedback = statusLin
       showProjectRecovery(response.status, data.folio || params.get('folio'));
       return false;
     }
-    if (!response.ok) throw new Error(data.error);
+    if (!response.ok) {
+      if (adminView && data.deliveryFailure && workflow?.stage === 'approved') {
+        workflow.deliveryFailure = data.deliveryFailure;
+        renderNextAction(workflow);
+      }
+      throw new Error(data.error);
+    }
     if (adminView && !data.published && !Object.hasOwn(data, 'firstProposalDueAt')) {
       // Keep the local preview usable while an older server process is still running.
       if (workflow && payload?.action !== 'confirm-files') {
@@ -1126,16 +1143,22 @@ bindForm('delivery-proposals', form => ({ action: 'generate-proposals-pdf', vers
 bindForm('final-delivery-files', async form => {
   const pdf = form.elements.pdf.files[0];
   const logos = [...form.elements.logos.files];
-  if (!pdf && !logos.length) throw new Error('Selecciona un archivo para guardar.');
-  if (logos.length > 3 || [pdf, ...logos].some(file => file?.size > 3 * 1024 * 1024)) {
-    throw new Error('Adjunta hasta tres archivos del logo, con un máximo de 3 MiB por archivo.');
+  const documents = [...form.elements.documents.files];
+  if (!pdf && !logos.length && !documents.length) throw new Error('Selecciona un archivo para guardar.');
+  if (logos.length > 3 || documents.length > 3 || [pdf, ...logos, ...documents].some(file => file?.size > 3 * 1024 * 1024)) {
+    throw new Error('Adjunta hasta tres archivos por tipo, con un máximo de 3 MiB por archivo.');
   }
   return { action: 'final-delivery-files', version: workflow.published,
-    pdf: pdf ? await encode(pdf) : undefined, logos: await Promise.all(logos.map(encode)) };
+    pdf: pdf ? await encode(pdf) : undefined, logos: await Promise.all(logos.map(encode)), documents: await Promise.all(documents.map(encode)) };
 }, 'Archivos guardados. La entrega aún no está confirmada. Revisa la modalidad y completa el control de calidad.', byId('final-delivery-feedback'));
 bindForm('delivery-quality', form => ({ action: 'confirm-quality', version: workflow.published, route: workflow.route,
   contentChecked: form.elements.contentChecked.checked, handoffChecked: form.elements.handoffChecked.checked,
   fallbackReady: !byId('fallback-quality').hidden && form.elements.fallbackReady.checked }), 'Control de calidad guardado y referencias verificadas.');
+bindForm('manual-delivery-guide', async form => {
+  const file = form.elements.guide.files[0];
+  if (!file || file.size > 3 * 1024 * 1024) throw new Error('Selecciona una guía PDF de hasta 3 MiB.');
+  return { action: 'save-delivery-guide', version: workflow.published, guide: await encode(file) };
+}, 'Guía guardada. Revisa el control de calidad antes de confirmar la entrega.', byId('manual-delivery-guide-feedback'));
 byId('publication-form-test').addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.currentTarget;

@@ -502,7 +502,7 @@ function finalDeliveryRequirements(record) {
 }
 
 function finalDeliveryFiles(record) {
-  return [record.finalDelivery?.pdf, ...(record.finalDelivery?.logos || [])].filter(Boolean);
+  return [record.finalDelivery?.pdf, ...(record.finalDelivery?.logos || []), ...(record.finalDelivery?.documents || [])].filter(Boolean);
 }
 
 function missingDeliveryLogoFormats(record) {
@@ -542,6 +542,8 @@ function workflowView(row, admin, uploadTicket = '', supportClosedPreview = fals
     shopifyIntegrationRequest: record.shopifyIntegrationRequest,
     sectionCopy: record.sectionCopy,
     deliveryQuality: deliveryQualityCurrent(record),
+    deliveryFailure: record.deliveryFailure,
+    manualGuideName: record.manualDeliveryGuide?.route === record.route ? record.manualDeliveryGuide?.name : undefined,
     publicationFormCheck: record.publicationFormCheck,
     publicationFormTest: record.publicationFormTest,
     deadlineNotices: Object.values(record.deadlineNotices || {}),
@@ -632,28 +634,35 @@ function firstProposalDueAt(record) {
   return maximumDays && Number.isFinite(start) ? addBusinessDays(start, maximumDays) : null;
 }
 
-async function deliveryGuidePdf(folio, record, route = record.route) {
+async function deliveryGuidePdf(folio, record, route = record.route, simulateFailure = false) {
+  if (record.manualDeliveryGuide?.route === route && record.manualDeliveryGuide?.content) {
+    return Buffer.from(record.manualDeliveryGuide.content, 'base64');
+  }
   try {
+    if (simulateFailure) throw new Error("Fallo simulado para un pedido de prueba");
     return await buildDeliveryGuidePdf({
       folio, client: record.client, route, domain: record.publicationDomain,
       supportUntil: record.supportUntil || (record.deliveredAt && supportDeadline(new Date(record.deliveredAt))),
     });
   } catch (error) {
     console.error('No se pudo generar la guía de entrega:', error.name, error.code || '');
-    throw Object.assign(new Error('La guía no se pudo generar en este momento. Vuelve a intentar.'), { status: 503 });
+    const filename = folio + '-Guia-de-entrega.pdf';
+    throw Object.assign(new Error('No se pudo generar ' + filename + '. Reintenta la confirmación o adjunta una guía PDF manual.'),
+      { status: 503, deliveryFailure: filename });
   }
 }
 
-async function startDelivery(folio, record, delivered = new Date()) {
+async function startDelivery(folio, record, delivered = new Date(), simulateFailure = false) {
   record.stage = 'delivered';
   record.deliveredAt = delivered.toISOString();
   record.supportUntil = supportDeadline(delivered);
   record.projectAccessUntil = new Date(delivered.getTime() + 30 * 86400000).toISOString();
-  const guide = await deliveryGuidePdf(folio, record);
+  const guide = await deliveryGuidePdf(folio, record, record.route, simulateFailure);
   if (flaggedDeliveryAssets('', [{ name: folio + '-Guia-de-entrega.pdf', content: guide.toString('base64') }]).length) {
     throw Object.assign(new Error('La guía generada está pendiente de verificación.'), { status: 409 });
   }
   record.deliveryGuidePdf = guide.toString('base64');
+  delete record.deliveryFailure;
   queueTestEmail(record, 'delivery', 'entrega',
     record.plan === 'Shopify Inicial' ? 'Entrega final de tu tienda Shopify' : 'Entrega final de tu landing',
     { at: record.deliveredAt });
@@ -840,11 +849,25 @@ function archiveClosedOrders(now) {
 
 async function settleDeadlines(row, now = new Date()) {
   const record = JSON.parse(row.payload);
-  if (!(await processOrderDeadlines(orderFolio(row.id), record, now))) return row;
+  try {
+    if (!(await processOrderDeadlines(orderFolio(row.id), record, now))) return row;
+  } catch (error) {
+    if (!error.deliveryFailure) throw error;
+    return rememberDeliveryFailure(row, error.deliveryFailure);
+  }
   const payload = JSON.stringify(record);
   const saved = db.prepare('UPDATE orders SET payload = ? WHERE id = ? AND payload = ?').run(payload, row.id, row.payload);
   if (!saved.changes) return db.prepare('SELECT * FROM orders WHERE id = ?').get(row.id);
   return { ...row, payload };
+}
+
+function rememberDeliveryFailure(row, filename) {
+  const record = JSON.parse(row.payload);
+  if (record.stage !== 'approved' || record.deliveryFailure === filename) return row;
+  record.deliveryFailure = filename;
+  const payload = JSON.stringify(record);
+  const saved = db.prepare('UPDATE orders SET payload = ? WHERE id = ? AND payload = ?').run(payload, row.id, row.payload);
+  return saved.changes ? { ...row, payload } : db.prepare('SELECT * FROM orders WHERE id = ?').get(row.id);
 }
 
 function supportAvailable(stage, until) {
@@ -867,6 +890,10 @@ function validUpload(files, existing) {
     Buffer.byteLength(file.content, 'base64') <= 20 * MiB);
   return permitted && [...existing, ...files].reduce((total, file) =>
     total + Buffer.byteLength(file.content, 'base64'), 0) <= 60 * MiB;
+}
+
+function workMaterialName(name) {
+  return String(name).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/g, '').slice(0, 120) || 'archivo';
 }
 
 function deliveryZip(entries) {
@@ -1017,12 +1044,25 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
         logos: logos.map(cleanDeliveryFile) });
     } catch (error) {
       console.error('No se pudo generar el PDF de propuestas:', error.name);
-      reject('No se pudo generar el PDF. Revisa que el logo abra correctamente o adjunta un PDF propio.', 422);
+      reject('No se pudo generar ' + folio + '-Propuestas.pdf. Revisa que el logo abra correctamente o adjunta un PDF propio.', 422);
     }
     if (pdf.length > 3 * 1024 * 1024) reject('El PDF supera 3 MiB. Usa una imagen más ligera.', 400);
     record.deliveryProposals = proposals;
     record.finalDelivery = { ...record.finalDelivery, pdf: { name: folio + '-Propuestas.pdf', content: pdf.toString('base64') } };
     record.generatedDeliveryPdf = true;
+    delete record.deliveryQuality;
+  } else if (admin && input.action === 'save-delivery-guide') {
+    if (record.stage !== 'approved' || !record.route || input.version !== record.published?.number) {
+      reject('Adjunta la guía a la versión aprobada y confirma primero la modalidad de entrega.');
+    }
+    const file = input.guide;
+    if (!validUpload([file], []) || !/\.pdf$/i.test(file.name) || Buffer.byteLength(file.content, 'base64') > 3 * 1024 * 1024 ||
+        Buffer.from(file.content, 'base64').subarray(0, 5).toString('ascii') !== '%PDF-') {
+      reject('Adjunta una guía PDF válida de hasta 3 MiB.', 400);
+    }
+    const guide = cleanDeliveryFile(file, 0);
+    reviewReferences('', [guide]);
+    record.manualDeliveryGuide = { ...guide, route: record.route };
     delete record.deliveryQuality;
   } else if (admin && input.action === 'final-delivery-files') {
     if (record.stage !== 'approved' || record.plan === 'Shopify Inicial' || input.version !== record.published?.number) {
@@ -1045,9 +1085,21 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
       : replacesLogo && record.generatedDeliveryPdf ? undefined : record.finalDelivery?.pdf;
     if (!Array.isArray(input.logos) || input.logos.length > 3) reject('Puedes adjuntar hasta tres archivos del logo.', 400);
     const logos = input.logos.length ? input.logos.map(file => validate(file, /\.(svg|png|jpe?g|webp)$/i)) : record.finalDelivery?.logos || [];
-    if (!pdf && !logos.length) reject('Adjunta el PDF o los archivos del logo.', 400);
+    if (input.documents !== undefined && (!Array.isArray(input.documents) || input.documents.length > 3)) {
+      reject('Puedes adjuntar hasta tres documentos adicionales.', 400);
+    }
+    const documentsByName = new Map((record.finalDelivery?.documents || []).map(file => [file.name.toLowerCase(), file]));
+    for (const uploaded of input.documents || []) {
+      const document = validate(uploaded, /\.(pdf|txt)$/i);
+      documentsByName.set(document.name.toLowerCase(), { ...document, kind: 'document' });
+    }
+    const documents = [...documentsByName.values()];
+    if (documents.length > 3) reject('Puedes guardar hasta tres documentos adicionales por entrega.', 400);
+    if (!pdf && !logos.length && !documents.length) reject('Adjunta al menos un archivo de entrega.', 400);
     if (new Set(logos.map(file => file.name.toLowerCase())).size !== logos.length) reject('Usa nombres distintos para los archivos del logo.', 400);
-    record.finalDelivery = { pdf, logos };
+    const documentNames = [pdf, ...documents].filter(Boolean).map(file => cleanDeliveryFile(file, 0).name.toLowerCase());
+    if (new Set(documentNames).size !== documentNames.length) reject('Usa nombres distintos para los documentos.', 400);
+    record.finalDelivery = { pdf, logos, documents };
     if (input.pdf || replacesLogo) delete record.generatedDeliveryPdf;
     delete record.deliveryQuality;
   } else if (admin && input.action === 'confirm-quality') {
@@ -1191,7 +1243,8 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     if (record.stage !== 'approved' || record.route !== 'self' || !record.published || record.published.number !== input.version) {
       reject('La entrega por ZIP requiere una versión aprobada y que el cliente elija publicar por su cuenta.');
     }
-    await startDelivery(orderFolio(row.id), record);
+    const simulateFailure = input.simulateGuideFailure === true && record.demoWithoutMail === true && /@example\.test$/i.test(record.email);
+    await startDelivery(orderFolio(row.id), record, new Date(), simulateFailure);
   } else if (!admin && input.action === 'delivery-route') {
     if (!(record.stage === 'approved' || (open && record.published)) ||
         record.plan === 'Shopify Inicial' || !['self', 'assisted'].includes(input.route)) {
@@ -1743,7 +1796,13 @@ const server = createServer(async (request, response) => {
         const input = await body(request);
         const current = lookupWorkflow(url, admin, request);
         if (!current || (!admin && clientAccessExpired(current))) return unavailableProject(response, current);
-        return json(response, 200, await updateWorkflow(await settleDeadlines(current), input, admin, url.searchParams.get('carga') || ''));
+        const settled = await settleDeadlines(current);
+        try {
+          return json(response, 200, await updateWorkflow(settled, input, admin, url.searchParams.get('carga') || ''));
+        } catch (error) {
+          if (error.deliveryFailure) rememberDeliveryFailure(settled, error.deliveryFailure);
+          throw error;
+        }
       }
       if (request.method === 'GET' && route.endsWith('/workflow')) {
         return json(response, 200, workflowView(row, admin && !supportClosedPreview, url.searchParams.get('carga') || '', supportClosedPreview));
@@ -1788,7 +1847,7 @@ const server = createServer(async (request, response) => {
             'Content-Disposition': 'attachment; filename="' + (zip ? folio + '-Tu-Landing.zip' : pdfOnly ? pdfName : deliveryGuideFilename) + '"',
           'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         const files = deliveryFiles.map(file => [
-          (/\.pdf$/i.test(file.name) ? 'Documentacion/' : 'Logo/') + file.name, Buffer.from(file.content, 'base64'),
+          (file.kind === 'document' || /\.pdf$/i.test(file.name) ? 'Documentacion/' : 'Logo/') + file.name, Buffer.from(file.content, 'base64'),
         ]);
         return response.end(zip ? deliveryZip([['index.html', html], [pdfName, pdf], [deliveryGuideFilename, guide], ...files])
           : pdfOnly ? pdf : guide);
@@ -1849,7 +1908,10 @@ const server = createServer(async (request, response) => {
     response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
     response.end(content);
   } catch (error) {
-    json(response, error.status || (error.code === 'ENOENT' ? 404 : 500), { error: error.status ? error.message : 'No se pudo completar la solicitud.' });
+    json(response, error.status || (error.code === 'ENOENT' ? 404 : 500), {
+      error: error.status ? error.message : 'No se pudo completar la solicitud.',
+      ...(error.deliveryFailure && { deliveryFailure: error.deliveryFailure }),
+    });
   }
 });
 server.listen(port, listenHost, () => {

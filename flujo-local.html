@@ -209,13 +209,22 @@
         <p id="delivery-proposals-feedback" class="help" role="status" tabindex="-1"></p>
       </form>
       <form id="final-delivery-files" hidden>
-        <h2>Entrega final · PDF y logo</h2>
+        <h2>Archivos de entrega</h2>
         <p class="help">Puedes adjuntar un PDF propio o conservar el PDF generado. Si el pedido incluye un concepto de logo, selecciona juntos el PNG transparente y el SVG. Control de calidad requiere los dos para habilitar la entrega. Máximo 3 MiB por archivo.</p>
         <label class="field">PDF de entrega<input name="pdf" type="file" accept=".pdf,application/pdf"></label>
         <label id="final-logo-field" class="field">Archivos del logo (hasta tres)<input name="logos" type="file" accept=".svg,.png,.jpg,.jpeg,.webp" multiple></label>
+        <label class="field">Documentos adicionales del ZIP (PDF o TXT, hasta tres)<input name="documents" type="file" accept=".pdf,.txt,application/pdf,text/plain" multiple></label>
         <button>Guardar archivos de entrega</button>
         <p id="final-delivery-feedback" class="help" role="status" tabindex="-1"></p>
         <ul id="final-delivery-saved"></ul>
+      </form>
+      <form id="manual-delivery-guide" tabindex="-1" hidden>
+        <h2>Guía de entrega manual</h2>
+        <p class="help">Adjunta la guía de este folio si la generación automática falla o si preparaste un PDF específico para el pedido. Máximo 3 MiB.</p>
+        <label class="field">Guía de entrega (PDF)<input name="guide" type="file" accept=".pdf,application/pdf" required></label>
+        <button>Guardar guía manual</button>
+        <p id="manual-delivery-guide-saved" class="help" hidden></p>
+        <p id="manual-delivery-guide-feedback" class="help" role="status" tabindex="-1"></p>
       </form>
       <form id="delivery-quality" tabindex="-1" hidden>
         <h2>Control de calidad de entrega</h2>
