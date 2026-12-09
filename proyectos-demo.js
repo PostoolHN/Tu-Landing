@@ -303,7 +303,7 @@ function stripeTestCheckoutAvailable() {
   return localOrderBackend && Boolean(document.querySelector('meta[name="tulanding-stripe-test"]'));
 }
 
-function createDirectStripePayment(actions, order) {
+function createDirectStripePayment(actions, order, withoutMail = false) {
   const button = actions.querySelector('button[type="submit"]');
   const status = actions.querySelector('[data-payment-status]');
   let attempt;
@@ -321,7 +321,7 @@ function createDirectStripePayment(actions, order) {
     try {
       const { materialFiles = [], termsAcceptedAt, ...details } = order();
       const files = await Promise.all(materialFiles.map(encodeLocalOrderFile));
-      const payload = { ...details, files };
+      const payload = { ...details, files, ...(withoutMail && { demoWithoutMail: true }) };
       const signature = JSON.stringify(payload);
       if (attempt?.signature !== signature) {
         attempt = { signature, payload: { ...payload, termsAcceptedAt, paymentKey: crypto.randomUUID() } };

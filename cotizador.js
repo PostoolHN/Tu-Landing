@@ -782,6 +782,6 @@ const landingPaymentOrder = () => ({
 });
 const landingPaymentDemo = localOrderBackend && demoParam === 'sin-cobro-ni-correo';
 const directLandingPayment = !landingPaymentDemo && stripeTestCheckoutAvailable()
-  ? createDirectStripePayment(checkoutActions, landingPaymentOrder) : null;
+  ? createDirectStripePayment(checkoutActions, landingPaymentOrder, demoParam === 'stripe-sin-correo') : null;
 if (directLandingPayment) checkoutActions.querySelector('[data-demo-payment-note]').hidden = true;
 else if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(checkout, landingPaymentOrder, landingPaymentDemo);

@@ -1274,6 +1274,9 @@ async function startStripeCheckout(request, response) {
   }
   const quote = await body(request);
   validateOrder(quote);
+  if (quote.demoWithoutMail === true && !/@example\.test$/i.test(quote.email)) {
+    return json(response, 400, { error: 'Usa un correo ficticio terminado en @example.test para la prueba sin envíos.' });
+  }
   if (quote.plan === 'Shopify Inicial') {
     if (quote.shopifyScope?.integration === 'integracion') {
       return json(response, 400, { error: 'Shopify Inicial no incluye apps de terceros, conexiones por API ni automatizaciones. Inicia una cotización actualizada.' });
@@ -1381,7 +1384,7 @@ function applyStripeTestEvent(event, response, withoutMail = false) {
         baseCents: pending.base_cents, taxCents: pending.tax_cents, reference: session.payment_intent,
         spei: event.type === 'checkout.session.async_payment_succeeded' && session.payment_method_types?.includes('customer_balance'),
         paidAt: new Date(event.created * 1000).toISOString(),
-      }, withoutMail);
+      }, withoutMail || (quote.demoWithoutMail === true && /@example\.test$/i.test(quote.email)));
       db.prepare('UPDATE stripe_test_checkouts SET order_id = ?, session_id = ? WHERE receipt = ?')
         .run(row.id, session.id, pending.receipt);
       db.exec('COMMIT');
