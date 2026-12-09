@@ -330,9 +330,7 @@ function render(data) {
   byId('issue-panel').hidden = adminView || !data.canReportIssue;
   byId('revised-review-note').hidden = adminView || !data.canReportIssue || !data.reviewRoundsUsed;
   byId('issue-pending').hidden = adminView || !data.reviewIssuePending;
-  renderNextAction(data);
   if (!adminView) return;
-  byId('workflow-work-package').href = '/api/admin/work-package?' + new URLSearchParams({ folio: data.folio });
   byId('work-version').hidden = data.cancelled;
   byId('admin-production-actions').hidden = data.cancelled;
   if (data.cancelled) byId('shopify-handoff').hidden = true;
