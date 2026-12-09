@@ -682,11 +682,19 @@ function renderNextAction(data) {
         if (!adminView) detail = data.shopify.requestedAt ? 'Recibimos tu solicitud de reenvío.' : 'Solicita una nueva invitación para continuar con la entrega.';
       }
     }
+  } else if (data.reviewIssuePending) {
+    title = 'Reporte técnico recibido';
+    detail = adminView ? 'Revisa el problema que escribió el cliente y prepara la corrección.'
+      : 'Tu Landing revisará el problema que reportaste. El plazo de revisión se reanudará al publicar la corrección.';
+    if (adminView) { target = 'issue-for-admin'; label = 'Leer reporte técnico'; }
+  } else if (data.adjustmentsPending) {
+    title = 'Ajustes solicitados';
+    detail = adminView ? 'Lee los cambios que pidió el cliente y prepara la versión revisada.'
+      : 'Tu Landing está preparando la versión con tus ajustes. Mientras tanto, puedes consultar la propuesta enviada.';
+    if (adminView) { target = 'adjustments'; label = 'Leer ajustes del cliente'; }
   } else {
-    title = data.adjustmentsPending || data.reviewIssuePending ? 'Propuesta en revisión' : 'Propuesta en preparación';
-    detail = adminView ? adminNextAction(data) : data.adjustmentsPending || data.reviewIssuePending
-      ? 'Recibimos tus comentarios. Podrás revisar la nueva versión cuando esté lista.'
-      : 'Tu Landing publicará la propuesta en esta ficha cuando esté lista.';
+    title = 'Propuesta en preparación';
+    detail = adminView ? adminNextAction(data) : 'Tu Landing publicará la propuesta en esta ficha cuando esté lista.';
     if (adminView) { target = 'work-version'; label = 'Ir a la versión de trabajo'; }
   }
   const link = byId('next-action-link');
