@@ -780,7 +780,8 @@ const landingPaymentOrder = () => ({
     ...materialGroups().map(([label, files]) => ['Adjuntos · ' + label, files.map(file => file.name).join(', ')])
   ]
 });
-const directLandingPayment = stripeTestCheckoutAvailable()
+const landingPaymentDemo = localOrderBackend && demoParam === 'sin-cobro-ni-correo';
+const directLandingPayment = !landingPaymentDemo && stripeTestCheckoutAvailable()
   ? createDirectStripePayment(checkoutActions, landingPaymentOrder) : null;
 if (directLandingPayment) checkoutActions.querySelector('[data-demo-payment-note]').hidden = true;
-else if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(checkout, landingPaymentOrder);
+else if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(checkout, landingPaymentOrder, landingPaymentDemo);

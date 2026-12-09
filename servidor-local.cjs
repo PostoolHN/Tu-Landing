@@ -1477,7 +1477,7 @@ const server = createServer(async (request, response) => {
       }
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
       const input = await body(request);
-      const withoutMail = route === '/api/demo/payments' && input.plan === 'Shopify Inicial' && input.demoWithoutMail === true;
+      const withoutMail = route === '/api/demo/payments' && ['Shopify Inicial', 'Completa', 'Esencial'].includes(input.plan) && input.demoWithoutMail === true;
       if (!approvedOrigin && !withoutMail) return json(response, 403, { error: 'Origen no autorizado.' });
       const { row, created } = createOrder(input, admin, undefined, withoutMail);
       return json(response, created ? 201 : 200, project(row));
