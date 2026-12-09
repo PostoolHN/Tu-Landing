@@ -670,6 +670,11 @@ function renderNextAction(data) {
       ? 'Acepta la invitación en Shopify para recibir la tienda.'
       : data.route === 'assisted' && !data.publicationDomain ? 'Indica el dominio donde quieres publicar.'
         : !data.route ? 'Elige cómo quieres recibir tu landing.' : 'Tu Landing te mostrará aquí el acceso cuando confirme la entrega.';
+    if (adminView && data.route === 'self') {
+      title = data.deliveryQuality ? 'Entrega lista para confirmar' : 'Control de calidad pendiente';
+      target = data.deliveryQuality ? 'confirm-delivery' : 'delivery-quality';
+      label = data.deliveryQuality ? 'Confirmar entrega' : 'Ir a Control de calidad';
+    }
     if (!adminView && (!data.route || (data.route === 'assisted' && !data.publicationDomain))) {
       target = data.route ? 'publication-domain' : 'delivery-route';
       label = data.route ? 'Ir a registrar el dominio' : 'Ir a elegir la entrega';
@@ -720,7 +725,7 @@ function renderNextAction(data) {
     link.onclick = () => {
       const destination = byId(target);
       if (destination instanceof HTMLDetailsElement) destination.open = true;
-      if (destination?.hasAttribute('tabindex')) destination.focus({ preventScroll: true });
+      if (destination?.matches('button, [tabindex]')) destination.focus({ preventScroll: true });
     };
   }
 }
