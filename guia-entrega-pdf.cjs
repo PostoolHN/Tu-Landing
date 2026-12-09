@@ -25,7 +25,12 @@ async function buildDeliveryGuidePdf({ folio, client, route, domain, supportUnti
       for (const id of ['zip', 'publicacion-asistida', 'shopify', 'landing']) {
         document.getElementById(id).hidden = id !== section && !(id === 'landing' && route !== 'shopify');
       }
-      if (route === 'shopify') document.querySelector('.guide-nav a[href="#avisos-pendientes"]').hidden = true;
+      if (route === 'shopify') {
+        document.querySelector('.guide-hero h1').textContent = 'Guía de tu tienda Shopify';
+        document.getElementById('antes-de-empezar').hidden = true;
+        document.getElementById('avisos-pendientes').hidden = true;
+        document.getElementById('shopify').classList.add('shopify-print-guide');
+      }
       if (supportDate) {
         document.querySelector('[aria-labelledby=delivery-guide-support] p').textContent =
           'Tu periodo de soporte termina el ' + supportDate + '. Consulta Mi proyecto para ver el plazo y enviar contenido pendiente.';

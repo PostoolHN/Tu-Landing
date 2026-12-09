@@ -205,6 +205,12 @@ function render(data) {
   }
   byId('delivery-content-guide-row').hidden = adminView;
   byId('delivery-guide').hidden = adminView || !delivered;
+  const shopifyDelivery = !adminView && delivered && data.route === 'shopify';
+  byId('delivery-guide-title').textContent = shopifyDelivery ? 'Acceso y guía de tu tienda Shopify' : 'Guías para tu entrega';
+  byId('shopify-first-access').hidden = !shopifyDelivery;
+  byId('shopify-admin-entry').hidden = !shopifyDelivery;
+  byId('delivery-guide').textContent = shopifyDelivery ? 'Descargar guía de mi tienda (PDF)' : 'Descargar mi guía (PDF)';
+  byId('delivery-content-guide').textContent = shopifyDelivery ? 'Consultar ayuda adicional' : 'Consultar la guía general';
   const accessDeadline = byId('project-access-deadline');
   accessDeadline.hidden = adminView || !delivered || !data.projectAccessUntil;
   if (!accessDeadline.hidden) {

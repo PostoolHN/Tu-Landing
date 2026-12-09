@@ -50,4 +50,7 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px }
   .guide-art { top: 16%; right: 5%; opacity: 1; transform: rotate(-12deg) scale(.82) }
   .guide-nav, .guide-download-callout, .guide-intro { display: none }
   .delivery-guide-page .panel { padding: 10px 14px; margin: 8px 0; break-inside: avoid }
+  .delivery-guide-page .shopify-print-guide { break-inside: auto }
+  .shopify-print-guide h2, .shopify-print-guide h3 { break-after: avoid }
+  .shopify-print-guide li { break-inside: avoid }
 }
