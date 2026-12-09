@@ -535,8 +535,6 @@ function workflowView(row, admin, uploadTicket = '') {
   const canRequestChanges = canApprove && (adjustments?.length || 0) < (plan === 'Shopify Inicial' ? 2 : 1);
   const links = admin ? { access: row.access_key, projectCode: shortProjectCode(row.access_key), draft: draft?.number, adjustment: adjustments?.at(-1),
     uploadTicket: uploadOpen ? record.uploadTicket : undefined,
-    firstProposalDueAt: firstProposalDueAt(record),
-    awaitingManualMaterials: record.paymentSource === 'external' && plan === 'Esencial' && !record.materialsRegisteredAt,
     materialsRegisteredAt: record.materialsRegisteredAt,
     payment: { total: project(row).total, paymentSource: record.paymentSource, proposalWindow: record.proposalWindow,
       paidAt: record.paidAt, reference: record.paymentReference },
@@ -554,6 +552,8 @@ function workflowView(row, admin, uploadTicket = '') {
     reviewIssue: record.reviewIssue, cancellation: record.cancellation }
     : {};
   return { folio, client, plan, stage, route, approvedAt, deliveredAt, projectAccessUntil: record.projectAccessUntil,
+    firstProposalDueAt: firstProposalDueAt(record),
+    awaitingManualMaterials: record.paymentSource === 'external' && plan === 'Esencial' && !record.materialsRegisteredAt,
     acceptedScope: record.acceptedScope,
     publicationDomain, publicationUrl, publicationForm: form, deliverySetupNotice: setupNotice,
     deliveryFallbackReason: record.deliveryFallbackAt ? fallbackDeliveryReason(record, form) : '',

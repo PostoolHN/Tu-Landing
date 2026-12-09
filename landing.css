@@ -1367,3 +1367,8 @@ html:has(> :is(body[data-order-preview]:not([data-order-preview="factura"]),.ema
   background:none;
   box-shadow:none;
 }
+
+.next-action-card .next-action-label{margin-bottom:5px;font-size:.78rem;font-weight:750;color:var(--blue,#4637f0)}
+.next-action-card .next-action-deadline:not([hidden]){margin-top:10px;font-size:.88rem}
+.next-action-deadline strong{margin-inline-end:.25rem}
+.next-action-card .preview-action:not([hidden]){display:inline-block;margin-top:12px}

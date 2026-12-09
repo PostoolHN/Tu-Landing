@@ -27,13 +27,15 @@
     <p><a id="project-recovery-contact" href="mailto:equipo@tulanding.mx">Escribir a equipo@tulanding.mx</a></p>
   </section>
   <div id="workflow" hidden>
+    <section id="next-action-card" class="client-stage-card next-action-card" aria-labelledby="next-action-title">
+      <p class="next-action-label">Siguiente acción</p>
+      <h2 id="next-action-title"></h2>
+      <p id="next-action-detail"></p>
+      <p id="next-action-deadline" class="next-action-deadline" hidden><strong></strong> <time></time></p>
+      <a id="next-action-link" class="preview-action" hidden></a>
+    </section>
     <p id="version" tabindex="-1"></p>
     <p id="preparation-guidance" hidden>Tu primera propuesta aparecerá aquí cuando esté lista para revisión.</p>
-    <p id="workflow-deadline" hidden></p>
-    <p id="first-proposal-deadline" hidden>
-      <strong>Fecha límite de la primera propuesta</strong><br>
-      <span id="first-proposal-due"></span>
-    </p>
     <p id="delivery-status" hidden></p>
     <section id="admin-delivery-receipt" hidden>
       <h2>Entrega confirmada</h2>
@@ -139,7 +141,6 @@
     <h2 id="files-heading" hidden>Archivos del proyecto</h2>
     <ul id="files"></ul>
     <section id="admin-actions" hidden>
-      <p id="admin-next-action" hidden><strong>Siguiente acción</strong><br><span></span></p>
       <p><a id="back-to-order">Abrir ficha del pedido ↗</a></p>
       <p><a id="client-link">Abrir Mi proyecto del cliente ↗</a></p>
       <details id="order-refund">

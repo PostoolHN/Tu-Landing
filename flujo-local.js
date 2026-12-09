@@ -19,7 +19,7 @@ if (deliveryPreview) {
 document.body.classList.toggle('admin-workspace-page', adminView);
 if (!adminView) {
   document.body.classList.add('client-workspace-page');
-  byId('client-current-stage').append(byId('version'), byId('preparation-guidance'), byId('workflow-deadline'));
+  byId('client-current-stage').append(byId('version'), byId('preparation-guidance'));
   byId('client-material-request').append(byId('upload-closed'), byId('upload-form'));
   byId('client-delivery').append(byId('delivery-status'), byId('publication-domain'), byId('shopify-handoff'),
     byId('publication-link-row'), byId('delivery-downloads'), byId('final-delivery-downloads'), byId('project-access-deadline'));
@@ -156,25 +156,11 @@ function render(data) {
       : data.published > 1 ? 'Propuesta revisada disponible · Versión ' : 'Primera propuesta disponible para revisión · Versión ') + data.published
     : awaitingMaterials ? 'Esperando materiales completos' : 'Primera propuesta en preparación';
   byId('preparation-guidance').hidden = adminView || data.cancelled || Boolean(data.published);
+  renderNextAction(data);
   byId('client-start-guide').hidden = adminView || !data.canApprove;
   byId('client-guide-delivery').textContent = data.plan === 'Shopify Inicial'
     ? 'Entrega. Después de aprobar, acepta la invitación de transferencia de Shopify para recibir la tienda.'
     : 'Entrega. Elige si prefieres recibir el ZIP con la guía o pedir que Tu Landing publique la página en tu dominio.';
-  const deadline = data.reviewDueAt || data.deliveryDueAt;
-  byId('workflow-deadline').hidden = !deadline;
-  if (deadline) {
-    const label = data.reviewDueAt ? 'Fecha límite para responder a la versión ' + data.published + ': ' : 'Plazo para completar la entrega: ';
-    byId('workflow-deadline').textContent = label + new Intl.DateTimeFormat('es-MX', {
-      timeZone: 'America/Mexico_City', dateStyle: 'long', timeStyle: 'short',
-    }).format(new Date(deadline));
-  }
-  byId('first-proposal-deadline').hidden = !adminView || data.cancelled || Boolean(data.published);
-  byId('first-proposal-due').textContent = data.firstProposalDueAt
-    ? new Intl.DateTimeFormat('es-MX', {
-      timeZone: 'America/Mexico_City', dateStyle: 'full', timeStyle: 'short',
-    }).format(new Date(data.firstProposalDueAt))
-    : data.firstProposalDueAt === null ? 'Pendiente de confirmar los materiales completos.'
-      : 'Fecha límite no disponible.';
   const deliveryStatus = byId('delivery-status');
   deliveryStatus.hidden = !approved;
   deliveryStatus.textContent = delivered
@@ -393,9 +379,6 @@ function render(data) {
       refundSection.scrollIntoView({ block: 'start' });
     });
   }
-  const nextAction = adminNextAction(data);
-  byId('admin-next-action').hidden = !nextAction;
-  byId('admin-next-action').querySelector('span').textContent = nextAction;
   byId('deadline-notices').hidden = !data.deadlineNotices?.length;
   byId('deadline-notice-list').replaceChildren(...(data.deadlineNotices || []).map(notice => {
     const item = document.createElement('li');
@@ -625,6 +608,113 @@ function renderTestEmails(data) {
     item.append(link, metadata);
     return item;
   }));
+}
+
+function renderNextAction(data) {
+  const delivered = data.stage === 'delivered';
+  let title, detail, target, label;
+  if (data.cancelled) {
+    title = data.cancellationStatus || 'Proyecto cancelado';
+    detail = adminView ? adminNextAction(data) : 'Consulta el estado de tu solicitud en este pedido.';
+    if (adminView) { target = 'order-refund'; label = 'Ver cancelación y reembolso'; }
+  } else if (delivered) {
+    title = 'La entrega está lista';
+    if (adminView) {
+      detail = adminNextAction(data) || 'El cliente ya puede acceder a la entrega desde Mi proyecto.';
+      target = 'admin-delivery-receipt';
+      label = 'Ver entrega confirmada';
+    } else if (data.route === 'self') {
+      detail = 'Descarga el ZIP y usa la guía incluida para abrir tu landing por primera vez.';
+      target = 'delivery-downloads';
+      label = 'Ir a las descargas';
+    } else if (data.publicationUrl) {
+      detail = 'Abre la página publicada y consulta la guía de tu pedido.';
+      target = 'publication-link-row';
+      label = 'Ir al enlace de tu landing';
+    } else {
+      detail = 'Consulta el acceso a tu tienda y descarga la guía en esta ficha.';
+      target = 'delivery-content-guide-row';
+      label = 'Ver acceso y guía';
+    }
+  } else if (data.uploadOpen && !adminView) {
+    title = 'Sube tus materiales';
+    detail = data.uploadRequest?.description || 'Adjunta los archivos acordados para que podamos comenzar.';
+    target = 'upload-form';
+    label = 'Ir a la carga de archivos';
+  } else if (data.awaitingManualMaterials) {
+    title = data.files.length ? 'Materiales recibidos' : 'Faltan materiales';
+    detail = adminView ? adminNextAction(data) : data.files.length
+      ? 'Tu Landing revisará los archivos. El plazo empieza al confirmar que están completos.'
+      : 'Usa la liga de carga que te comparta Tu Landing. El plazo empieza cuando confirmemos los materiales.';
+    if (adminView && (!data.uploadOpen || data.files.length)) {
+      target = data.files.length ? 'confirm-files' : 'request-files-heading';
+      label = data.files.length ? 'Ir a confirmar materiales' : 'Ir a solicitud de archivos';
+    }
+  } else if (data.canApprove) {
+    title = adminView ? 'El cliente revisa la propuesta' : 'Revisa y aprueba tu propuesta';
+    detail = adminView ? 'La versión ' + data.published + ' está disponible en Mi proyecto.'
+      : 'Abre la versión ' + data.published + ' y apruébala cuando esté lista. Si hace falta un cambio, usa las opciones de revisión.';
+    if (!adminView) { target = 'client-review-actions'; label = 'Ir a la revisión'; }
+  } else if (data.stage === 'approved') {
+    title = 'Preparando la entrega';
+    detail = adminView ? adminNextAction(data) : data.shopify?.status === 'pending'
+      ? 'Acepta la invitación en Shopify para recibir la tienda.'
+      : data.route === 'assisted' && !data.publicationDomain ? 'Indica el dominio donde quieres publicar.'
+        : !data.route ? 'Elige cómo quieres recibir tu landing.' : 'Tu Landing te mostrará aquí el acceso cuando confirme la entrega.';
+    if (!adminView && (!data.route || (data.route === 'assisted' && !data.publicationDomain))) {
+      target = data.route ? 'publication-domain' : 'delivery-route';
+      label = data.route ? 'Ir a registrar el dominio' : 'Ir a elegir la entrega';
+    }
+    if (data.shopify) {
+      target = 'shopify-handoff';
+      label = 'Ver transferencia de Shopify';
+      if (data.shopify.status === 'expired') {
+        title = 'Transferencia en pausa';
+        if (!adminView) detail = data.shopify.requestedAt ? 'Recibimos tu solicitud de reenvío.' : 'Solicita una nueva invitación para continuar con la entrega.';
+      }
+    }
+  } else {
+    title = data.adjustmentsPending || data.reviewIssuePending ? 'Propuesta en revisión' : 'Propuesta en preparación';
+    detail = adminView ? adminNextAction(data) : data.adjustmentsPending || data.reviewIssuePending
+      ? 'Recibimos tus comentarios. Podrás revisar la nueva versión cuando esté lista.'
+      : 'Tu Landing publicará la propuesta en esta ficha cuando esté lista.';
+    if (adminView) { target = 'work-version'; label = 'Ir a la versión de trabajo'; }
+  }
+  const link = byId('next-action-link');
+  byId('next-action-card').classList.toggle('client-stage-complete', delivered && !data.cancelled);
+  byId('next-action-title').textContent = title;
+  byId('next-action-detail').textContent = detail;
+  const deadline = byId('next-action-deadline');
+  const [deadlineLabel, deadlineValue] = nextActionDeadline(data);
+  const milliseconds = Date.parse(deadlineValue);
+  deadline.hidden = !Number.isFinite(milliseconds);
+  if (!deadline.hidden) {
+    deadline.querySelector('strong').textContent = deadlineLabel;
+    const time = deadline.querySelector('time');
+    time.dateTime = deadlineValue;
+    time.textContent = new Intl.DateTimeFormat('es-MX', {
+      timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short',
+    }).format(milliseconds) + ' (hora del centro de México)';
+  }
+  link.hidden = !target || !byId(target);
+  if (!link.hidden) {
+    link.href = '#' + target;
+    link.textContent = label;
+    link.onclick = () => {
+      const destination = byId(target);
+      if (destination instanceof HTMLDetailsElement) destination.open = true;
+    };
+  }
+}
+
+function nextActionDeadline(data) {
+  if (data.cancelled) return [];
+  if (data.stage === 'delivered') return ['Acceso a Mi proyecto hasta', data.projectAccessUntil];
+  if (data.canApprove) return ['Fecha límite para responder', data.reviewDueAt];
+  if (data.shopify) return data.shopify.status === 'pending' ? ['La invitación de Shopify vence el', data.shopify.expiresAt] : [];
+  if (data.stage === 'approved') return ['Plazo para completar la entrega', data.deliveryDueAt];
+  if (!data.published && !data.awaitingManualMaterials) return ['Fecha límite de la primera propuesta', data.firstProposalDueAt];
+  return [];
 }
 
 function adminNextAction(data) {
