@@ -156,7 +156,6 @@ function render(data) {
       : data.published > 1 ? 'Propuesta revisada disponible · Versión ' : 'Primera propuesta disponible para revisión · Versión ') + data.published
     : awaitingMaterials ? 'Esperando materiales completos' : 'Primera propuesta en preparación';
   byId('preparation-guidance').hidden = adminView || data.cancelled || Boolean(data.published);
-  renderNextAction(data);
   byId('client-start-guide').hidden = adminView || !data.canApprove;
   byId('client-guide-delivery').textContent = data.plan === 'Shopify Inicial'
     ? 'Entrega. Después de aprobar, acepta la invitación de transferencia de Shopify para recibir la tienda.'
@@ -288,6 +287,7 @@ function render(data) {
   byId('files-heading').hidden = !adminView || !fileItems.length;
   byId('client-original-materials').hidden = adminView || !fileItems.length;
   renderSupport(data);
+  renderNextAction(data);
   renderShopify(data);
   byId('upload-form').hidden = adminView || !data.uploadOpen;
   byId('upload-closed').hidden = adminView || !params.has('carga') || data.uploadOpen;
@@ -620,9 +620,11 @@ function renderNextAction(data) {
   } else if (delivered) {
     title = 'La entrega está lista';
     if (adminView) {
+      const pendingIndex = data.supportSubmissions.findIndex(item => !item.closedAt);
       detail = adminNextAction(data) || 'El cliente ya puede acceder a la entrega desde Mi proyecto.';
-      target = 'admin-delivery-receipt';
-      label = 'Ver entrega confirmada';
+      if (pendingIndex >= 0) title = 'Ajuste de soporte pendiente';
+      target = pendingIndex >= 0 ? 'support-submission-' + (pendingIndex + 1) : 'admin-delivery-receipt';
+      label = pendingIndex >= 0 ? 'Ir al ajuste pendiente' : 'Ver entrega confirmada';
     } else if (data.route === 'self') {
       detail = 'Descarga el ZIP y usa la guía incluida para abrir tu landing por primera vez.';
       target = 'delivery-downloads';
@@ -635,6 +637,10 @@ function renderNextAction(data) {
       detail = 'Consulta el acceso a tu tienda y descarga la guía en esta ficha.';
       target = 'delivery-content-guide-row';
       label = 'Ver acceso y guía';
+    }
+    if (!adminView && data.supportUntil && !data.supportOpen) {
+      title = 'Soporte cerrado';
+      if (data.route === 'self') detail = 'Terminó el plazo para enviar contenido. El ZIP y la guía siguen disponibles hasta la fecha indicada.';
     }
   } else if (data.uploadOpen && !adminView) {
     title = 'Sube tus materiales';
@@ -703,6 +709,7 @@ function renderNextAction(data) {
     link.onclick = () => {
       const destination = byId(target);
       if (destination instanceof HTMLDetailsElement) destination.open = true;
+      if (destination?.hasAttribute('tabindex')) destination.focus({ preventScroll: true });
     };
   }
 }
@@ -779,7 +786,7 @@ function renderSupport(data) {
   byId('support-status').textContent = data.supportOpen ? 'Carga de contenido disponible hasta el ' + deadline
     : 'La carga de contenido cerró el ' + deadline;
   if (!adminView) {
-    byId('delivery-support-heading').textContent = 'Ayuda después de la entrega';
+    byId('delivery-support-heading').textContent = data.supportOpen ? 'Ayuda después de la entrega' : 'Soporte cerrado';
     byId('support-explanation').hidden = false;
     byId('support-explanation').textContent = data.supportOpen
       ? 'Tienes 7 días hábiles desde la entrega para resolver dudas de puesta en marcha o reportar fallas. Si quedó pendiente un aviso, una imagen o un texto acordado, puedes subirlo aquí para que lo incorporemos.'
@@ -792,6 +799,8 @@ function renderSupport(data) {
   byId('support-submissions').hidden = !data.supportSubmissions.length;
   byId('support-submissions').replaceChildren(...data.supportSubmissions.map((submission, index) => {
     const item = document.createElement('li');
+    item.id = 'support-submission-' + (index + 1);
+    item.tabIndex = -1;
     const names = submission.files.map(index => data.files.find(file => file.index === index)?.name).filter(Boolean);
     const description = document.createElement('p');
     description.textContent = (submission.closedAt ? 'Incorporado' : 'Recibido · Pendiente de incorporar') + ' · ' + names.join(', ');
