@@ -1,8 +1,9 @@
 const params = new URLSearchParams(location.search);
-const deliveryPreview = location.pathname === '/seguimiento-local' && params.get('vistaEntrega') === 'vencimiento';
+const previewMode = params.get('vistaEntrega');
+const deliveryPreview = location.pathname === '/seguimiento-local' && ['vencimiento', 'soporte-cerrado'].includes(previewMode);
 const adminView = location.pathname === '/seguimiento-local' && !deliveryPreview;
 const query = new URLSearchParams({ folio: params.get('folio') || '' });
-if (deliveryPreview) query.set('vistaEntrega', 'vencimiento');
+if (deliveryPreview) query.set('vistaEntrega', previewMode);
 if (!adminView && params.has('carga')) query.set('carga', params.get('carga'));
 const endpoint = adminView || deliveryPreview ? '/api/admin/workflow' : '/api/project/workflow';
 const byId = id => document.getElementById(id);
@@ -13,7 +14,9 @@ byId('admin-panel-back').hidden = !adminView && !deliveryPreview;
 if (deliveryPreview) {
   const note = document.createElement('p');
   note.className = 'form-guidance';
-  note.textContent = 'Vista previa de vencimiento · El pedido y los correos siguen sin cambios.';
+  note.textContent = previewMode === 'soporte-cerrado'
+    ? 'Vista previa de soporte cerrado · El plazo real del pedido sigue vigente según su fecha registrada.'
+    : 'Vista previa de vencimiento · El pedido y los correos siguen sin cambios.';
   statusLine.after(note);
 }
 document.body.classList.toggle('admin-workspace-page', adminView);

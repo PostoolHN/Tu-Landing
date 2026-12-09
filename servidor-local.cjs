@@ -522,7 +522,7 @@ function deliveryQualityCurrent(record) {
     && record.deliveryQuality.route === record.route && missingDeliveryLogoFormats(record).length === 0);
 }
 
-function workflowView(row, admin, uploadTicket = '') {
+function workflowView(row, admin, uploadTicket = '', supportClosedPreview = false) {
   const record = JSON.parse(row.payload);
   const { files, client, plan, stage, route, published, draft, adjustments, uploadOpen, approvedAt, deliveredAt, publicationDomain, publicationUrl, supportSubmissions = [] } = record;
   const { folio } = project(row);
@@ -573,7 +573,7 @@ function workflowView(row, admin, uploadTicket = '') {
     reviewDueAt: reviewSchedule(record)?.dueAt, deliveryDueAt: deliverySchedule(record)?.dueAt,
     canApprove, canRequestChanges, adjustmentsPending, canReportIssue: canApprove && !canRequestChanges,
     reviewIssuePending: reviewIssueOpen(record),
-    supportUntil, supportOpen: !record.cancellation?.approvedAt && supportAvailable(stage, supportUntil), supportSubmissions, shopify: shopifyTransfer(record),
+    supportUntil, supportOpen: !supportClosedPreview && !record.cancellation?.approvedAt && supportAvailable(stage, supportUntil), supportSubmissions, shopify: shopifyTransfer(record),
     finalDeliveryRequirements: admin ? finalDeliveryRequirements(record) : undefined,
     finalDeliveryFiles: admin || stage === 'delivered'
       ? finalDeliveryFiles(record).map((file, index) => ({
@@ -1693,12 +1693,21 @@ const server = createServer(async (request, response) => {
           ? '/proyecto-local?' + new URLSearchParams({ folio: url.searchParams.get('folio') || '' }) : '';
         return unavailableProject(response, row, recovery);
       }
-      if (url.searchParams.has('vistaEntrega')) {
-        if (!admin || request.method !== 'GET' || url.searchParams.get('vistaEntrega') !== 'vencimiento') {
+      const previewMode = url.searchParams.get('vistaEntrega');
+      const supportClosedPreview = previewMode === 'soporte-cerrado';
+      if (previewMode !== null) {
+        if (!admin || request.method !== 'GET' || !['vencimiento', 'soporte-cerrado'].includes(previewMode)) {
           return json(response, 403, { error: 'Vista previa de solo lectura.' });
         }
-        row = previewExpiredDelivery(row);
-        if (!row) return json(response, 409, { error: 'La simulación requiere una landing aprobada con formulario.' });
+        if (supportClosedPreview) {
+          const record = JSON.parse(row.payload);
+          if (record.stage !== 'delivered' || record.cancellation?.approvedAt) {
+            return json(response, 409, { error: 'La simulación requiere una entrega confirmada.' });
+          }
+        } else {
+          row = previewExpiredDelivery(row);
+          if (!row) return json(response, 409, { error: 'La simulación requiere una landing aprobada con formulario.' });
+        }
       }
       if (request.method === 'POST' && route.endsWith('/workflow')) {
         if (!request.headers['content-type']?.startsWith('application/json') ||
@@ -1711,7 +1720,7 @@ const server = createServer(async (request, response) => {
         return json(response, 200, await updateWorkflow(settleDeadlines(current), input, admin, url.searchParams.get('carga') || ''));
       }
       if (request.method === 'GET' && route.endsWith('/workflow')) {
-        return json(response, 200, workflowView(row, admin, url.searchParams.get('carga') || ''));
+        return json(response, 200, workflowView(row, admin && !supportClosedPreview, url.searchParams.get('carga') || '', supportClosedPreview));
       }
       const record = JSON.parse(row.payload);
       if (request.method === 'GET' && route.endsWith('/delivery-file')) {
