@@ -452,6 +452,8 @@ function render(data) {
     ? 'Control de calidad guardado para esta entrega.'
     : 'Guarda el control de calidad para habilitar la confirmación de entrega.';
   byId('confirm-delivery').disabled = !data.deliveryQuality;
+  byId('simulate-guide-failure').hidden = !data.canSimulateGuideFailure;
+  byId('simulate-guide-failure').disabled = !data.deliveryQuality || Boolean(data.manualGuideName);
   byId('shopify-deliver').disabled = !data.deliveryQuality;
   const assisted = data.stage === 'approved' && data.route === 'assisted' && Boolean(data.publicationDomain);
   const check = data.publicationFormCheck;
@@ -1075,6 +1077,7 @@ byId('publish').onclick = () => {
     ...(firstShopifyProposal && { shopifyScopeNote: note.value.trim() }),
   }), 'Archivos verificados. Versión habilitada en Mi proyecto.');
 };
+byId('simulate-guide-failure').onclick = () => perform(() => ({ action: 'confirm-delivery', version: workflow.published, simulateGuideFailure: true }), '');
 byId('confirm-delivery').onclick = () => {
   confirmWorkflow('¿Habilitar el ZIP y la guía de la versión aprobada en Mi proyecto?',
     { action: 'confirm-delivery', version: workflow.published }, 'Entrega confirmada. El cliente ya puede descargar sus archivos.');

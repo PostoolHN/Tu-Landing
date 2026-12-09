@@ -543,6 +543,7 @@ function workflowView(row, admin, uploadTicket = '', supportClosedPreview = fals
     sectionCopy: record.sectionCopy,
     deliveryQuality: deliveryQualityCurrent(record),
     deliveryFailure: record.deliveryFailure,
+    canSimulateGuideFailure: record.demoWithoutMail === true && /@example\.test$/i.test(record.email),
     manualGuideName: record.manualDeliveryGuide?.route === record.route ? record.manualDeliveryGuide?.name : undefined,
     publicationFormCheck: record.publicationFormCheck,
     publicationFormTest: record.publicationFormTest,
@@ -1678,13 +1679,14 @@ const server = createServer(async (request, response) => {
         }, false, undefined, true);
         return json(response, created ? 201 : 200, project(row));
       }
+      const guideFailureSample = scenario === 'guide-failure';
       const acceptedScopeSample = scenario === 'accepted-scope';
       const fullIdentitySample = scenario === 'full-identity-expiry';
       const identitySample = scenario === 'identity-expiry' || fullIdentitySample;
       let { row, created } = createOrder({
         ...(acceptedScopeSample && { termsAcceptedAt: new Date().toISOString(), termsVersion: currentTerms().version }),
         paymentKey, client: acceptedScopeSample ? 'Estudio de Identidad QA' : identitySample ? 'Estudio Brújula · Identidad QA' : 'Estudio Brújula QA',
-        email: 'brujula@example.com', plan: identitySample || acceptedScopeSample ? 'Completa' : 'Esencial',
+        email: guideFailureSample ? 'guia-qa@example.test' : 'brujula@example.com', plan: identitySample || acceptedScopeSample ? 'Completa' : 'Esencial',
         quoteDetails: [['Origen', 'Cotización de ejemplo · Pago simulado desde el administrador'], ['Secciones', '3'],
           ['Secciones elegidas', 'Portada · Servicios · Proyectos'], ['Objetivo', 'Agendar citas'],
           ['Correo del formulario', 'Lo indicaré después'],
@@ -1706,12 +1708,12 @@ const server = createServer(async (request, response) => {
           { name: 'notas-del-cliente-qa.txt', label: 'Contenido del cliente',
             content: Buffer.from('Folleto ficticio de Estudio Brújula. Destacar cerámica a medida, series pequeñas y contacto por correo.').toString('base64') },
         ],
-      }, false, undefined, identitySample || acceptedScopeSample);
-      if (identitySample && created) {
+      }, false, undefined, identitySample || acceptedScopeSample || guideFailureSample);
+      if ((identitySample || guideFailureSample) && created) {
         const record = JSON.parse(row.payload);
-        const approvedAt = new Date(Date.now() - 14 * 86400000).toISOString();
+        const approvedAt = new Date(Date.now() - (guideFailureSample ? 0 : 14 * 86400000)).toISOString();
         Object.assign(record, {
-          stage: 'approved', route: 'assisted', approvedAt, approvalMethod: 'client',
+          stage: 'approved', route: guideFailureSample ? 'self' : 'assisted', approvedAt, approvalMethod: 'client',
           proposalSentAt: approvedAt, firstProposalSentAt: approvedAt,
           published: { number: 1, sentAt: approvedAt, html: '<!doctype html><html lang="es"><meta charset="utf-8"><title>Estudio Brújula QA</title><main><h1>Estudio Brújula</h1><p>Landing ficticia para probar la entrega de identidad.</p></main></html>' },
         });
