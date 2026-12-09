@@ -25,11 +25,19 @@ async function buildDeliveryGuidePdf({ folio, client, route, domain, supportUnti
       for (const id of ['zip', 'publicacion-asistida', 'shopify', 'landing']) {
         document.getElementById(id).hidden = id !== section && !(id === 'landing' && route !== 'shopify');
       }
+      document.getElementById('antes-de-empezar').hidden = true;
       if (route === 'shopify') {
         document.querySelector('.guide-hero h1').textContent = 'Guía de tu tienda Shopify';
-        document.getElementById('antes-de-empezar').hidden = true;
         document.getElementById('avisos-pendientes').hidden = true;
         document.getElementById('shopify').classList.add('shopify-print-guide');
+      } else {
+        document.querySelector('.guide-hero h1').textContent = 'Guía de tu landing';
+        if (route === 'self') {
+          const dns = document.getElementById('antes-de-empezar');
+          dns.hidden = false;
+          dns.querySelector('h2').textContent = 'Ayuda para conectar tu dominio';
+          document.getElementById('zip').after(dns);
+        }
       }
       if (supportDate) {
         document.querySelector('[aria-labelledby=delivery-guide-support] p').textContent =
