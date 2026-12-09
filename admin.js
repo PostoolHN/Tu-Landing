@@ -2052,6 +2052,7 @@ async function openSampleProject(scenario = 'payment', fresh = false, attentionE
 }
 
 let paidSampleKey;
+document.querySelector('#stripe-replay-scenario').hidden = !localOrderBackend;
 document.querySelector('#identity-expiry-scenario').hidden = !localOrderBackend;
 document.querySelector('#full-identity-expiry-scenario').hidden = !localOrderBackend;
 document.querySelector('#accepted-scope-scenario').hidden = !localOrderBackend;
@@ -2059,7 +2060,7 @@ document.querySelector('#shopify-identity-scenario').hidden = !localOrderBackend
 document.querySelector('#workflow-demo').addEventListener('submit', async event => {
   event.preventDefault();
   const scenario = event.currentTarget.elements.scenario.value;
-  if (!localOrderBackend || !['payment', 'identity-expiry', 'full-identity-expiry', 'accepted-scope', 'shopify-identity'].includes(scenario)) {
+  if (!localOrderBackend || !['payment', 'identity-expiry', 'full-identity-expiry', 'accepted-scope', 'shopify-identity', 'stripe-replay'].includes(scenario)) {
     openSampleProject(scenario, true);
     return;
   }
@@ -2069,6 +2070,21 @@ document.querySelector('#workflow-demo').addEventListener('submit', async event 
     paidSampleKey ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
     const order = await localOrderRequest('/api/admin/demo-orders', { paymentKey: paidSampleKey, scenario });
     paidSampleKey = undefined;
+    if (scenario === 'stripe-replay') {
+      const { attempts } = order;
+      const summary = attempts.map(({ orders, notices, deliveries }) =>
+        orders + ' folio, ' + notices + ' aviso en bandeja y ' + deliveries + ' envíos').join(' → ');
+      const message = document.createElement('p');
+      message.setAttribute('role', 'status');
+      message.textContent = order.folio + ' · Original y reenvío: ' + summary + '. ';
+      const link = document.createElement('a');
+      link.href = demoProjectLink('admin.html', order.folio) + '#paid-order';
+      link.textContent = 'Abrir pedido de prueba';
+      message.append(link);
+      document.querySelector('#workflow-demo').querySelector('[role="status"]')?.remove();
+      document.querySelector('#workflow-demo').append(message);
+      return;
+    }
     location.assign(demoProjectLink('admin.html', order.folio) + '#paid-order');
   } catch (error) {
     result.textContent = 'No pudimos crear el pedido pagado de prueba. ' + (error.message || '');

@@ -1342,7 +1342,10 @@ async function startStripeCheckout(request, response) {
 
 async function receiveStripeTestWebhook(request, response) {
   const raw = await readRequestBytes(request, 1024 * 1024);
-  const event = signedStripeEvent(raw, request.headers['stripe-signature'], stripeTestSecret);
+  return applyStripeTestEvent(signedStripeEvent(raw, request.headers['stripe-signature'], stripeTestSecret), response);
+}
+
+function applyStripeTestEvent(event, response, withoutMail = false) {
   if (!event || event.livemode !== false) return json(response, 400, { error: 'Evento de prueba no autorizado.' });
   const session = event.data?.object;
   const pendingSpei = event.type === 'checkout.session.completed' && session?.payment_status === 'unpaid' &&
@@ -1378,7 +1381,7 @@ async function receiveStripeTestWebhook(request, response) {
         baseCents: pending.base_cents, taxCents: pending.tax_cents, reference: session.payment_intent,
         spei: event.type === 'checkout.session.async_payment_succeeded' && session.payment_method_types?.includes('customer_balance'),
         paidAt: new Date(event.created * 1000).toISOString(),
-      });
+      }, withoutMail);
       db.prepare('UPDATE stripe_test_checkouts SET order_id = ?, session_id = ? WHERE receipt = ?')
         .run(row.id, session.id, pending.receipt);
       db.exec('COMMIT');
@@ -1488,6 +1491,42 @@ const server = createServer(async (request, response) => {
       }
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
       const { paymentKey, scenario } = await body(request);
+      if (scenario === 'stripe-replay') {
+        const terms = currentTerms();
+        const quote = { paymentKey, client: 'Estudio Delta · Reenvío Stripe QA', email: 'delta@example.test',
+          plan: 'Esencial', acceptedTerms: terms, termsVersion: terms.version, termsAcceptedAt: new Date().toISOString() };
+        validateOrder(quote);
+        const base = prices.Esencial;
+        const tax = Math.round(base * .16);
+        const receipt = randomBytes(24).toString('base64url');
+        const sessionId = 'cs_test_qa_' + receipt;
+        db.prepare(`INSERT INTO stripe_test_checkouts (receipt, payment_key, payload, base_cents, tax_cents, created_at, session_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?)`).run(receipt, paymentKey, JSON.stringify(quote), base, tax, Date.now(), sessionId);
+        const created = Math.floor(Date.now() / 1000);
+        const raw = Buffer.from(JSON.stringify({ id: 'evt_qa_' + receipt, livemode: false,
+          type: 'checkout.session.completed', created, data: { object: {
+            id: sessionId, client_reference_id: receipt, payment_status: 'paid', currency: 'mxn',
+            amount_total: base + tax, payment_intent: 'pi_qa_' + receipt,
+          } } }));
+        const secret = randomBytes(32);
+        const signature = 't=' + created + ',v1=' + createHmac('sha256', secret).update(created + '.').update(raw).digest('hex');
+        const lookup = () => db.prepare('SELECT * FROM orders WHERE payment_key = ?').all('stripe-test:' + paymentKey);
+        let status;
+        const sink = { writeHead(code) { status = code; }, end() {} };
+        const attempts = [];
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          applyStripeTestEvent(signedStripeEvent(raw, signature, secret), sink, true);
+          const rows = lookup();
+          const record = rows[0] && JSON.parse(rows[0].payload);
+          const notices = Object.values(record?.testEmailOutbox || {});
+          attempts.push({ status, orders: rows.length, folio: rows[0] && project(rows[0]).folio,
+            notices: notices.length, deliveries: notices.filter(item => item.delivery).length });
+        }
+        const [first, replay] = attempts;
+        const passed = first.status === 200 && first.orders === 1 && first.notices === 1 && first.deliveries === 0 &&
+          JSON.stringify(first) === JSON.stringify(replay);
+        return json(response, passed ? 200 : 500, { ...project(lookup()[0]), attempts });
+      }
       if (['cancellation-100', 'cancellation-50', 'cancellation-0'].includes(scenario)) {
         const percent = Number(scenario.split('-')[1]);
         const manual = percent === 100;
