@@ -1479,7 +1479,7 @@ const server = createServer(async (request, response) => {
       const input = await body(request);
       const withoutMail = route === '/api/demo/payments' && ['Shopify Inicial', 'Completa', 'Esencial'].includes(input.plan) && input.demoWithoutMail === true;
       if (!approvedOrigin && !withoutMail) return json(response, 403, { error: 'Origen no autorizado.' });
-      const { row, created } = createOrder(input, admin, undefined, withoutMail);
+      const { row, created } = createOrder(input, admin, undefined, withoutMail || (admin && input.demoWithoutMail === true));
       return json(response, created ? 201 : 200, project(row));
     }
     if (request.method === 'POST' && route === '/api/admin/demo-orders') {

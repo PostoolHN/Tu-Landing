@@ -1874,7 +1874,9 @@ form.addEventListener('submit', async event => {
   try {
     let savedProject = project;
     if (!folio && localOrderBackend) {
-      const input = { ...project, totalCents: Math.round(fields.externalTotal.valueAsNumber * 100) };
+      const withoutMail = new URLSearchParams(location.search).get('demo') === 'sin-cobro-ni-correo';
+      const input = { ...project, totalCents: Math.round(fields.externalTotal.valueAsNumber * 100),
+        ...(withoutMail && { demoWithoutMail: true }) };
       const fingerprint = JSON.stringify(input);
       if (manualOrderRequest?.fingerprint !== fingerprint) {
         manualOrderRequest = { fingerprint, key: crypto.randomUUID() };
