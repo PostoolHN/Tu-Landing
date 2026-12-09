@@ -363,6 +363,10 @@ function render(data) {
       cancellation.basis,
       ...(cancellation.amountCents && cancellation.refundMethod === 'bank-transfer' ? ['Transferencia directa: enviar dentro de 2 días hábiles desde la aprobación.'] : []),
       ...(cancellation.amountCents && cancellation.refundMethod === 'stripe-card' ? ['Tarjeta por Stripe: el abono suele verse entre 5 y 10 días hábiles desde que se inicia el reembolso.'] : []),
+      ...(cancellation.stripeRefundStatus ? ['Estado informado por Stripe: ' + {
+        pending: 'Pendiente', requires_action: 'Requiere acción', succeeded: 'Exitoso',
+        failed: 'Fallido', canceled: 'Cancelado',
+      }[cancellation.stripeRefundStatus]] : []),
       ...(cancellation.submittedAt ? ['Trámite registrado: ' + dateLabel(cancellation.submittedAt), 'Referencia: ' + cancellation.reference,
         cancellation.refundedAt ? 'Cancelado y reembolsado · ' + dateLabel(cancellation.refundedAt) : 'Pendiente de confirmar el reembolso'] :
         cancellation.approvedAt && cancellation.amountCents ? ['Aprobado · Pendiente de tramitar'] :
@@ -378,7 +382,7 @@ function render(data) {
   byId('refund-method').textContent = data.payment?.paymentSource === 'stripe-test'
     ? 'Inicia la devolución desde el pago original en Stripe Sandbox.' +
       (data.payment.reference ? ' Referencia del pago: ' + data.payment.reference + '.' : '') +
-      ' Luego registra aquí la referencia del reembolso.'
+      ' Stripe actualizará la referencia y el estado cuando confirme la devolución. Puedes registrarla manualmente si lo necesitas.'
     : cancellation?.refundMethod === 'bank-transfer'
       ? 'Envía la devolución desde tu banco dentro de 2 días hábiles desde la aprobación y registra la clave de rastreo SPEI.'
       : 'Tramita la devolución con el medio de pago original. Luego registra su referencia aquí.';

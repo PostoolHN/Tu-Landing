@@ -1343,6 +1343,37 @@ async function startStripeCheckout(request, response) {
   return json(response, 201, { url });
 }
 
+function reconcileStripeRefund(event) {
+  const refund = event.data?.object;
+  const status = refund?.status;
+  if (refund?.object !== 'refund' || refund.currency !== 'mxn' ||
+      !/^(?:re|pyr)_[a-z0-9]+$/i.test(refund.id || '') ||
+      !/^pi_[a-z0-9]+$/i.test(refund.payment_intent || '') ||
+      !Number.isSafeInteger(refund.amount) || refund.amount <= 0 ||
+      !['pending', 'requires_action', 'succeeded', 'failed', 'canceled'].includes(status) ||
+      !Number.isSafeInteger(event.created) || !Number.isFinite(new Date(event.created * 1000).getTime())) return;
+  const rows = db.prepare(`SELECT * FROM orders
+    WHERE json_extract(payload, '$.paymentSource') = 'stripe-test'
+      AND json_extract(payload, '$.paymentReference') = ? LIMIT 2`).all(refund.payment_intent);
+  if (rows.length !== 1) return;
+  const [row] = rows;
+  const record = JSON.parse(row.payload);
+  const cancellation = record.cancellation;
+  if (!cancellation?.approvedAt || cancellation.amountCents !== refund.amount ||
+      cancellation.refundedAt || (cancellation.reference && cancellation.reference !== refund.id &&
+        !['failed', 'canceled'].includes(cancellation.stripeRefundStatus)) ||
+      (cancellation.stripeRefundEventAt > event.created) ||
+      (cancellation.reference === refund.id && cancellation.stripeRefundStatus === status)) return;
+  const at = new Date(event.created * 1000).toISOString();
+  cancellation.reference = refund.id;
+  cancellation.submittedAt ||= at;
+  cancellation.stripeRefundStatus = status;
+  cancellation.stripeRefundEventAt = event.created;
+  if (status === 'succeeded') cancellation.refundedAt = at;
+  db.prepare('UPDATE orders SET payload = ? WHERE id = ? AND payload = ?')
+    .run(JSON.stringify(record), row.id, row.payload);
+}
+
 async function receiveStripeTestWebhook(request, response) {
   const raw = await readRequestBytes(request, 1024 * 1024);
   return applyStripeTestEvent(signedStripeEvent(raw, request.headers['stripe-signature'], stripeTestSecret), response);
@@ -1350,6 +1381,10 @@ async function receiveStripeTestWebhook(request, response) {
 
 function applyStripeTestEvent(event, response, withoutMail = false) {
   if (!event || event.livemode !== false) return json(response, 400, { error: 'Evento de prueba no autorizado.' });
+  if (['refund.created', 'refund.updated', 'refund.failed'].includes(event.type)) {
+    reconcileStripeRefund(event);
+    return json(response, 200, { received: true });
+  }
   const session = event.data?.object;
   const pendingSpei = event.type === 'checkout.session.completed' && session?.payment_status === 'unpaid' &&
     session.payment_method_types?.includes('customer_balance');
