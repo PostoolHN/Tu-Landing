@@ -7,6 +7,34 @@ if (deliveryPreview) query.set('vistaEntrega', previewMode);
 if (!adminView && params.has('carga')) query.set('carga', params.get('carga'));
 const endpoint = adminView || deliveryPreview ? '/api/admin/workflow' : '/api/project/workflow';
 const byId = id => document.getElementById(id);
+const deliveryZipLink = byId('delivery-zip');
+deliveryZipLink.addEventListener('click', async event => {
+  event.preventDefault();
+  if (deliveryZipLink.getAttribute('aria-disabled') === 'true') return;
+  const status = byId('delivery-zip-status');
+  status.hidden = false;
+  status.textContent = 'Preparando la descarga…';
+  deliveryZipLink.setAttribute('aria-disabled', 'true');
+  try {
+    const response = await fetch(deliveryZipLink.href, { cache: 'no-store' });
+    if (!response.ok || !response.headers.get('content-type')?.startsWith('application/zip')) {
+      throw new Error('No se pudo descargar el ZIP.');
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const download = document.createElement('a');
+    download.href = url;
+    download.download = query.get('folio') + '-Tu-Landing.zip';
+    document.body.append(download);
+    download.click();
+    download.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    status.textContent = 'Descarga iniciada. Busca el ZIP en Descargas de tu navegador.';
+  } catch {
+    status.textContent = 'No pudimos descargar el ZIP. Actualiza Mi proyecto e inténtalo de nuevo.';
+  } finally {
+    deliveryZipLink.removeAttribute('aria-disabled');
+  }
+});
 const statusLine = byId('status');
 const confirmDialog = byId('workflow-confirm');
 byId('project-access-back').hidden = adminView || deliveryPreview;
