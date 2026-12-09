@@ -2060,7 +2060,7 @@ document.querySelector('#shopify-identity-scenario').hidden = !localOrderBackend
 document.querySelector('#workflow-demo').addEventListener('submit', async event => {
   event.preventDefault();
   const scenario = event.currentTarget.elements.scenario.value;
-  if (!localOrderBackend || !['payment', 'identity-expiry', 'full-identity-expiry', 'accepted-scope', 'shopify-identity', 'stripe-replay'].includes(scenario)) {
+  if (!localOrderBackend || !['payment', 'identity-expiry', 'full-identity-expiry', 'accepted-scope', 'shopify-identity', 'stripe-replay', 'guide-failure'].includes(scenario)) {
     openSampleProject(scenario, true);
     return;
   }
