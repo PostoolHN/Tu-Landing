@@ -26,8 +26,8 @@ codeForm.addEventListener('submit', async event => {
   button.disabled = true;
   status.textContent = 'Verificando el acceso…';
   try {
-    const { url } = await localOrderRequest('/api/project/login', Object.fromEntries(new FormData(codeForm)));
-    location.assign(url);
+    const { url, challenge } = await localOrderRequest('/api/project/login', Object.fromEntries(new FormData(codeForm)));
+    location.assign(url || '/proyecto-local#' + new URLSearchParams({ challenge }));
   } catch (error) {
     status.textContent = error.message || 'No pudimos verificar tu acceso. Intenta de nuevo.';
     const folio = codeForm.elements.folio.value.trim().toUpperCase();

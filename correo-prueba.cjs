@@ -102,4 +102,29 @@ async function sendTestEmail(config, folio, email, transport = fetch) {
   return id;
 }
 
-module.exports = { testMailConfig, sendTestEmail, refundMessage };
+async function sendProjectAccessCode(config, folio, code, challenge, transport = fetch) {
+  const response = await transport('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json',
+      'Idempotency-Key': 'tulanding-access/' + challenge },
+    body: JSON.stringify({ from: config.from, to: [config.to], subject: '[Prueba Tu Landing] ' + folio + ' · Código para Mi proyecto',
+      text: 'Tu código para abrir Mi proyecto · ' + folio + ' es ' + code + '. Vence en 10 minutos y sirve una sola vez.' }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error('El proveedor rechazó el código de acceso.');
+}
+
+async function sendContactMessage(config, { name, email, message }, transport = fetch) {
+  const response = await transport('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      from: config.from, to: [config.to], reply_to: email, subject: 'Consulta desde Tu Landing',
+      text: 'Nombre: ' + name + '\nCorreo: ' + email + '\n\n' + message,
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error('El proveedor rechazó el mensaje de contacto.');
+}
+
+module.exports = { testMailConfig, sendTestEmail, sendProjectAccessCode, sendContactMessage, refundMessage };

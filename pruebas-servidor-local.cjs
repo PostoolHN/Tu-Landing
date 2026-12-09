@@ -1,12 +1,14 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { randomUUID, createHmac, generateKeyPairSync, sign } = require('node:crypto');
-const { mkdtemp, rm } = require('node:fs/promises');
+const { mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { once } = require('node:events');
 const { test } = require('node:test');
-const { DatabaseSync } = require('node:sqlite');
+const { DatabaseSync, backup } = require('node:sqlite');
+const { runInNewContext } = require('node:vm');
+const { buildDeliveryGuidePdf } = require('./guia-entrega-pdf.cjs');
 const { testMailConfig, sendTestEmail } = require('./correo-prueba.cjs');
 const { signedStripeEvent, createStripeTestSession, retrieveStripeTestSession } = require('./stripe-pruebas.cjs');
 const { validateShopifyQuote } = require('./validar-shopify.cjs');
@@ -83,6 +85,97 @@ test('En modo Access el servidor rechaza la contraseña anterior y mantiene Mi p
       assert.equal(response.headers.has('www-authenticate'), false);
     }
     assert.equal((await fetch(origin + '/mi-proyecto.html')).status, 200);
+  } finally {
+    server.kill();
+    await exited;
+    await rm(join(data, 'orders.sqlite'), { force: true });
+  }
+});
+
+test('Mi proyecto exige un código de correo de un solo uso cuando se activa la verificación', async () => {
+  const data = await mkdtemp(join(tmpdir(), 'tulanding-otp-'));
+  const childScript = `
+    const http = require('node:http');
+    const listen = http.Server.prototype.listen;
+    http.Server.prototype.listen = function (...args) {
+      this.once('listening', () => console.log('PORT:' + this.address().port));
+      return listen.apply(this, args);
+    };
+    global.fetch = async (_, init) => {
+      const mail = JSON.parse(init.body);
+      if (mail.subject.includes('Código para Mi proyecto')) {
+        console.log('OTP:' + mail.text.match(/ es ([0-9]{6})/)[1]);
+      }
+      return Response.json({ id: 'ficticio' });
+    };
+    require(process.argv[1]);
+  `;
+  const host = 'preview.example.test';
+  const password = randomUUID();
+  const server = spawn(process.execPath, ['-e', childScript, join(__dirname, 'servidor-local.cjs')], {
+    env: { ...process.env, TULANDING_DATA: data, TULANDING_PORT: '0', TULANDING_PREVIEW_ORIGIN: 'https://' + host,
+      TULANDING_ADMIN_ORIGIN: '', TULANDING_ADMIN_PASSWORD: randomUUID(), TULANDING_PREVIEW_PASSWORD: password,
+      TULANDING_PROJECT_OTP_SECRET: randomUUID(), TULANDING_RESEND_API_KEY: 'prueba',
+      TULANDING_TEST_MAIL_FROM: 'pruebas@example.test', TULANDING_TEST_MAIL_TO: 'qa@example.test' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const exited = once(server, 'exit');
+  let output = '';
+  function readOutput(pattern) {
+    return new Promise((resolve, reject) => {
+      function check() {
+        const match = output.match(pattern);
+        if (match) {
+          server.stdout.off('data', check);
+          resolve(match[1]);
+        }
+      }
+      server.stdout.on('data', check);
+      check();
+      exited.then(() => reject(new Error('El servidor terminó antes de completar la prueba.')));
+    });
+  }
+  server.stdout.on('data', chunk => { output += chunk; });
+  try {
+    const port = await readOutput(/PORT:(\d+)/);
+    const authorization = 'Basic ' + Buffer.from('pruebas:' + password).toString('base64');
+    const request = (path, body, cookie) => new Promise((resolve, reject) => {
+      const outbound = require('node:http').request({ hostname: '127.0.0.1', port, path,
+        method: body ? 'POST' : 'GET', headers: { Host: host, Origin: 'https://' + host,
+          Authorization: authorization, 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+      }, async incoming => {
+        try {
+          const chunks = [];
+          for await (const chunk of incoming) chunks.push(chunk);
+          resolve(new Response(Buffer.concat(chunks), { status: incoming.statusCode, headers: incoming.headers }));
+        } catch (error) { reject(error); }
+      });
+      outbound.on('error', reject);
+      outbound.end(body ? JSON.stringify(body) : undefined);
+    });
+    const created = await request('/api/demo/payments', { paymentKey: randomUUID(), client: 'Acceso QA',
+      email: 'cliente@example.test', plan: 'Esencial' });
+    assert.equal(created.status, 201);
+    const { folio, customerAccessKey: access } = await created.json();
+    const url = '/api/project/workflow?folio=' + folio;
+    const link = await request('/proyecto-local?access=' + access);
+    assert.equal(link.status, 303);
+    assert.equal(link.headers.has('set-cookie'), false);
+    assert.equal((await request(url)).status, 404);
+    const requested = await request('/api/project/session', { access });
+    assert.equal(requested.status, 200);
+    assert.equal(requested.headers.has('set-cookie'), false);
+    const { challenge } = await requested.json();
+    const code = await readOutput(/OTP:(\d{6})/);
+    const verify = code => request('/api/project/verify', { challenge, code });
+    assert.equal((await verify(code === '000000' ? '000001' : '000000')).status, 401);
+    const verified = await verify(code);
+    assert.equal(verified.status, 200);
+    const cookie = verified.headers.get('set-cookie').split(';')[0];
+    assert.equal((await (await request(url, null, cookie)).json()).folio, folio);
+    assert.equal((await verify(code)).status, 401);
+    assert.deepEqual(await (await request('/api/project/session', { access }, cookie)).json(),
+      { url: '/proyecto-local?folio=' + folio });
   } finally {
     server.kill();
     await exited;
@@ -207,7 +300,26 @@ test('El aviso de prueba apunta solo al buzón de prueba y usa una clave estable
 test('Regresión de pedidos en un servidor local aislado', async t => {
   const data = await mkdtemp(join(tmpdir(), 'tulanding-qa-'));
   const password = randomUUID();
-  const server = spawn(process.execPath, [join(__dirname, 'servidor-local.cjs')], {
+  const termsFile = join(data, 'legal-qa.html');
+  const preload = join(data, 'legal-fixture.cjs');
+  const originalLegal = await readFile(join(__dirname, 'legal.html'), 'utf8');
+  await writeFile(termsFile, originalLegal);
+  await writeFile(preload, `const fs = require('node:fs');
+const read = fs.readFileSync;
+fs.readFileSync = (file, ...options) => read(
+  file === ${JSON.stringify(join(__dirname, 'legal.html'))} ? ${JSON.stringify(termsFile)} : file, ...options
+);
+const guides = require(${JSON.stringify(join(__dirname, 'guia-entrega-pdf.cjs'))});
+const render = guides.buildDeliveryGuidePdf;
+let failedOnce = false;
+guides.buildDeliveryGuidePdf = async options => {
+  if (options.client === 'Fallo manual QA' || (options.client === 'Fallo transitorio QA' && !failedOnce)) {
+    failedOnce = true;
+    throw new Error('Fallo controlado de generación');
+  }
+  return render(options);
+};`);
+  const server = spawn(process.execPath, ['--require', preload, join(__dirname, 'servidor-local.cjs')], {
     env: { ...process.env, TULANDING_DATA: data, TULANDING_PORT: '0', TULANDING_ADMIN_PASSWORD: password,
       TULANDING_DEADLINE_INTERVAL_MS: '40', TULANDING_RESEND_API_KEY: '', TULANDING_PREVIEW_ORIGIN: '' },
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -216,7 +328,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
   t.after(async () => {
     server.kill();
     await exited;
-    await rm(join(data, 'orders.sqlite'), { force: true });
+    await rm(data, { recursive: true, force: true });
   });
   let startup = '';
   const origin = await new Promise((resolve, reject) => {
@@ -291,6 +403,108 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const draft = await adminAction(order, 'draft', { html });
     return adminAction(order, 'publish', { version: draft.draft, referencesChecked: true });
   }
+  await t.test('Fallo de guía mantiene la entrega pendiente y permite reintentar o adjuntar sin duplicar avisos', async () => {
+    const script = await readFile(join(__dirname, 'flujo-local.js'), 'utf8');
+    const renderer = script.slice(script.indexOf('function renderNextAction'), script.indexOf('function renderShopify'));
+    function card(data, adminView) {
+      const nodes = new Map();
+      const byId = id => {
+        if (!nodes.has(id)) nodes.set(id, { classList: { toggle() {} }, querySelector: () => ({}) });
+        return nodes.get(id);
+      };
+      runInNewContext(renderer + '\nrenderNextAction(data);', { data, adminView, byId });
+      return { title: byId('next-action-title').textContent, detail: byId('next-action-detail').textContent, href: byId('next-action-link').href };
+    }
+    for (const manual of [false, true]) {
+      const client = manual ? 'Fallo manual QA' : 'Fallo transitorio QA';
+      const input = { ...fixture('Completa', client), demoWithoutMail: true };
+      const order = await (await request('/api/demo/payments', { body: input, status: 201 })).json();
+      const { published: version } = await publish(order, '<h1>' + client + '</h1>');
+      await clientAction(order, 'approve', { version, route: 'self' });
+      const quality = { version, route: 'self', contentChecked: true, handoffChecked: true };
+      await adminAction(order, 'confirm-quality', quality);
+      const failure = await adminAction(order, 'confirm-delivery', { version }, 503);
+      assert.equal(failure.deliveryFailure, order.folio + '-Guia-de-entrega.pdf');
+      const currentAdmin = await (await request(adminPath(order), { admin: true })).json();
+      const currentClient = await (await request(clientPath(order))).json();
+      assert.equal(currentAdmin.stage, 'approved');
+      assert.equal(currentClient.stage, 'approved');
+      assert.equal(currentClient.deliveryFailure, undefined);
+      assert.ok(!currentAdmin.testEmails.some(mail => mail.key === 'delivery'));
+      assert.deepEqual(card(currentAdmin, true), { title: 'No se pudo generar un archivo',
+        detail: 'Falló ' + failure.deliveryFailure + '. La entrega sigue pendiente. Reintenta la confirmación o adjunta la guía manual.',
+        href: '#manual-delivery-guide' });
+      assert.equal(card(currentClient, false).title, 'Preparando la entrega');
+      await request(clientPath(order, '/zip'), { status: 404 });
+      await request(clientPath(order, '/guide.pdf'), { status: 404 });
+      let manualPdf;
+      if (manual) {
+        const name = order.folio + '-Guia-manual.pdf';
+        const document = { name: 'Nota-de-entrega.txt', content: Buffer.from('Nota de entrega ficticia').toString('base64') };
+        await adminAction(order, 'final-delivery-files', { version, logos: [], documents: [document] });
+        await adminAction(order, 'save-delivery-guide', { version, guide: { name, content: 'YWJj' } }, 400);
+        manualPdf = await buildDeliveryGuidePdf({ folio: order.folio, client, route: 'self' });
+        const saved = await adminAction(order, 'save-delivery-guide', { version, guide: { name, content: manualPdf.toString('base64') } });
+        assert.equal(saved.manualGuideName, name);
+        assert.equal(card(saved, true).href, '#delivery-quality');
+        await adminAction(order, 'confirm-delivery', { version }, 409);
+        await adminAction(order, 'confirm-quality', quality);
+      }
+      const delivered = await adminAction(order, 'confirm-delivery', { version });
+      assert.equal(delivered.stage, 'delivered');
+      assert.equal(delivered.deliveryFailure, undefined);
+      assert.equal(delivered.testEmails.filter(mail => mail.key === 'delivery').length, 1);
+      assert.ok(delivered.testEmails.every(mail => !mail.delivery));
+      const deliveryPdf = Buffer.from(await (await request(clientPath(order, '/guide.pdf'))).arrayBuffer());
+      assert.equal(deliveryPdf.subarray(0, 5).toString(), '%PDF-');
+      if (manualPdf) assert.deepEqual(deliveryPdf, manualPdf);
+      const zip = Buffer.from(await (await request(clientPath(order, '/zip'))).arrayBuffer());
+      assert.ok(zip.includes(deliveryPdf));
+      if (manual) {
+        assert.ok(zip.includes(Buffer.from('Documentacion/Nota-de-entrega.txt')));
+        assert.ok(zip.includes(Buffer.from('Nota de entrega ficticia')));
+      }
+      await adminAction(order, 'confirm-delivery', { version }, 409);
+      assert.equal((await (await request('/api/demo/payments', { body: input })).json()).folio, order.folio);
+      const repeated = await (await request(adminPath(order), { admin: true })).json();
+      assert.equal(repeated.testEmails.filter(mail => mail.key === 'delivery').length, 1);
+    }
+  });
+  await t.test('Completa conserva el alcance y la copia aceptada aunque se publiquen otros términos', async () => {
+    const activeVersion = async () => (await (await request('/index.html')).text())
+      .match(/name="tulanding-terms-version" content="([a-f\d]+)"/)[1];
+    const quote = {
+      ...fixture('Completa', 'Estudio de identidad QA'),
+      termsAcceptedAt: new Date().toISOString(), termsVersion: await activeVersion(),
+      quoteDetails: [['Secciones', '5'], ['Secciones elegidas', 'Portada · Servicios · Equipo · Clientes · Galería'],
+        ['Propuestas solicitadas', 'Diseño de la landing · Un concepto para mi logo · Una paleta de colores']],
+    };
+    const order = await (await request('/api/demo/payments', { body: quote, status: 201 })).json();
+    const customer = async () => (await (await request(clientPath(order))).json()).acceptedScope;
+    const admin = async () => (await (await request(adminPath(order), { admin: true })).json()).acceptedScope;
+    const scope = await customer();
+    assert.deepEqual(await admin(), scope);
+    assert.equal(scope.totalCents, 463884);
+    assert.equal(scope.terms.version, quote.termsVersion);
+    assert.match(scope.deliverables.join(' · '), /PNG transparente y SVG.*paleta con códigos HEX/);
+    assert.doesNotMatch(scope.deliverables.join(' · '), /ideas de dominio/);
+    const revision = 'Términos de la segunda publicación de prueba';
+    try {
+      await writeFile(termsFile, originalLegal.replace('Alcance de los paquetes', revision));
+      const version = await activeVersion();
+      assert.notEqual(version, quote.termsVersion);
+      await request('/api/demo/payments', { body: { ...quote, paymentKey: randomUUID() }, status: 409 });
+      const newer = await (await request('/api/demo/payments', {
+        body: { ...quote, paymentKey: randomUUID(), termsVersion: version }, status: 201,
+      })).json();
+      assert.match((await (await request(clientPath(newer))).json()).acceptedScope.terms.html, new RegExp(revision));
+      assert.deepEqual(await customer(), scope);
+      assert.deepEqual(await admin(), scope);
+      assert.doesNotMatch(scope.terms.html, new RegExp(revision));
+    } finally {
+      await writeFile(termsFile, originalLegal);
+    }
+  });
   await t.test('La revisión de referencias protege la propuesta y el ZIP', async () => {
     const order = await (await request('/api/demo/payments', { body: fixture('Esencial', 'Control de archivos QA'), status: 201 })).json();
     const dirty = await adminAction(order, 'draft', { html: '<!doctype html><html><p>ChatGPT</p></html>' });
@@ -341,6 +555,15 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const create = async client => (await request('/api/demo/payments', { body: fixture('Esencial', client), status: 201 })).json();
     const a = await create('Privacidad A');
     const b = await create('Privacidad B');
+    const packagePath = '/api/admin/work-package?folio=' + a.folio;
+    await request(packagePath, { status: 401 });
+    const workPackage = await request(packagePath, { admin: true });
+    assert.match(workPackage.headers.get('content-disposition'), new RegExp(a.folio));
+    const workZip = Buffer.from(await workPackage.arrayBuffer());
+    assert.ok(workZip.includes(a.folio + '/Cotizacion.json'));
+    assert.ok(workZip.includes(a.folio + '/Materiales/01-material-qa.txt'));
+    assert.ok(!workZip.includes(b.folio));
+    assert.ok(!workZip.includes(a.customerAccessKey));
     await publish(a, first);
     await publish(b, second);
     const original = await (await request(adminPath(a), { admin: true })).json();
@@ -389,8 +612,12 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     await request(route, { cookie, status: 404 });
     const secondLogin = await sessionFor(order.customerAccessKey);
     const database = new DatabaseSync(join(data, 'orders.sqlite'));
-    database.prepare('UPDATE project_sessions SET expires_at = 0 WHERE order_id = ?').run(Number(order.folio.slice(4)));
-    database.close();
+    try {
+      database.exec('PRAGMA busy_timeout = 1500');
+      database.prepare('UPDATE project_sessions SET expires_at = 0 WHERE order_id = ?').run(Number(order.folio.slice(4)));
+    } finally {
+      database.close();
+    }
     await request(route, { cookie: secondLogin.cookie, status: 404 });
   });
   function editRecord(order, edit) {
@@ -412,12 +639,12 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     });
   }
 
-  async function waitForSaved(order, predicate) {
+  async function waitForSaved(order, predicate, attempts = 50) {
     const db = new DatabaseSync(join(data, 'orders.sqlite'), { readOnly: true });
     try {
       db.exec('PRAGMA busy_timeout = 1500');
       const read = db.prepare('SELECT payload FROM orders WHERE id = ?');
-      for (let attempt = 0; attempt < 50; attempt += 1) {
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
         const record = JSON.parse(read.get(Number(order.folio.slice(4))).payload);
         if (predicate(record)) return record;
         await new Promise(resolve => setTimeout(resolve, 40));
@@ -464,17 +691,22 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
   });
 
   await t.test('Cancelar calcula el porcentaje y solo avisa al aprobar e iniciar el trámite', async () => {
-    const paidAt = new Date(Date.now() - 60000).toISOString();
+    const paidSecond = Math.floor((Date.now() - 60000) / 1000) * 1000;
+    const paidAt = new Date(paidSecond + 600).toISOString();
     const manual = await (await request('/api/admin/manual-orders', {
       admin: true, status: 201, body: { ...fixture('Esencial', 'Cancelación directa QA'), files: [], paidAt, totalCents: 347884 },
     })).json();
     const checkout = await (await request('/api/demo/payments', {
       status: 201, body: fixture('Esencial', 'Cancelación cotizador QA'),
     })).json();
+    editRecord(checkout, record => { record.paidAt = paidAt; });
+    await adminAction(manual, 'register-cancellation', { receivedAt: new Date(paidSecond - 1000).toISOString(), reason: '' }, 400);
     for (const [order, percent, amount] of [[manual, 100, 347884], [checkout, 50, 173942]]) {
-      const cancellation = await adminAction(order, 'register-cancellation', { receivedAt: new Date().toISOString(), reason: 'QA' });
+      const requestDetails = { receivedAt: new Date(paidSecond).toISOString(), reason: 'QA' };
+      const cancellation = await adminAction(order, 'register-cancellation', requestDetails);
       assert.equal(cancellation.cancellation.percent, percent);
       assert.equal(cancellation.cancellation.amountCents, amount);
+      await adminAction(order, 'register-cancellation', requestDetails, 409);
       assert.deepEqual(cancellation.testEmails.map(mail => mail.key), ['payment', 'cancellation-received']);
       assert.match(cancellation.testEmails[1].message, /Revisaremos la etapa/);
       assert.match(cancellation.testEmails[0].paymentStartNote, percent === 100
@@ -501,8 +733,13 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
       await adminAction(order, 'confirm-refund-completed', { verified: true }, 409);
     }
     const sent = await (await request('/api/demo/payments', { status: 201, body: fixture('Completa', 'Propuesta enviada QA') })).json();
-    const published = await publish(sent, first);
-    const after = await adminAction(sent, 'register-cancellation', { receivedAt: published.proposalSentAt, reason: '' });
+    await publish(sent, first);
+    const sentSecond = paidSecond + 1000;
+    editRecord(sent, record => {
+      record.paidAt = paidAt;
+      record.firstProposalSentAt = new Date(sentSecond + 600).toISOString();
+    });
+    const after = await adminAction(sent, 'register-cancellation', { receivedAt: new Date(sentSecond).toISOString(), reason: '' });
     assert.equal(after.cancellation.percent, 0);
     const decision = await adminAction(sent, 'approve-cancellation');
     assert.match(decision.testEmails.find(mail => mail.key === 'refund-approved').subject, /cancelación/);
@@ -511,7 +748,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.equal(decision.cancelled, false);
     assert.equal(decision.canApprove, true);
     assert.match(decision.testEmails.find(mail => mail.key === 'refund-approved').refund.message,
-      /Según nuestras políticas de cancelación y reembolsos, no corresponde un reembolso.*primera propuesta/);
+      /^Según nuestras políticas de cancelación y reembolsos, no corresponde un reembolso.*primera propuesta/);
   });
 
   await t.test('Esencial manual espera confirmación, cierra la liga y conserva el plazo al reintentar', async () => {
@@ -520,6 +757,9 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const start = await (await request(adminPath(order), { admin: true })).json();
     assert.equal(start.firstProposalDueAt, null);
     assert.equal(start.awaitingManualMaterials, true);
+    const waitingCustomer = await (await request(clientPath(order))).json();
+    assert.equal(waitingCustomer.awaitingManualMaterials, true);
+    assert.equal(waitingCustomer.firstProposalDueAt, null);
     await adminAction(order, 'confirm-files', {}, 409);
     const draft = await adminAction(order, 'draft', { html: first });
     await adminAction(order, 'publish', { version: draft.draft, referencesChecked: true }, 409);
@@ -535,6 +775,7 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const confirmed = await adminAction(order, 'confirm-files');
     assert.ok(Date.parse(confirmed.firstProposalDueAt) > Date.parse(confirmed.materialsRegisteredAt));
     assert.equal(confirmed.awaitingManualMaterials, false);
+    assert.equal((await (await request(clientPath(order))).json()).firstProposalDueAt, confirmed.firstProposalDueAt);
     assert.equal((await adminAction(order, 'confirm-files')).firstProposalDueAt, confirmed.firstProposalDueAt);
     const replacement = await adminAction(order, 'request-files', { description: 'Adjunta el logo corregido.' });
     assert.notEqual(replacement.uploadTicket, uploadTicket);
@@ -547,6 +788,19 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const current = await (await request(adminPath(order), { admin: true })).json();
     assert.equal(current.files.length, 2);
     assert.equal(current.firstProposalDueAt, confirmed.firstProposalDueAt);
+    await publish(order, first);
+    const review = await (await request(clientPath(order))).json();
+    assert.equal(review.canApprove, true);
+    assert.ok(Date.parse(review.reviewDueAt) > Date.parse(review.proposalSentAt));
+    assert.equal(review.awaitingManualMaterials, false);
+    await clientAction(order, 'approve', { version: review.published, route: 'self' });
+    await adminAction(order, 'confirm-quality', { version: review.published, route: 'self', contentChecked: true, handoffChecked: true, referencesChecked: true });
+    await adminAction(order, 'confirm-delivery', { version: review.published });
+    const delivered = await (await request(clientPath(order))).json();
+    assert.equal(delivered.stage, 'delivered');
+    assert.equal(delivered.route, 'self');
+    await request(clientPath(order, '/zip'));
+    await checkGuidePdf(order);
   });
 
   await t.test('Tres importes, reintento idempotente y control de acceso por folio', async () => {
@@ -768,7 +1022,9 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
 
   await t.test('El servidor persiste recordatorios y vencimientos sin peticiones del navegador', async () => {
     const order = await (await request('/api/demo/payments', {
-      body: fixture('Completa', 'Vencimientos QA'), status: 201,
+      body: { ...fixture('Completa', 'Vencimientos QA'), quoteDetails: [
+        ['Objetivo', 'Recibir solicitudes de cotización'], ['Correo del formulario', 'Lo indicaré después'],
+      ] }, status: 201,
     })).json();
     await publish(order, first);
     editRecord(order, record => { record.published.sentAt = businessDaysAgo(3); });
@@ -789,16 +1045,21 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.equal(approved.approvalMethod, 'expired');
     assert.equal(approved.published.number, 2);
     assert.equal(approved.route, '');
+    assert.equal((await (await request(clientPath(order))).json()).publicationForm.email, '');
+    await clientAction(order, 'delivery-route', { route: 'assisted' });
     await request(clientPath(order, '/zip'), { status: 404 });
     editRecord(order, record => { record.approvedAt = businessDaysAgo(5); });
     await waitForSaved(order, r => Object.keys(r.deadlineNotices || {}).some(k => k.startsWith('delivery:')));
     editRecord(order, record => { record.approvedAt = businessDaysAgo(7); });
     const blocked = await waitForSaved(order, r => Object.keys(r.deadlineNotices || {}).some(k => k.startsWith('delivery-blocked:')));
     assert.equal(blocked.stage, 'approved');
-    await adminAction(order, 'confirm-quality', { version: 2, route: '', contentChecked: true, handoffChecked: true, referencesChecked: true, fallbackReady: true });
-    const delivered = await waitForSaved(order, r => r.stage === 'delivered');
+    await adminAction(order, 'confirm-quality', { version: 2, route: 'assisted', contentChecked: true, handoffChecked: true, referencesChecked: true, fallbackReady: true });
+    const delivered = await waitForSaved(order, r => r.stage === 'delivered', 750);
     assert.equal(delivered.route, 'self');
     assert.ok(delivered.deliveryFallbackAt);
+    const storedGuide = Buffer.from(delivered.deliveryGuidePdf, 'base64');
+    assert.equal(storedGuide.subarray(0, 5).toString(), '%PDF-');
+    assert.deepEqual(Buffer.from(await (await request(clientPath(order, '/guide.pdf'))).arrayBuffer()), storedGuide);
     assert.ok(Date.parse(delivered.supportUntil) > Date.parse(delivered.deliveredAt));
     assert.match(await (await request(clientPath(order, '/guide'))).text(), /Versión aprobada 2/);
     await clientAction(order, 'support-files', { files: materials, notes: 'Recibido antes del cierre de soporte.' });
@@ -806,18 +1067,37 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     const closed = await waitForSaved(order, r => Object.keys(r.deadlineNotices || {}).some(k => k.startsWith('support:')));
     assert.equal(closed.supportSubmissions.length, 1);
     await clientAction(order, 'support-files', { files: materials, notes: '' }, 409);
+    const customerAfterSupport = await (await request(clientPath(order))).json();
+    assert.equal(customerAfterSupport.supportOpen, false);
+    assert.ok(Date.parse(customerAfterSupport.projectAccessUntil) > Date.now());
+    assert.equal(customerAfterSupport.supportSubmissions.length, 1);
+    const adminAfterSupport = await (await request(adminPath(order), { admin: true })).json();
+    assert.equal(adminAfterSupport.supportSubmissions[0].closedAt, undefined);
+    const zipAfterSupport = await request(clientPath(order, '/zip'));
+    assert.match(zipAfterSupport.headers.get('content-type'), /^application\/zip/);
   });
 
   await t.test('Un reporte técnico suspende la revisión y la corrección reinicia el plazo', async () => {
     const order = await (await request('/api/demo/payments', {
-      body: fixture('Esencial', 'Reporte QA'), status: 201,
+      body: { ...fixture('Esencial', 'Reporte QA'), quoteDetails: [
+        ['Objetivo', 'Agendar citas'],
+        ['Correo del formulario', 'Lo indicaré después'],
+      ] }, status: 201,
     })).json();
     await publish(order, first);
     await clientAction(order, 'report-issue', { version: 1, notes: 'Todavía hay una ronda disponible.' }, 409);
-    await clientAction(order, 'adjustments', { version: 1, notes: 'Usar el título revisado.' });
+    const adjustments = await clientAction(order, 'adjustments', { version: 1, notes: 'Usar el título revisado.' });
+    assert.equal(adjustments.adjustmentsPending, true);
+    assert.equal(adjustments.reviewIssuePending, false);
+    const adminAdjustments = await (await request(adminPath(order), { admin: true })).json();
+    assert.equal(adminAdjustments.adjustment.notes, 'Usar el título revisado.');
     await publish(order, second);
     const reported = await clientAction(order, 'report-issue', { version: 2, notes: 'El enlace de contacto no abre.' });
     assert.equal(reported.reviewIssuePending, true);
+    assert.equal(reported.adjustmentsPending, false);
+    const adminReport = await (await request(adminPath(order), { admin: true })).json();
+    assert.equal(adminReport.reviewIssue.notes, 'El enlace de contacto no abre.');
+    assert.equal(reported.reviewRoundsUsed, 1);
     assert.equal(reported.reviewDueAt, undefined);
     await clientAction(order, 'approve', { version: 2 }, 409);
     editRecord(order, record => { record.published.sentAt = businessDaysAgo(6); });
@@ -829,7 +1109,33 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.equal(corrected.reviewIssuePending, false);
     assert.equal(corrected.canRequestChanges, false);
     assert.ok(Date.parse(corrected.reviewDueAt) > Date.now());
-    await clientAction(order, 'approve', { version: 3, route: 'self' });
+    const accepted = await clientAction(order, 'approve', { version: 3, route: 'assisted' });
+    assert.equal(accepted.stage, 'approved');
+    assert.equal(accepted.publicationForm.email, '');
+    await clientAction(order, 'publication-domain', { domain: 'publicacion.example.test' });
+    await adminAction(order, 'confirm-quality', { version: 3, route: 'assisted', contentChecked: true, handoffChecked: true, referencesChecked: true });
+    const url = 'https://publicacion.example.test/';
+    const publication = { version: 3, url, verified: true };
+    await adminAction(order, 'confirm-publication', publication, 409);
+    const formCheck = { version: 3, url, type: 'Cita', email: 'citas@example.test', received: true };
+    await adminAction(order, 'request-publication-form-test', formCheck, 400);
+    await clientAction(order, 'set-publication-form-email', { email: 'citas@example.test' });
+    await adminAction(order, 'request-publication-form-test', { ...formCheck, email: 'otro@example.test' }, 400);
+    const firstTest = await adminAction(order, 'request-publication-form-test', formCheck);
+    assert.equal(firstTest.publicationForm.email, 'citas@example.test');
+    const clientTest = (await (await request(clientPath(order))).json()).publicationFormPendingTest;
+    assert.equal(clientTest.id, firstTest.publicationFormTest.id);
+    await clientAction(order, 'respond-publication-form-test', { testId: clientTest.id, received: false });
+    await adminAction(order, 'confirm-publication', publication, 409);
+    const retry = await adminAction(order, 'request-publication-form-test', formCheck);
+    await clientAction(order, 'respond-publication-form-test', { testId: clientTest.id, received: true }, 409);
+    await clientAction(order, 'respond-publication-form-test', { testId: retry.publicationFormTest.id, received: true });
+    const checked = await (await request(adminPath(order), { admin: true })).json();
+    assert.equal(checked.publicationFormCheck.email, 'citas@example.test');
+    assert.equal(checked.publicationFormCheck.confirmedBy, 'client');
+    assert.ok(checked.publicationFormCheck.receivedAt);
+    await adminAction(order, 'confirm-publication', { ...publication, url: url + 'otra-pagina' }, 409);
+    assert.equal((await adminAction(order, 'confirm-publication', publication)).stage, 'delivered');
   });
 
   await t.test('Editar un pedido anterior conserva su desglose y total cobrados', async () => {
@@ -922,4 +1228,207 @@ test('Regresión de pedidos en un servidor local aislado', async t => {
     assert.deepEqual(entries.at(-1).params, { envio: 1 });
     assert.equal(new Set(entries.map(email => email.key)).size, entries.length);
   });
+  await t.test('El modo operativo aísla simulaciones y conserva el ZIP y PDF del pedido operativo', async () => {
+    const simulated = await (await request('/api/demo/payments', { status: 201,
+      body: fixture('Completa', 'Pedido simulado QA') })).json();
+    const operational = await (await request('/api/admin/manual-orders', { admin: true, status: 201,
+      body: { ...fixture('Completa', 'Pedido operativo QA'), paidAt: new Date().toISOString(), totalCents: 463884 } })).json();
+    const { published: version } = await publish(operational, '<h1>Pedido operativo QA</h1>');
+    await clientAction(operational, 'approve', { version, route: 'self' });
+    await adminAction(operational, 'confirm-quality', { version, route: 'self', contentChecked: true, handoffChecked: true });
+    await adminAction(operational, 'confirm-delivery', { version });
+    const download = async (order, extension) => Buffer.from(await (await request(clientPath(order, extension))).arrayBuffer());
+    const [originalZip, originalGuide] = await Promise.all([download(operational, '/zip'), download(operational, '/guide.pdf')]);
+    assert.equal(originalZip.subarray(0, 2).toString(), 'PK');
+    assert.equal(originalGuide.subarray(0, 5).toString(), '%PDF-');
+    const copiedData = await mkdtemp(join(tmpdir(), 'tulanding-operativo-'));
+    let child, childExited;
+    try {
+      const source = new DatabaseSync(join(data, 'orders.sqlite'), { readOnly: true });
+      try { await backup(source, join(copiedData, 'orders.sqlite')); } finally { source.close(); }
+      child = spawn(process.execPath, [join(__dirname, 'servidor-local.cjs')], {
+        env: { ...process.env, TULANDING_DATA: copiedData, TULANDING_PORT: '0', TULANDING_ADMIN_PASSWORD: password,
+          TULANDING_MODE: 'operativo', TULANDING_OFFLINE_PREVIEW: 'true', TULANDING_PREVIEW_ORIGIN: '',
+          TULANDING_RESEND_API_KEY: '' },
+        stdio: ['ignore', 'pipe', 'inherit'],
+      });
+      childExited = once(child, 'exit');
+      const copiedOrigin = await Promise.race([childExited.then(() => { throw new Error('No inició el modo operativo'); }),
+        new Promise(resolve => {
+          let output = '';
+          child.stdout.setEncoding('utf8').on('data', chunk => {
+            output += chunk;
+            const url = output.match(/http:\/\/127\.0\.0\.1:\d+(?=\s)/);
+            if (url) resolve(url[0]);
+          });
+        })]);
+      const get = (path, headers) => fetch(copiedOrigin + path, { headers });
+      const post = (path, payload, headers) => fetch(copiedOrigin + path, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(payload),
+      });
+      const credentials = { Authorization: authorization };
+      for (const path of ['/index.html?demo=resumen', '/cotizar-shopify.html?demo=resumen', '/admin.html?demo=atencion']) {
+        const page = await get(path, credentials);
+        assert.equal(page.status, 200);
+        const html = await page.text();
+        assert.match(html, /name="tulanding-mode" content="operativo"/);
+        assert.doesNotMatch(html, /name="tulanding-stripe-test"/);
+      }
+      for (const [path, body] of [
+        ['/api/demo/payments', fixture('Completa', 'No debe crearse')],
+        ['/api/admin/demo-orders', { paymentKey: randomUUID(), scenario: 'payment' }],
+        ['/api/stripe-test/checkout', fixture('Esencial', 'No debe cobrarse')],
+      ]) assert.equal((await post(path, body, credentials)).status, 404, path);
+      assert.equal((await get('/pago-stripe.html')).status, 404);
+      assert.equal((await get(adminPath(operational) + '&vistaEntrega=vencimiento', credentials)).status, 404);
+      const list = await (await get('/api/admin/orders', credentials)).json();
+      assert.ok(list.some(order => order.folio === operational.folio));
+      assert.ok(!list.some(order => order.folio === simulated.folio));
+      assert.equal((await get(adminPath(simulated), credentials)).status, 404);
+      assert.equal((await get(adminPath(operational), credentials).then(response => response.json())).stage, 'delivered');
+      const removedLogin = await post('/api/project/session', { access: simulated.customerAccessKey });
+      assert.equal(removedLogin.status, 404);
+      const login = await post('/api/project/session', { access: operational.customerAccessKey });
+      assert.equal(login.status, 200);
+      const cookie = login.headers.get('set-cookie').split(';')[0];
+      const copy = async extension => {
+        const response = await get('/api/project/workflow' + extension + '?folio=' + operational.folio, { Cookie: cookie });
+        assert.equal(response.status, 200);
+        return Buffer.from(await response.arrayBuffer());
+      };
+      assert.deepEqual(await copy('/zip'), originalZip);
+      assert.deepEqual(await copy('/guide.pdf'), originalGuide);
+      const database = new DatabaseSync(join(copiedData, 'orders.sqlite'), { readOnly: true });
+      try {
+        assert.equal(database.prepare('SELECT count(*) AS total FROM orders WHERE id IN (?, ?)').get(
+          Number(simulated.folio.slice(4)), Number(operational.folio.slice(4))).total, 2);
+      } finally { database.close(); }
+      t.diagnostic('Prueba: ' + simulated.folio + ' · Operativo: ' + operational.folio);
+    } finally {
+      if (child) { child.kill(); await childExited; }
+      await rm(copiedData, { recursive: true, force: true });
+    }
+  });
+});
+
+test('Reiniciar y reintentar dos veces un aviso de entrega fallido conserva un aviso y su ZIP', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'tulanding-aviso-'));
+  const preload = join(data, 'correo-simulado.cjs');
+  const requests = join(data, 'intentos.jsonl');
+  await writeFile(preload, `
+const { appendFileSync } = require('node:fs');
+global.fetch = async (url, request) => {
+  if (url !== 'https://api.resend.com/emails') throw new Error('Red desactivada en este ensayo');
+  const email = JSON.parse(request.body);
+  if (!email.subject.includes('Entrega final')) return Response.json({id: 'qa-otro-aviso'});
+  appendFileSync(${JSON.stringify(requests)}, JSON.stringify(request.headers['Idempotency-Key']) + '\\n');
+  return process.env.QA_MAIL_FAIL === '1'
+    ? Response.json({message: 'Fallo simulado'}, {status: 400})
+    : Response.json({id: 'qa-aviso-entrega'});
+};`);
+  const password = randomUUID();
+  const authorization = 'Basic ' + Buffer.from('admin:' + password).toString('base64');
+  let server, exited, origin;
+  async function stop() {
+    if (!server) return;
+    server.kill();
+    await exited;
+    server = null;
+  }
+  t.after(async () => {
+    await stop();
+    await rm(data, { recursive: true, force: true });
+  });
+  async function start(fail) {
+    server = spawn(process.execPath, ['--require', preload, join(__dirname, 'servidor-local.cjs')], {
+      env: { ...process.env, QA_MAIL_FAIL: fail ? '1' : '', TULANDING_DATA: data, TULANDING_PORT: '0',
+        TULANDING_ADMIN_PASSWORD: password, TULANDING_PREVIEW_ORIGIN: '', TULANDING_RESEND_API_KEY: 'qa-sin-red',
+        TULANDING_TEST_MAIL_FROM: 'Tu Landing <aviso@example.test>', TULANDING_TEST_MAIL_TO: 'qa@example.test' },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    exited = once(server, 'exit');
+    let startup = '';
+    origin = await Promise.race([exited.then(() => { throw new Error('El servidor de prueba se detuvo'); }),
+      new Promise(resolve => server.stdout.setEncoding('utf8').on('data', chunk => {
+        startup += chunk;
+        const url = startup.match(/http:\/\/127\.0\.0\.1:\d+(?=\s)/);
+        if (url) resolve(url[0]);
+      }))]);
+  }
+  async function request(path, { body, admin = false, cookie, status = 200 } = {}) {
+    const headers = body ? { 'Content-Type': 'application/json' } : {};
+    if (admin) headers.Authorization = authorization;
+    if (cookie) headers.Cookie = cookie;
+    const response = await fetch(origin + path, { headers, method: body ? 'POST' : 'GET', body: JSON.stringify(body) });
+    assert.equal(response.status, status, path);
+    return response;
+  }
+  await start(true);
+  const order = await (await request('/api/demo/payments', { status: 201, body: {
+    paymentKey: randomUUID(), plan: 'Esencial', client: 'Estudio Aviso QA', email: 'cliente@example.test', files: [],
+  } })).json();
+  const suffix = '?folio=' + order.folio;
+  const adminPath = '/api/admin/workflow' + suffix;
+  const clientPath = '/api/project/workflow';
+  const action = async (type, fields) => (await request(adminPath, { admin: true, body: { action: type, ...fields } })).json();
+  const adminView = async () => (await request(adminPath, { admin: true })).json();
+  const draft = await action('draft', { html: '<!doctype html><title>Estudio Aviso QA</title><h1>Estudio Aviso QA</h1>' });
+  const version = draft.draft;
+  await action('publish', { version, referencesChecked: true });
+  const login = await request('/api/project/session', { body: { access: order.customerAccessKey } });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  await request(clientPath + suffix, { cookie, body: { action: 'approve', version, route: 'self' } });
+  await action('confirm-quality', { version, route: 'self', contentChecked: true, handoffChecked: true });
+  await action('confirm-delivery', { version });
+  async function findNotice(status) {
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+      const view = await adminView();
+      const notices = view.testEmails.filter(notice => notice.key === 'delivery');
+      assert.equal(notices.length, 1);
+      assert.equal(view.stage, 'delivered');
+      if (notices[0].delivery.status === status) return view;
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    assert.fail('El aviso no alcanzó el estado ' + status);
+  }
+  const failedView = await findNotice('failed');
+  const failed = failedView.testEmails.find(notice => notice.key === 'delivery').delivery;
+  assert.equal(failed.attempts, 1);
+  assert.ok(failed.lastFailedAt);
+  assert.equal(failed.providerId, undefined);
+  const js = await readFile(join(__dirname, 'flujo-local.js'), 'utf8');
+  const renderer = js.slice(js.indexOf('function renderTestEmails'), js.indexOf('function renderNextAction'));
+  const elements = new Map();
+  const element = () => ({ dataset: {}, children: [], append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; } });
+  const byId = id => {
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
+  };
+  runInNewContext(renderer + '\nrenderTestEmails(data);', {
+    data: failedView, byId, URLSearchParams, document: { createElement: element },
+  });
+  const displayed = byId('test-email-list').children.find(item => item.children[0].textContent === 'Entrega final de tu landing');
+  assert.match(displayed.children[1].textContent, /No se pudo enviar.*Intentos: 1/);
+  assert.equal(displayed.children[2].textContent, 'Reintentar aviso de entrega');
+  const download = async () => Buffer.from(await (await request(clientPath + '/zip' + suffix, { cookie })).arrayBuffer());
+  const before = await download();
+  assert.equal(before.subarray(0, 2).toString(), 'PK');
+  await stop();
+  await start(false);
+  const saved = (await findNotice('failed')).testEmails.find(notice => notice.key === 'delivery').delivery;
+  assert.deepEqual(saved, failed);
+  assert.equal((await action('retry-delivery-notice')).testEmails.find(mail => mail.key === 'delivery').delivery.status, 'pending');
+  const accepted = (await findNotice('accepted')).testEmails.find(notice => notice.key === 'delivery').delivery;
+  const repeated = (await action('retry-delivery-notice')).testEmails.find(mail => mail.key === 'delivery').delivery;
+  assert.deepEqual(repeated, accepted);
+  assert.equal(accepted.providerId, 'qa-aviso-entrega');
+  assert.equal(accepted.attempts, 2);
+  assert.equal(accepted.lastFailedAt, failed.lastFailedAt);
+  assert.equal(accepted.id, failed.id);
+  const keys = (await readFile(requests, 'utf8')).trim().split('\n').map(JSON.parse);
+  assert.deepEqual(keys, ['tulanding-test/' + failed.id, 'tulanding-test/' + failed.id]);
+  assert.deepEqual(await download(), before);
+  const orders = await (await request('/api/admin/orders', { admin: true })).json();
+  assert.deepEqual(orders.map(item => item.folio), [order.folio]);
 });

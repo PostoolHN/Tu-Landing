@@ -1,5 +1,5 @@
 const { createServer } = require('node:http');
-const { randomBytes, createHash, createHmac, timingSafeEqual } = require('node:crypto');
+const { randomBytes, randomInt, createHash, createHmac, timingSafeEqual } = require('node:crypto');
 const { readFile } = require('node:fs/promises');
 const { mkdirSync, readFileSync } = require('node:fs');
 const path = require('node:path');
@@ -9,11 +9,18 @@ const { flaggedDeliveryAssets, cleanProjectHtml, cleanDeliveryFile, cleanDeliver
 const { buildDeliveryGuide, deliveryGuideFilename } = require('./entrega-zip.js');
 const { buildProposalsPdf } = require('./propuestas-entrega.cjs');
 const { buildDeliveryGuidePdf } = require('./guia-entrega-pdf.cjs');
-const { testMailConfig, sendTestEmail, refundMessage } = require('./correo-prueba.cjs');
+const { testMailConfig, sendTestEmail, sendProjectAccessCode, sendContactMessage, refundMessage } = require('./correo-prueba.cjs');
 const { signedStripeEvent, createStripeTestSession, retrieveStripeTestSession } = require('./stripe-pruebas.cjs');
 const { validateShopifyQuote } = require('./validar-shopify.cjs');
 const { adminAccessConfig, adminAccessVerifier, protectedAdminRoute } = require('./admin-access.cjs');
-const testMail = testMailConfig(process.env);
+const operationalMode = process.env.TULANDING_MODE === 'operativo';
+const visibleOrder = operationalMode
+  ? "payment_key NOT LIKE 'demo:%' AND payment_key NOT LIKE 'stripe-test:%' AND COALESCE(json_extract(payload, '$.testOrder'), CASE WHEN json_extract(payload, '$.demoWithoutMail') = 1 AND lower(json_extract(payload, '$.email')) LIKE '%@example.test' THEN 1 ELSE 0 END) = 0"
+  : '1 = 1';
+const offlinePreview = process.env.TULANDING_OFFLINE_PREVIEW === 'true';
+const testMail = offlinePreview ? null : testMailConfig(process.env);
+const contactMail = testMail && { ...testMail, to: process.env.TULANDING_CONTACT_MAIL_TO?.trim() || testMail.to };
+const contactAttempts = new Map();
 const accessConfig = adminAccessConfig(process.env);
 const verifyAdminAccess = accessConfig && adminAccessVerifier(accessConfig);
 
@@ -29,6 +36,10 @@ function inlineBrandLogos(html) {
 const previewOriginValue = process.env.TULANDING_PREVIEW_ORIGIN ||
   (process.env.RENDER === 'true' ? process.env.RENDER_EXTERNAL_URL : null);
 const previewOrigin = previewOriginValue ? new URL(previewOriginValue) : null;
+const projectOtpSecret = offlinePreview ? null : process.env.TULANDING_PROJECT_OTP_SECRET?.trim();
+if (projectOtpSecret && (projectOtpSecret.length < 32 || !testMail || !previewOrigin)) {
+  throw new Error('El código por correo en pruebas requiere una clave de servidor, HTTPS y el buzón de pruebas configurado.');
+}
 if (accessConfig && accessConfig.origin === previewOrigin?.origin) {
   throw new Error('Usa un subdominio de administración distinto del sitio del cliente.');
 }
@@ -57,6 +68,13 @@ db.exec(`CREATE TABLE IF NOT EXISTS project_login_attempts (
 db.exec(`CREATE TABLE IF NOT EXISTS project_sessions (
   token_hash TEXT PRIMARY KEY, order_id INTEGER NOT NULL, expires_at INTEGER NOT NULL
 )`);
+if (!db.prepare('PRAGMA table_info(project_sessions)').all().some(column => column.name === 'email_verified')) {
+  db.exec('ALTER TABLE project_sessions ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0');
+}
+db.exec(`CREATE TABLE IF NOT EXISTS project_email_challenges (
+  order_id INTEGER PRIMARY KEY, challenge TEXT UNIQUE NOT NULL, digest TEXT NOT NULL, created_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, ticket TEXT
+)`);
 db.exec('CREATE INDEX IF NOT EXISTS project_sessions_order ON project_sessions(order_id, expires_at)');
 db.exec(`CREATE TABLE IF NOT EXISTS stripe_test_checkouts (
   receipt TEXT PRIMARY KEY, payment_key TEXT UNIQUE NOT NULL, payload TEXT NOT NULL,
@@ -75,7 +93,7 @@ const stripeTestKey = process.env.TULANDING_STRIPE_TEST_KEY?.trim();
 const stripeTestSecret = process.env.TULANDING_STRIPE_TEST_WEBHOOK_SECRET?.trim();
 const stripeTestPublicKey = process.env.TULANDING_STRIPE_TEST_PUBLISHABLE_KEY?.trim();
 const stripeTestSpei = process.env.TULANDING_STRIPE_TEST_SPEI === '1';
-const stripeTestEnabled = Boolean(previewOrigin && /^sk_test_/.test(stripeTestKey || '') && /^whsec_/.test(stripeTestSecret || ''));
+const stripeTestEnabled = !operationalMode && !offlinePreview && Boolean(previewOrigin && /^sk_test_/.test(stripeTestKey || '') && /^whsec_/.test(stripeTestSecret || ''));
 const password = process.env.TULANDING_ADMIN_PASSWORD || randomBytes(18).toString('base64url');
 const auth = Buffer.from('Basic ' + Buffer.from('admin:' + password).toString('base64'));
 const previewAuth = previewOrigin
@@ -99,6 +117,36 @@ function permitsRequestOrigin(request) {
   const expectedOrigin = accessConfig?.host === request.headers.host ? accessConfig.origin :
     previewOrigin?.origin || 'http://' + request.headers.host;
   return request.headers.origin ? request.headers.origin === expectedOrigin : !previewOrigin;
+}
+
+async function receiveContactMessage(request, response) {
+  if (!permitsRequestOrigin(request)) return json(response, 403, { error: 'Origen no autorizado.' });
+  if (!request.headers['content-type']?.startsWith('application/json')) {
+    return json(response, 415, { error: 'Formato de mensaje no válido.' });
+  }
+  const input = await body(request, 8192);
+  const field = key => typeof input?.[key] === 'string' ? input[key].trim() : '';
+  const name = field('name');
+  const email = field('email');
+  const message = field('message');
+  if (!name || name.length > 100 || email.length > 160 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) ||
+      !message || message.length > 1000) {
+    return json(response, 400, { error: 'Escribe tu nombre, un correo válido y un mensaje de hasta 1,000 caracteres.' });
+  }
+  if (!contactMail) return json(response, 503, { error: 'El envío desde la página aún no está disponible.' });
+  const now = Date.now();
+  for (const [key, window] of contactAttempts) if (window.ends <= now) contactAttempts.delete(key);
+  const address = request.socket.remoteAddress;
+  const window = contactAttempts.get(address) || { ends: now + 60000, count: 0 };
+  if (window.count >= 12) return json(response, 429, { error: 'Espera un minuto antes de enviar otro mensaje.' });
+  window.count++;
+  contactAttempts.set(address, window);
+  try {
+    await sendContactMessage(contactMail, { name, email, message });
+  } catch {
+    return json(response, 502, { error: 'No pudimos enviar tu mensaje. Intenta de nuevo.' });
+  }
+  return json(response, 200, { sent: true });
 }
 
 function json(response, status, content) {
@@ -126,7 +174,7 @@ async function body(request, maximumBytes) {
 function queueTestEmail(record, key, template, subject, { at = new Date().toISOString(), params = {} } = {}) {
   const outbox = record.testEmailOutbox ||= {};
   if (outbox[key]) return;
-  const delivery = testMail && !record.demoWithoutMail ? {
+  const delivery = testMail && !operationalMode && !record.demoWithoutMail ? {
     id: randomBytes(16).toString('hex'), to: testMail.to, status: 'pending', attempts: 0,
   } : undefined;
   outbox[key] = { key, template, subject, recipient: record.email, projectName: record.client, plan: record.plan, at, params, delivery };
@@ -135,7 +183,7 @@ function queueTestEmail(record, key, template, subject, { at = new Date().toISOS
 
 let sendingTestEmails = false;
 async function dispatchTestEmails() {
-  if (!testMail || sendingTestEmails) return;
+  if (operationalMode || !testMail || sendingTestEmails) return;
   sendingTestEmails = true;
   try {
     const pending = db.prepare(`
@@ -148,7 +196,6 @@ async function dispatchTestEmails() {
         FROM stripe_test_checkouts WHERE pending_notice IS NOT NULL
       )
       WHERE json_extract(entry, '$.delivery.status') = 'pending'
-        AND COALESCE(json_extract(entry, '$.delivery.simulated'), 0) = 0
         AND json_extract(entry, '$.delivery.to') = ?
         AND (json_extract(entry, '$.delivery.nextAttemptAt') IS NULL
           OR json_extract(entry, '$.delivery.nextAttemptAt') <= ?)
@@ -264,6 +311,7 @@ function createOrder(input, manual, stripePayment, demoWithoutMail = false) {
     quoteDetails: Array.isArray(input.quoteDetails) ? input.quoteDetails : [],
     sectionCopy: Array.isArray(input.sectionCopy) ? input.sectionCopy : [],
     files,
+    testOrder: !manual || input.demoWithoutMail === true,
     ...(demoWithoutMail && { demoWithoutMail: true }),
     ...(plan === 'Shopify Inicial' && input.shopifyScope?.integration === 'integracion' && {
       shopifyIntegrationRequest: {
@@ -390,13 +438,14 @@ function setProjectCookie(response, id, token, seconds) {
     seconds + (previewOrigin ? '; Secure' : ''));
 }
 
-function mintProjectSession(request, response, row) {
+function mintProjectSession(request, response, row, verified = false) {
   const now = Date.now();
   const token = randomBytes(32).toString('base64url');
   const previous = projectCookie(request, row.id);
   db.prepare('DELETE FROM project_sessions WHERE expires_at <= ?').run(now);
   if (previous) db.prepare('DELETE FROM project_sessions WHERE order_id = ? AND token_hash = ?').run(row.id, projectSessionHash(previous));
-  db.prepare('INSERT INTO project_sessions VALUES (?, ?, ?)').run(projectSessionHash(token), row.id, now + projectSessionSeconds * 1000);
+  db.prepare('INSERT INTO project_sessions (token_hash, order_id, expires_at, email_verified) VALUES (?, ?, ?, ?)')
+    .run(projectSessionHash(token), row.id, now + projectSessionSeconds * 1000, Number(verified));
   db.prepare(`DELETE FROM project_sessions WHERE order_id = ? AND token_hash NOT IN
     (SELECT token_hash FROM project_sessions WHERE order_id = ? ORDER BY rowid DESC LIMIT 16)`).run(row.id, row.id);
   setProjectCookie(response, row.id, token, projectSessionSeconds);
@@ -410,7 +459,7 @@ function projectSessionUrl(id, ticket) {
 
 function projectEntryOrder(access) {
   return typeof access === 'string' && /^[\w-]{32}$/.test(access)
-    ? db.prepare('SELECT id FROM orders WHERE access_key = ?').get(access) : null;
+    ? db.prepare('SELECT id FROM orders WHERE access_key = ? AND ' + visibleOrder).get(access) : null;
 }
 
 function lookupWorkflow(url, admin, request) {
@@ -418,11 +467,12 @@ function lookupWorkflow(url, admin, request) {
   if (!folio) return null;
   const id = Number(folio[1]);
   if (admin) {
-    return db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+    return db.prepare('SELECT * FROM orders WHERE id = ? AND ' + visibleOrder).get(id);
   }
   const token = projectCookie(request, id);
   return token && db.prepare(`SELECT orders.* FROM project_sessions JOIN orders ON orders.id = project_sessions.order_id
-    WHERE orders.id = ? AND token_hash = ? AND expires_at > ?`).get(id, projectSessionHash(token), Date.now());
+    WHERE orders.id = ? AND token_hash = ? AND expires_at > ? AND email_verified >= ? AND ${visibleOrder}`)
+    .get(id, projectSessionHash(token), Date.now(), Number(Boolean(projectOtpSecret)));
 }
 
 function clientAccessExpired(row) {
@@ -450,6 +500,12 @@ function acceptLegacyProjectLink(request, response, url) {
       ? '/proyecto-local?' + query : '';
     return unavailableProject(response, row, recovery);
   }
+  if (projectOtpSecret) {
+    const fragment = new URLSearchParams({ access: url.searchParams.get('access') });
+    if (url.searchParams.has('carga')) fragment.set('carga', url.searchParams.get('carga'));
+    response.writeHead(303, { Location: '/proyecto-local#' + fragment, 'Cache-Control': 'no-store' });
+    return response.end();
+  }
   mintProjectSession(request, response, row);
   url.searchParams.delete('access');
   url.searchParams.set('folio', orderFolio(row.id));
@@ -464,10 +520,10 @@ function shortProjectCode(accessKey) {
   return code.slice(0, 4) + '-' + code.slice(4);
 }
 
-function openProjectWithCode(request, response, input) {
+async function openProjectWithCode(request, response, input) {
   const folio = /^TL-L(\d{4,12})$/.exec(String(input?.folio ?? '').trim().toUpperCase());
   const code = String(input?.code ?? '').trim().toUpperCase().replace(/-/g, '');
-  const row = folio && db.prepare('SELECT id, access_key FROM orders WHERE id = ?').get(Number(folio[1]));
+  const row = folio && db.prepare('SELECT id, access_key FROM orders WHERE id = ? AND ' + visibleOrder).get(Number(folio[1]));
   const invalid = { error: 'Revisa el folio y la clave privada de tu proyecto.' };
   if (!row || !/^[2-9A-HJ-NP-Z]{8}$/.test(code)) return json(response, 401, invalid);
   const now = Date.now();
@@ -486,8 +542,53 @@ function openProjectWithCode(request, response, input) {
   }
   db.prepare('DELETE FROM project_login_attempts WHERE order_id = ?').run(row.id);
   if (clientAccessExpired(row)) return unavailableProject(response, row);
+  if (projectOtpSecret) return startProjectChallenge(request, response, row);
   mintProjectSession(request, response, row);
   return json(response, 200, { url: projectSessionUrl(row.id) });
+}
+
+function projectCodeDigest(challenge, code) {
+  return createHmac('sha256', projectOtpSecret).update(challenge + ':' + code).digest('hex');
+}
+
+async function startProjectChallenge(request, response, row, ticket) {
+  const url = projectSessionUrl(row.id, ticket);
+  if (lookupWorkflow(new URL(url, 'http://localhost'), false, request)) return json(response, 200, { url });
+  const now = Date.now();
+  const challenge = randomBytes(24).toString('base64url');
+  const code = String(randomInt(0, 1000000)).padStart(6, '0');
+  const saved = db.prepare(`INSERT INTO project_email_challenges
+    (order_id, challenge, digest, created_at, attempts, used, ticket) VALUES (?, ?, ?, ?, 0, 0, ?)
+    ON CONFLICT(order_id) DO UPDATE SET challenge = excluded.challenge, digest = excluded.digest,
+      created_at = excluded.created_at, attempts = 0, used = 0, ticket = excluded.ticket
+    WHERE project_email_challenges.created_at <= ?`).run(row.id, challenge, projectCodeDigest(challenge, code),
+      now, /^[\w-]{16,80}$/.test(ticket || '') ? ticket : null, now - 60000);
+  if (!saved.changes) return json(response, 429, { error: 'Espera un minuto antes de solicitar otro código.' });
+  try {
+    await sendProjectAccessCode(testMail, orderFolio(row.id), code, challenge);
+  } catch {
+    db.prepare('DELETE FROM project_email_challenges WHERE challenge = ?').run(challenge);
+    return json(response, 503, { error: 'No pudimos enviar el código. Vuelve a intentarlo.' });
+  }
+  return json(response, 200, { challenge });
+}
+
+function verifyProjectChallenge(request, response, input) {
+  const { challenge, code } = input || {};
+  if (!projectOtpSecret || typeof challenge !== 'string' || !/^[\w-]{32}$/.test(challenge) ||
+      typeof code !== 'string' || !/^\d{6}$/.test(code)) return json(response, 400, { error: 'Escribe un código de seis dígitos.' });
+  const entry = db.prepare('SELECT * FROM project_email_challenges WHERE challenge = ?').get(challenge);
+  const invalid = { error: 'El código es incorrecto o ya venció. Puedes solicitar otro desde el correo del pedido.' };
+  if (!entry || entry.used || entry.attempts >= 5 || Date.now() - entry.created_at >= 10 * 60000) return json(response, 401, invalid);
+  if (!timingSafeEqual(Buffer.from(entry.digest), Buffer.from(projectCodeDigest(challenge, code)))) {
+    db.prepare('UPDATE project_email_challenges SET attempts = attempts + 1 WHERE challenge = ?').run(challenge);
+    return json(response, 401, invalid);
+  }
+  const row = db.prepare('SELECT id FROM orders WHERE id = ? AND ' + visibleOrder).get(entry.order_id);
+  if (!row || clientAccessExpired(row)) return unavailableProject(response, row);
+  db.prepare('UPDATE project_email_challenges SET used = 1 WHERE challenge = ?').run(challenge);
+  mintProjectSession(request, response, row, true);
+  return json(response, 200, { url: projectSessionUrl(row.id, entry.ticket) });
 }
 
 function canUploadMaterials(record, ticket) {
@@ -524,7 +625,7 @@ function deliveryQualityCurrent(record) {
     && record.deliveryQuality.route === record.route && missingDeliveryLogoFormats(record).length === 0);
 }
 
-function workflowView(row, admin, uploadTicket = '', supportClosedPreview = false) {
+function workflowView(row, admin, uploadTicket = '') {
   const record = JSON.parse(row.payload);
   const { files, client, plan, stage, route, published, draft, adjustments, uploadOpen, approvedAt, deliveredAt, publicationDomain, publicationUrl, supportSubmissions = [] } = record;
   const { folio } = project(row);
@@ -545,7 +646,6 @@ function workflowView(row, admin, uploadTicket = '', supportClosedPreview = fals
     sectionCopy: record.sectionCopy,
     deliveryQuality: deliveryQualityCurrent(record),
     deliveryFailure: record.deliveryFailure,
-    canSimulateGuideFailure: record.demoWithoutMail === true && /@example\.test$/i.test(record.email),
     manualGuideName: record.manualDeliveryGuide?.route === record.route ? record.manualDeliveryGuide?.name : undefined,
     publicationFormCheck: record.publicationFormCheck,
     publicationFormTest: record.publicationFormTest,
@@ -554,7 +654,7 @@ function workflowView(row, admin, uploadTicket = '', supportClosedPreview = fals
       mail.refund && typeof mail.refund.basis === 'string'
         ? { ...mail, refund: { ...mail.refund, message: refundMessage(mail.refund) } }
         : mail),
-    testMailTo: testMail?.to,
+    testMailTo: operationalMode ? undefined : testMail?.to,
     accessRotatedAt: record.accessRotatedAt,
     deliveryProposals: record.deliveryProposals,
     reviewIssue: record.reviewIssue, cancellation: record.cancellation }
@@ -581,7 +681,7 @@ function workflowView(row, admin, uploadTicket = '', supportClosedPreview = fals
     reviewDueAt: reviewSchedule(record)?.dueAt, deliveryDueAt: deliverySchedule(record)?.dueAt,
     canApprove, canRequestChanges, adjustmentsPending, canReportIssue: canApprove && !canRequestChanges,
     reviewIssuePending: reviewIssueOpen(record),
-    supportUntil, supportOpen: !supportClosedPreview && !record.cancellation?.approvedAt && supportAvailable(stage, supportUntil), supportSubmissions, shopify: shopifyTransfer(record),
+    supportUntil, supportOpen: !record.cancellation?.approvedAt && supportAvailable(stage, supportUntil), supportSubmissions, shopify: shopifyTransfer(record),
     finalDeliveryRequirements: admin ? finalDeliveryRequirements(record) : undefined,
     finalDeliveryFiles: admin || stage === 'delivered'
       ? finalDeliveryFiles(record).map((file, index) => ({
@@ -637,12 +737,11 @@ function firstProposalDueAt(record) {
   return maximumDays && Number.isFinite(start) ? addBusinessDays(start, maximumDays) : null;
 }
 
-async function deliveryGuidePdf(folio, record, route = record.route, simulateFailure = false) {
+async function deliveryGuidePdf(folio, record, route = record.route) {
   if (record.manualDeliveryGuide?.route === route && record.manualDeliveryGuide?.content) {
     return Buffer.from(record.manualDeliveryGuide.content, 'base64');
   }
   try {
-    if (simulateFailure) throw new Error("Fallo simulado para un pedido de prueba");
     return await buildDeliveryGuidePdf({
       folio, client: record.client, route, domain: record.publicationDomain,
       supportUntil: record.supportUntil || (record.deliveredAt && supportDeadline(new Date(record.deliveredAt))),
@@ -655,12 +754,12 @@ async function deliveryGuidePdf(folio, record, route = record.route, simulateFai
   }
 }
 
-async function startDelivery(folio, record, delivered = new Date(), simulateFailure = false) {
+async function startDelivery(folio, record, delivered = new Date()) {
   record.stage = 'delivered';
   record.deliveredAt = delivered.toISOString();
   record.supportUntil = supportDeadline(delivered);
   record.projectAccessUntil = new Date(delivered.getTime() + 30 * 86400000).toISOString();
-  const guide = await deliveryGuidePdf(folio, record, record.route, simulateFailure);
+  const guide = await deliveryGuidePdf(folio, record);
   if (flaggedDeliveryAssets('', [{ name: folio + '-Guia-de-entrega.pdf', content: guide.toString('base64') }]).length) {
     throw Object.assign(new Error('La guía generada está pendiente de verificación.'), { status: 409 });
   }
@@ -669,12 +768,7 @@ async function startDelivery(folio, record, delivered = new Date(), simulateFail
   queueTestEmail(record, 'delivery', 'entrega',
     record.plan === 'Shopify Inicial' ? 'Entrega final de tu tienda Shopify' : 'Entrega final de tu landing',
     { at: record.deliveredAt });
-  const deliveryNotice = record.testEmailOutbox.delivery;
-  deliveryNotice.projectAccessUntil = record.projectAccessUntil;
-  if (record.demoWithoutMail === true && record.demoDeliveryNotice === true) {
-    deliveryNotice.delivery = { id: randomBytes(16).toString('hex'), to: record.email, status: 'failed', attempts: 1,
-      lastFailedAt: delivered.toISOString(), error: 'Fallo simulado del proveedor', simulated: true };
-  }
+  record.testEmailOutbox.delivery.projectAccessUntil = record.projectAccessUntil;
   const form = publicationForm(record);
   const setupNotice = record.route === 'self' ? deliverySetupNotice(record, form) : '';
   if (setupNotice) record.testEmailOutbox.delivery.message = setupNotice;
@@ -819,8 +913,8 @@ async function processOrderDeadlines(folio, record, now) {
 
 async function runDeadlineSweep() {
   const orders = db.prepare(`SELECT id, payload FROM orders
-    WHERE json_extract(payload, '$.stage') IN ('review', 'approved')
-       OR (json_extract(payload, '$.stage') = 'delivered' AND json_extract(payload, '$.supportClosedAt') IS NULL)`);
+    WHERE (${visibleOrder}) AND (json_extract(payload, '$.stage') IN ('review', 'approved')
+       OR (json_extract(payload, '$.stage') = 'delivered' AND json_extract(payload, '$.supportClosedAt') IS NULL))`);
   const now = new Date();
   for (const row of orders.all()) {
     try {
@@ -834,7 +928,7 @@ async function runDeadlineSweep() {
 
 function archiveClosedOrders(now) {
   const candidates = db.prepare(`SELECT id, payload FROM orders
-    WHERE json_extract(payload, '$.archivedAt') IS NULL
+    WHERE (${visibleOrder}) AND json_extract(payload, '$.archivedAt') IS NULL
       AND (json_extract(payload, '$.stage') = 'delivered' OR json_extract(payload, '$.cancellation.approvedAt') IS NOT NULL)`);
   const save = db.prepare('UPDATE orders SET payload = ? WHERE id = ? AND payload = ?');
   const archivedAt = now.toISOString();
@@ -964,19 +1058,13 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
   if (admin && input.action === 'retry-delivery-notice') {
     const notice = record.testEmailOutbox?.delivery;
     const delivery = notice?.delivery;
-    const simulated = record.demoWithoutMail === true && record.demoDeliveryNotice === true && delivery?.simulated === true;
-    if (!delivery || (!simulated && (!testMail || testMail.to !== delivery.to))) reject('La bandeja de correo de este aviso no está disponible.');
+    if (operationalMode || !testMail || !delivery || testMail.to !== delivery.to) reject('La bandeja de correo de este aviso no está disponible.');
     if (delivery.status !== 'failed') return workflowView(row, true, uploadTicket);
-    if (Date.now() - Date.parse(notice.at) >= 20 * 60 * 60 * 1000) reject('Venció la ventana de reintento seguro de este aviso.');
-    if (simulated) {
-      delivery.status = 'accepted';
-      delivery.attempts += 1;
-      delivery.acceptedAt = new Date().toISOString();
-      delete delivery.error;
-    } else {
-      delivery.status = 'pending';
-      delete delivery.nextAttemptAt;
+    if (Date.now() - Date.parse(notice.at) >= 20 * 60 * 60 * 1000) {
+      reject('Venció la ventana de reintento seguro de este aviso.');
     }
+    delivery.status = 'pending';
+    delete delivery.nextAttemptAt;
   } else if (admin && input.action === 'register-cancellation') {
     const receivedAt = Date.parse(input.receivedAt);
     if (record.cancellation) reject('La solicitud ya está registrada. Consulta la decisión en Seguimiento.', 409);
@@ -1267,8 +1355,7 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     if (record.stage !== 'approved' || record.route !== 'self' || !record.published || record.published.number !== input.version) {
       reject('La entrega por ZIP requiere una versión aprobada y que el cliente elija publicar por su cuenta.');
     }
-    const simulateFailure = input.simulateGuideFailure === true && record.demoWithoutMail === true && /@example\.test$/i.test(record.email);
-    await startDelivery(orderFolio(row.id), record, new Date(), simulateFailure);
+    await startDelivery(orderFolio(row.id), record);
   } else if (!admin && input.action === 'delivery-route') {
     if (!(record.stage === 'approved' || (open && record.published)) ||
         record.plan === 'Shopify Inicial' || !['self', 'assisted'].includes(input.route)) {
@@ -1367,6 +1454,7 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
   if (accessKey !== row.access_key) {
     db.prepare('DELETE FROM project_login_attempts WHERE order_id = ?').run(row.id);
     db.prepare('DELETE FROM project_sessions WHERE order_id = ?').run(row.id);
+    db.prepare('DELETE FROM project_email_challenges WHERE order_id = ?').run(row.id);
   }
   return workflowView({ ...row, access_key: accessKey, payload }, admin, uploadTicket);
 }
@@ -1377,9 +1465,6 @@ async function startStripeCheckout(request, response) {
   }
   const quote = await body(request);
   validateOrder(quote);
-  if (quote.demoWithoutMail === true && !/@example\.test$/i.test(quote.email)) {
-    return json(response, 400, { error: 'Usa un correo ficticio terminado en @example.test para la prueba sin envíos.' });
-  }
   if (quote.plan === 'Shopify Inicial') {
     if (quote.shopifyScope?.integration === 'integracion') {
       return json(response, 400, { error: 'Shopify Inicial no incluye apps de terceros, conexiones por API ni automatizaciones. Inicia una cotización actualizada.' });
@@ -1479,10 +1564,7 @@ function reconcileStripeRefund(event) {
 
 async function receiveStripeTestWebhook(request, response) {
   const raw = await readRequestBytes(request, 1024 * 1024);
-  return applyStripeTestEvent(signedStripeEvent(raw, request.headers['stripe-signature'], stripeTestSecret), response);
-}
-
-function applyStripeTestEvent(event, response, withoutMail = false) {
+  const event = signedStripeEvent(raw, request.headers['stripe-signature'], stripeTestSecret);
   if (!event || event.livemode !== false) return json(response, 400, { error: 'Evento de prueba no autorizado.' });
   if (['refund.created', 'refund.updated', 'refund.failed'].includes(event.type)) {
     reconcileStripeRefund(event);
@@ -1522,7 +1604,7 @@ function applyStripeTestEvent(event, response, withoutMail = false) {
         baseCents: pending.base_cents, taxCents: pending.tax_cents, reference: session.payment_intent,
         spei: event.type === 'checkout.session.async_payment_succeeded' && session.payment_method_types?.includes('customer_balance'),
         paidAt: new Date(event.created * 1000).toISOString(),
-      }, withoutMail || (quote.demoWithoutMail === true && /@example\.test$/i.test(quote.email)));
+      });
       db.prepare('UPDATE stripe_test_checkouts SET order_id = ?, session_id = ? WHERE receipt = ?')
         .run(row.id, session.id, pending.receipt);
       db.exec('COMMIT');
@@ -1565,12 +1647,19 @@ const server = createServer(async (request, response) => {
       return json(response, 401, { error: 'Acceso de administración requerido.' });
     }
     const pageMetadata = '<meta name="tulanding-local-backend" content="enabled">' +
+      (operationalMode ? '<meta name="tulanding-mode" content="operativo">' : '') +
       (['/index.html', '/', '/cotizar-shopify.html'].includes(route) ? '<meta name="tulanding-terms-version" content="' + currentTerms().version + '">' : '') +
       (onAdminOrigin && previewOrigin ? '<meta name="tulanding-project-origin" content="' + previewOrigin.origin + '">' : '') +
-      (onAdminOrigin ? '<meta name="tulanding-admin-access" content="enabled">' : '');
+      (onAdminOrigin ? '<meta name="tulanding-admin-access" content="enabled">' : '') +
+      (projectOtpSecret ? '<meta name="tulanding-project-otp" content="enabled">' : '');
     if (previewAuth && !authenticatedAdmin && !matchesAuthorization(request, previewAuth)) {
       response.setHeader('WWW-Authenticate', 'Basic realm="Tu Landing pruebas"');
       return json(response, 401, { error: 'Acceso a la vista de pruebas requerido.' });
+    }
+    if (operationalMode && (route === '/api/demo/payments' || route === '/api/admin/demo-orders' ||
+        route.startsWith('/api/stripe-test/') || route === '/pago-stripe.html' ||
+        route === '/revision-demo.html' || route === '/propuesta-horizonte.html' || url.searchParams.has('vistaEntrega'))) {
+      return json(response, 404, { error: 'La simulación no está disponible.' });
     }
     if (request.method === 'GET' && url.searchParams.has('access') &&
         (route === '/proyecto-local' || /^\/api\/project(?:\/billing|\/workflow(?:\/(?:preview|zip|guide(?:\.pdf)?|delivery-file))?)?$/.test(route))) {
@@ -1611,19 +1700,15 @@ const server = createServer(async (request, response) => {
       const item = project(db.prepare('SELECT * FROM orders WHERE id = ?').get(pending.order_id));
       return json(response, 200, { status: 'paid', folio: item.folio, access: item.customerAccessKey, total: item.total });
     }
+    if (request.method === 'POST' && route === '/api/contact') return await receiveContactMessage(request, response);
     if (request.method === 'POST' && ['/api/demo/payments', '/api/admin/manual-orders'].includes(route)) {
-      const approvedOrigin = permitsRequestOrigin(request);
-      const sameOriginSimulation = route === '/api/demo/payments' &&
-        request.headers['sec-fetch-site'] === 'same-origin' &&
-        (!request.headers.origin || request.headers.origin === 'null');
-      if (!approvedOrigin && !sameOriginSimulation) {
+      if (!permitsRequestOrigin(request)) {
         return json(response, 403, { error: 'Origen no autorizado.' });
       }
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
       const input = await body(request);
-      const withoutMail = route === '/api/demo/payments' && ['Shopify Inicial', 'Completa', 'Esencial'].includes(input.plan) && input.demoWithoutMail === true;
-      if (!approvedOrigin && !withoutMail) return json(response, 403, { error: 'Origen no autorizado.' });
-      const { row, created } = createOrder(input, admin, undefined, withoutMail || (admin && input.demoWithoutMail === true));
+      if (operationalMode && input.demoWithoutMail === true) return json(response, 400, { error: 'Usa el registro operativo del pedido.' });
+      const { row, created } = createOrder(input, admin, undefined, offlinePreview || (admin && input.demoWithoutMail === true));
       return json(response, created ? 201 : 200, project(row));
     }
     if (request.method === 'POST' && route === '/api/admin/demo-orders') {
@@ -1632,90 +1717,14 @@ const server = createServer(async (request, response) => {
       }
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
       const { paymentKey, scenario } = await body(request);
-      if (scenario === 'stripe-replay') {
-        const terms = currentTerms();
-        const quote = { paymentKey, client: 'Estudio Delta · Reenvío Stripe QA', email: 'delta@example.test',
-          plan: 'Esencial', acceptedTerms: terms, termsVersion: terms.version, termsAcceptedAt: new Date().toISOString() };
-        validateOrder(quote);
-        const base = prices.Esencial;
-        const tax = Math.round(base * .16);
-        const receipt = randomBytes(24).toString('base64url');
-        const sessionId = 'cs_test_qa_' + receipt;
-        db.prepare(`INSERT INTO stripe_test_checkouts (receipt, payment_key, payload, base_cents, tax_cents, created_at, session_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`).run(receipt, paymentKey, JSON.stringify(quote), base, tax, Date.now(), sessionId);
-        const created = Math.floor(Date.now() / 1000);
-        const raw = Buffer.from(JSON.stringify({ id: 'evt_qa_' + receipt, livemode: false,
-          type: 'checkout.session.completed', created, data: { object: {
-            id: sessionId, client_reference_id: receipt, payment_status: 'paid', currency: 'mxn',
-            amount_total: base + tax, payment_intent: 'pi_qa_' + receipt,
-          } } }));
-        const secret = randomBytes(32);
-        const signature = 't=' + created + ',v1=' + createHmac('sha256', secret).update(created + '.').update(raw).digest('hex');
-        const lookup = () => db.prepare('SELECT * FROM orders WHERE payment_key = ?').all('stripe-test:' + paymentKey);
-        let status;
-        const sink = { writeHead(code) { status = code; }, end() {} };
-        const attempts = [];
-        for (let attempt = 0; attempt < 2; attempt += 1) {
-          applyStripeTestEvent(signedStripeEvent(raw, signature, secret), sink, true);
-          const rows = lookup();
-          const record = rows[0] && JSON.parse(rows[0].payload);
-          const notices = Object.values(record?.testEmailOutbox || {});
-          attempts.push({ status, orders: rows.length, folio: rows[0] && project(rows[0]).folio,
-            notices: notices.length, deliveries: notices.filter(item => item.delivery).length });
-        }
-        const [first, replay] = attempts;
-        const passed = first.status === 200 && first.orders === 1 && first.notices === 1 && first.deliveries === 0 &&
-          JSON.stringify(first) === JSON.stringify(replay);
-        return json(response, passed ? 200 : 500, { ...project(lookup()[0]), attempts });
-      }
-      if (['cancellation-100', 'cancellation-50', 'cancellation-0'].includes(scenario)) {
-        const percent = Number(scenario.split('-')[1]);
-        const manual = percent === 100;
-        const second = Math.floor(Date.now() / 1000) * 1000 - 60000;
-        const { row, created } = createOrder({
-          paymentKey, client: 'Cancelación ' + percent + ' % · Prueba', email: 'cancelacion@example.com',
-          plan: 'Esencial', paidAt: new Date(second + 600).toISOString(), totalCents: 347884, files: [],
-          quoteDetails: [['Origen', 'Pedido ficticio para simular cancelación sin pago ni correo']],
-        }, manual, undefined, true);
-        return json(response, created ? 201 : 200, project(row));
-      }
-      if (scenario === 'shopify-identity' || scenario === 'shopify-shipping') {
-        const shippingSample = scenario === 'shopify-shipping';
-        const { row, created } = createOrder({
-          paymentKey, client: shippingSample ? 'Óptica Horizonte · Envío y recogida QA' : 'Óptica Horizonte · Prueba',
-          email: 'optica@example.com', plan: 'Shopify Inicial',
-          termsAcceptedAt: new Date().toISOString(), termsVersion: currentTerms().version,
-          quoteDetails: [
-            ['Origen', 'Pedido ficticio · Pago simulado sin envío de correo'],
-            ['Productos validados', '2'], ['Colecciones validadas', '2'],
-            ...(shippingSample ? [
-              ['¿Cómo entregarás tus productos?', 'Envío nacional y recogida local'],
-              ['Origen del envío', 'Calle de Ejemplo 10, Cuauhtémoc, CDMX, 06000'],
-              ['Zonas de entrega', 'Ciudad de México y resto de México'],
-              ['Tarifa de envío', 'CDMX $85 MXN · Resto de México $120 MXN'],
-              ['Tiempo estimado de entrega', '3 a 5 días hábiles'],
-              ['Domicilio de recogida', 'Calle de Ejemplo 20, Cuauhtémoc, CDMX, 06000'],
-              ['Horario e instrucciones de recogida', 'Lunes a viernes de 10:00 a 18:00. Presenta tu número de pedido.'],
-            ] : [['Propuestas de identidad incluidas', 'Hasta tres ideas de dominio sujetas a disponibilidad · Un concepto visual de logo · Una paleta de colores con códigos HEX']]),
-          ],
-          files: [],
-        }, false, undefined, true);
-        return json(response, created ? 201 : 200, project(row));
-      }
-      const noticeFailureSample = scenario === 'delivery-notice-failure';
-      const guideFailureSample = scenario === 'guide-failure';
-      const zipSample = guideFailureSample || noticeFailureSample;
-      const acceptedScopeSample = scenario === 'accepted-scope';
       const fullIdentitySample = scenario === 'full-identity-expiry';
       const identitySample = scenario === 'identity-expiry' || fullIdentitySample;
       let { row, created } = createOrder({
-        ...(acceptedScopeSample && { termsAcceptedAt: new Date().toISOString(), termsVersion: currentTerms().version }),
-        paymentKey, client: noticeFailureSample ? 'Estudio Aviso QA' : acceptedScopeSample ? 'Estudio de Identidad QA' : identitySample ? 'Estudio Brújula · Identidad QA' : 'Estudio Brújula QA',
-        email: noticeFailureSample ? 'aviso-qa@example.test' : guideFailureSample ? 'guia-qa@example.test' : 'brujula@example.com', plan: identitySample || acceptedScopeSample ? 'Completa' : 'Esencial',
+        paymentKey, client: identitySample ? 'Estudio Brújula · Identidad QA' : 'Estudio Brújula QA',
+        email: 'brujula@example.com', plan: identitySample ? 'Completa' : 'Esencial',
         quoteDetails: [['Origen', 'Cotización de ejemplo · Pago simulado desde el administrador'], ['Secciones', '3'],
           ['Secciones elegidas', 'Portada · Servicios · Proyectos'], ['Objetivo', 'Agendar citas'],
           ['Correo del formulario', 'Lo indicaré después'],
-          ...(acceptedScopeSample ? [['Propuestas solicitadas', 'Diseño de la landing · Concepto de logo · Paleta de colores']] : []),
           ...(identitySample ? [['Propuestas solicitadas', fullIdentitySample
             ? 'Concepto de logo · Paleta de colores · Ideas de dominio' : 'Concepto de logo']] : []),
           ['Giro', 'Diseño y producción de cerámica'], ['Público', 'Marcas, comercios y personas que buscan piezas de cerámica a medida'],
@@ -1733,13 +1742,12 @@ const server = createServer(async (request, response) => {
           { name: 'notas-del-cliente-qa.txt', label: 'Contenido del cliente',
             content: Buffer.from('Folleto ficticio de Estudio Brújula. Destacar cerámica a medida, series pequeñas y contacto por correo.').toString('base64') },
         ],
-      }, false, undefined, identitySample || acceptedScopeSample || zipSample);
-      if ((identitySample || zipSample) && created) {
+      }, false, undefined, identitySample);
+      if (identitySample && created) {
         const record = JSON.parse(row.payload);
-        const approvedAt = new Date(Date.now() - (zipSample ? 0 : 14 * 86400000)).toISOString();
+        const approvedAt = new Date(Date.now() - 14 * 86400000).toISOString();
         Object.assign(record, {
-          stage: 'approved', route: zipSample ? 'self' : 'assisted', approvedAt,
-          ...(noticeFailureSample && { demoDeliveryNotice: true }), approvalMethod: 'client',
+          stage: 'approved', route: 'assisted', approvedAt, approvalMethod: 'client',
           proposalSentAt: approvedAt, firstProposalSentAt: approvedAt,
           published: { number: 1, sentAt: approvedAt, html: '<!doctype html><html lang="es"><meta charset="utf-8"><title>Estudio Brújula QA</title><main><h1>Estudio Brújula</h1><p>Landing ficticia para probar la entrega de identidad.</p></main></html>' },
         });
@@ -1750,7 +1758,7 @@ const server = createServer(async (request, response) => {
       return json(response, created ? 201 : 200, project(row));
     }
     if (request.method === 'GET' && route === '/api/admin/orders') {
-      return json(response, 200, db.prepare('SELECT * FROM orders ORDER BY id DESC').all().map(row => project(row, true)));
+      return json(response, 200, db.prepare('SELECT * FROM orders WHERE ' + visibleOrder + ' ORDER BY id DESC').all().map(row => project(row, true)));
     }
     if (request.method === 'POST' && route === '/api/admin/orders/details') {
       if (!permitsRequestOrigin(request)) {
@@ -1762,11 +1770,12 @@ const server = createServer(async (request, response) => {
       if (!row) return json(response, 404, { error: 'Proyecto no encontrado.' });
       return json(response, 200, editOrderDetails(row, input));
     }
-    if (request.method === 'POST' && ['/api/project/login', '/api/project/session', '/api/project/logout'].includes(route)) {
+    if (request.method === 'POST' && ['/api/project/login', '/api/project/session', '/api/project/logout', '/api/project/verify'].includes(route)) {
       if (!permitsRequestOrigin(request)) return json(response, 403, { error: 'Origen no autorizado.' });
       if (!request.headers['content-type']?.startsWith('application/json')) return json(response, 415, { error: 'Se requiere JSON.' });
       const input = await body(request, 2048);
-      if (route.endsWith('/login')) return openProjectWithCode(request, response, input);
+      if (route.endsWith('/login')) return await openProjectWithCode(request, response, input);
+      if (route.endsWith('/verify')) return verifyProjectChallenge(request, response, input);
       if (route.endsWith('/logout')) {
         const folio = /^TL-L(\d{4,12})$/.exec(String(input?.folio ?? ''));
         if (!folio) return json(response, 400, { error: 'Folio no válido.' });
@@ -1778,6 +1787,7 @@ const server = createServer(async (request, response) => {
       }
       const row = projectEntryOrder(input?.access);
       if (!row || clientAccessExpired(row)) return unavailableProject(response, row);
+      if (projectOtpSecret) return await startProjectChallenge(request, response, row, input.carga);
       mintProjectSession(request, response, row);
       return json(response, 200, { url: projectSessionUrl(row.id, input.carga) });
     }
@@ -1788,6 +1798,27 @@ const server = createServer(async (request, response) => {
       const { folio, client, plan, total, paidDemo } = project(row);
       if (!paidDemo) return json(response, 404, { error: 'Pedido no disponible para facturación.' });
       return json(response, 200, { folio, client, plan, total });
+    }
+    if (request.method === 'GET' && route === '/api/admin/work-package') {
+      const row = lookupWorkflow(url, true, request);
+      if (!row) return unavailableProject(response, row);
+      const record = JSON.parse(row.payload);
+      const folio = orderFolio(row.id);
+      const quote = {
+        folio, proyecto: record.client, paquete: record.plan, cotizacion: record.quoteDetails,
+        contenido: record.sectionCopy, materiales: record.files.map((file, index) => ({
+          archivo: String(index + 1).padStart(2, '0') + '-' + workMaterialName(file.name), etiqueta: file.label,
+        })),
+      };
+      const folder = folio + '/';
+      const entries = [
+        [folder + 'Cotizacion.json', JSON.stringify(quote, null, 2)],
+        [folder + 'Encargo.txt', 'Prepara la primera propuesta del folio ' + folio + ' con Cotizacion.json y la carpeta Materiales. Conserva los datos proporcionados y señala lo que falte. Guarda el borrador para cargarlo en la Ventana de trabajo del mismo folio. El administrador decide cuándo se publica.'],
+        ...record.files.map((file, index) => [folder + 'Materiales/' + quote.materiales[index].archivo, Buffer.from(file.content, 'base64')]),
+      ];
+      response.writeHead(200, { 'Content-Type': 'application/zip', 'Cache-Control': 'no-store',
+        'Content-Disposition': 'attachment; filename="' + folio + '-Trabajo.zip"' });
+      return response.end(deliveryZip(entries));
     }
     if (['/api/admin/workflow', '/api/project/workflow', '/api/admin/workflow/preview', '/api/project/workflow/preview',
       '/api/admin/workflow/file', '/api/admin/workflow/delivery-file', '/api/admin/workflow/zip', '/api/admin/workflow/guide.pdf',
@@ -1800,21 +1831,12 @@ const server = createServer(async (request, response) => {
           ? '/proyecto-local?' + new URLSearchParams({ folio: url.searchParams.get('folio') || '' }) : '';
         return unavailableProject(response, row, recovery);
       }
-      const previewMode = url.searchParams.get('vistaEntrega');
-      const supportClosedPreview = previewMode === 'soporte-cerrado';
-      if (previewMode !== null) {
-        if (!admin || request.method !== 'GET' || !['vencimiento', 'soporte-cerrado'].includes(previewMode)) {
+      if (url.searchParams.has('vistaEntrega')) {
+        if (!admin || request.method !== 'GET' || url.searchParams.get('vistaEntrega') !== 'vencimiento') {
           return json(response, 403, { error: 'Vista previa de solo lectura.' });
         }
-        if (supportClosedPreview) {
-          const record = JSON.parse(row.payload);
-          if (record.stage !== 'delivered' || record.cancellation?.approvedAt) {
-            return json(response, 409, { error: 'La simulación requiere una entrega confirmada.' });
-          }
-        } else {
-          row = previewExpiredDelivery(row);
-          if (!row) return json(response, 409, { error: 'La simulación requiere una landing aprobada con formulario.' });
-        }
+        row = previewExpiredDelivery(row);
+        if (!row) return json(response, 409, { error: 'La simulación requiere una landing aprobada con formulario.' });
       }
       if (request.method === 'POST' && route.endsWith('/workflow')) {
         if (!request.headers['content-type']?.startsWith('application/json') ||
@@ -1833,7 +1855,7 @@ const server = createServer(async (request, response) => {
         }
       }
       if (request.method === 'GET' && route.endsWith('/workflow')) {
-        return json(response, 200, workflowView(row, admin && !supportClosedPreview, url.searchParams.get('carga') || '', supportClosedPreview));
+        return json(response, 200, workflowView(row, admin, url.searchParams.get('carga') || ''));
       }
       const record = JSON.parse(row.payload);
       if (request.method === 'GET' && route.endsWith('/delivery-file')) {
@@ -1964,7 +1986,7 @@ server.listen(port, listenHost, () => {
   const timer = setInterval(sweep, interval);
   timer.unref();
   server.once('close', () => clearInterval(timer));
-  if (testMail) {
+  if (testMail && !operationalMode) {
     const mailTimer = setInterval(() => dispatchTestEmails().catch(() => {
       console.error('No se pudo actualizar la bandeja de correo de prueba.');
     }), 5000);

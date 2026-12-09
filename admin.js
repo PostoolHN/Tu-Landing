@@ -291,7 +291,7 @@ function localAttention(project) {
 
 function renderAttention(projects) {
   const queue = document.querySelector('#attention-list');
-  const demo = new URLSearchParams(location.search).get('demo') === 'atencion';
+  const demo = !operationalMode && new URLSearchParams(location.search).get('demo') === 'atencion';
   document.querySelector('#attention-demo-note').hidden = !demo;
   queue.replaceChildren();
   for (const project of projects) {
@@ -380,6 +380,9 @@ function renderProjectView() {
   const cancelled = Boolean(activeProject?.cancellation?.approvedAt);
   serverEntry.hidden = !hosted || cancelled;
   const trackingLink = document.querySelector('#post-proposal-link');
+  const workPackage = document.querySelector('#project-work-package');
+  workPackage.hidden = !hosted;
+  if (hosted) workPackage.href = '/api/admin/work-package?' + new URLSearchParams({ folio: activeProject.folio });
   const serverFollowup = hosted ? '/seguimiento-local?' + new URLSearchParams({ folio: activeProject.folio }) : '';
   trackingLink.href = '#post-proposal-followup';
   followup.toggleAttribute('data-server-order', hosted);
@@ -1874,7 +1877,7 @@ form.addEventListener('submit', async event => {
   try {
     let savedProject = project;
     if (!folio && localOrderBackend) {
-      const withoutMail = new URLSearchParams(location.search).get('demo') === 'sin-cobro-ni-correo';
+      const withoutMail = !operationalMode && new URLSearchParams(location.search).get('demo') === 'sin-cobro-ni-correo';
       const input = { ...project, totalCents: Math.round(fields.externalTotal.valueAsNumber * 100),
         ...(withoutMail && { demoWithoutMail: true }) };
       const fingerprint = JSON.stringify(input);
@@ -2052,15 +2055,14 @@ async function openSampleProject(scenario = 'payment', fresh = false, attentionE
 }
 
 let paidSampleKey;
-document.querySelector('#stripe-replay-scenario').hidden = !localOrderBackend;
 document.querySelector('#identity-expiry-scenario').hidden = !localOrderBackend;
 document.querySelector('#full-identity-expiry-scenario').hidden = !localOrderBackend;
-document.querySelector('#accepted-scope-scenario').hidden = !localOrderBackend;
-document.querySelector('#shopify-identity-scenario').hidden = !localOrderBackend;
+document.querySelector('#workflow-demo').hidden = operationalMode;
 document.querySelector('#workflow-demo').addEventListener('submit', async event => {
   event.preventDefault();
+  if (operationalMode) return;
   const scenario = event.currentTarget.elements.scenario.value;
-  if (!localOrderBackend || !['payment', 'identity-expiry', 'full-identity-expiry', 'accepted-scope', 'shopify-identity', 'stripe-replay', 'guide-failure', 'delivery-notice-failure'].includes(scenario)) {
+  if (!localOrderBackend || !['payment', 'identity-expiry', 'full-identity-expiry'].includes(scenario)) {
     openSampleProject(scenario, true);
     return;
   }
@@ -2070,21 +2072,6 @@ document.querySelector('#workflow-demo').addEventListener('submit', async event 
     paidSampleKey ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
     const order = await localOrderRequest('/api/admin/demo-orders', { paymentKey: paidSampleKey, scenario });
     paidSampleKey = undefined;
-    if (scenario === 'stripe-replay') {
-      const { attempts } = order;
-      const summary = attempts.map(({ orders, notices, deliveries }) =>
-        orders + ' folio, ' + notices + ' aviso en bandeja y ' + deliveries + ' envíos').join(' → ');
-      const message = document.createElement('p');
-      message.setAttribute('role', 'status');
-      message.textContent = order.folio + ' · Original y reenvío: ' + summary + '. ';
-      const link = document.createElement('a');
-      link.href = demoProjectLink('admin.html', order.folio) + '#paid-order';
-      link.textContent = 'Abrir pedido de prueba';
-      message.append(link);
-      document.querySelector('#workflow-demo').querySelector('[role="status"]')?.remove();
-      document.querySelector('#workflow-demo').append(message);
-      return;
-    }
     location.assign(demoProjectLink('admin.html', order.folio) + '#paid-order');
   } catch (error) {
     result.textContent = 'No pudimos crear el pedido pagado de prueba. ' + (error.message || '');
@@ -2121,7 +2108,7 @@ if (localOrderBackend) {
     else renderList();
   }).catch(() => { result.textContent = 'No pudimos consultar los pedidos del servidor local.'; });
 }
-const sampleMode = new URLSearchParams(location.search).get('demo');
+const sampleMode = operationalMode ? null : new URLSearchParams(location.search).get('demo');
 if (sampleMode === 'atencion') {
   openSampleProject('payment', true, true).then(() => openSampleProject('review', true, true));
 } else if (sampleMode === 'pagado' || sampleMode === 'soporte') openSampleProject(sampleMode === 'soporte' ? 'support' : 'payment');

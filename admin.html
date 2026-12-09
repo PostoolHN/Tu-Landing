@@ -25,16 +25,11 @@
   <form id="workflow-demo" class="admin-demo-controls">
     <label class="field">Modo de prueba<select name="scenario">
       <option value="payment">Esencial · Pagado en el cotizador</option><option value="preparation">Esencial manual · Material pendiente</option>
-      <option id="stripe-replay-scenario" value="stripe-replay" hidden>Stripe · Reenvío simulado sin cobro ni correo</option>
       <option value="review">03 · Ajustes recibidos</option><option value="delivery">Esencial · Antes de entregar por ZIP</option>
-      <option value="guide-failure">Entrega ZIP · Fallo de guía sin correos</option>
-      <option value="delivery-notice-failure">Entrega ZIP · Aviso fallido sin correos</option>
       <option value="support">05 · Material recibido en soporte</option>
       <option value="dns-expiry">Entrega · Vencimiento por dominio pendiente</option>
       <option value="review-expiry">Revisión · Aprobación por vencimiento</option>
       <option id="identity-expiry-scenario" value="identity-expiry" hidden>Completa con logo · Vencimiento sin correos</option>
-      <option id="accepted-scope-scenario" value="accepted-scope" hidden>Completa con logo y paleta · Alcance aceptado sin correos</option>
-      <option id="shopify-identity-scenario" value="shopify-identity" hidden>Shopify con logo, paleta y dominio · Sin correos</option>
       <option id="full-identity-expiry-scenario" value="full-identity-expiry" hidden>Completa con logo, paleta y dominio · Sin correos</option>
       <option value="shopify-paused">Shopify · Invitación vencida</option>
       <option value="shopify-resume">Shopify · Cliente pidió reenvío</option>
@@ -65,6 +60,7 @@
       <div id="project-workspace" class="project-workspace" hidden>
         <div><strong>Enlace de trabajo</strong><p id="project-work-url"></p><p id="project-work-note"></p></div>
         <a id="project-work-link" target="_blank" rel="noopener">Abrir propuesta de trabajo ↗</a>
+        <a id="project-work-package" download hidden>Descargar paquete de trabajo</a>
       </div>
       <form id="proposal-url-form" class="admin-checks" hidden>
         <label class="field">URL de la versión de trabajo<input type="url" name="proposalUrl" required placeholder="https://vista-previa.ejemplo.mx/propuesta"></label>

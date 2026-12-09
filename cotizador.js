@@ -31,7 +31,7 @@ const back = document.querySelector('#back');
 const checkoutActions = document.querySelector('#checkout-actions');
 const checkout = document.querySelector('#checkout-preview');
 let step = 0;
-const demoParam = new URLSearchParams(location.search).get('demo');
+const demoParam = operationalMode ? null : new URLSearchParams(location.search).get('demo');
 const previewMode = demoParam === '1' || demoParam === 'resumen';
 if (previewMode) {
   Object.assign(state, {
@@ -663,6 +663,10 @@ form.addEventListener('submit', event => {
   event.preventDefault();
   if (step === 4) {
     if (!form.elements.acceptTerms.reportValidity()) return;
+    if (operationalMode) {
+      checkoutActions.querySelector('[data-payment-status]').textContent = 'El pago en línea aún no está disponible.';
+      return;
+    }
     if (directLandingPayment) {
       directLandingPayment();
       return;
@@ -780,8 +784,11 @@ const landingPaymentOrder = () => ({
     ...materialGroups().map(([label, files]) => ['Adjuntos · ' + label, files.map(file => file.name).join(', ')])
   ]
 });
-const landingPaymentDemo = localOrderBackend && demoParam === 'sin-cobro-ni-correo';
-const directLandingPayment = !landingPaymentDemo && stripeTestCheckoutAvailable()
-  ? createDirectStripePayment(checkoutActions, landingPaymentOrder, demoParam === 'stripe-sin-correo') : null;
-if (directLandingPayment) checkoutActions.querySelector('[data-demo-payment-note]').hidden = true;
-else if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(checkout, landingPaymentOrder, landingPaymentDemo);
+const directLandingPayment = stripeTestCheckoutAvailable()
+  ? createDirectStripePayment(checkoutActions, landingPaymentOrder) : null;
+if (operationalMode) {
+  checkoutActions.querySelector('[data-demo-payment-note]').hidden = true;
+  checkoutActions.querySelector('button[type="submit"]').disabled = true;
+  checkoutActions.querySelector('[data-payment-status]').textContent = 'El pago en línea aún no está disponible.';
+} else if (directLandingPayment) checkoutActions.querySelector('[data-demo-payment-note]').hidden = true;
+else if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(checkout, landingPaymentOrder);

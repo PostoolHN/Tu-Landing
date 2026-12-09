@@ -1,9 +1,8 @@
 const params = new URLSearchParams(location.search);
-const previewMode = params.get('vistaEntrega');
-const deliveryPreview = location.pathname === '/seguimiento-local' && ['vencimiento', 'soporte-cerrado'].includes(previewMode);
+const deliveryPreview = location.pathname === '/seguimiento-local' && params.get('vistaEntrega') === 'vencimiento';
 const adminView = location.pathname === '/seguimiento-local' && !deliveryPreview;
 const query = new URLSearchParams({ folio: params.get('folio') || '' });
-if (deliveryPreview) query.set('vistaEntrega', previewMode);
+if (deliveryPreview) query.set('vistaEntrega', 'vencimiento');
 if (!adminView && params.has('carga')) query.set('carga', params.get('carga'));
 const endpoint = adminView || deliveryPreview ? '/api/admin/workflow' : '/api/project/workflow';
 const byId = id => document.getElementById(id);
@@ -42,9 +41,7 @@ byId('admin-panel-back').hidden = !adminView && !deliveryPreview;
 if (deliveryPreview) {
   const note = document.createElement('p');
   note.className = 'form-guidance';
-  note.textContent = previewMode === 'soporte-cerrado'
-    ? 'Vista previa de soporte cerrado · El plazo real del pedido sigue vigente según su fecha registrada.'
-    : 'Vista previa de vencimiento · El pedido y los correos siguen sin cambios.';
+  note.textContent = 'Vista previa de vencimiento · El pedido y los correos siguen sin cambios.';
   statusLine.after(note);
 }
 document.body.classList.toggle('admin-workspace-page', adminView);
@@ -139,7 +136,12 @@ function showProjectRecovery(status, folio = '') {
 
 async function openClientWorkspace() {
   const entry = new URLSearchParams(location.hash.slice(1));
-  if (!deliveryPreview && entry.has('access')) {
+  const otp = document.querySelector('meta[name="tulanding-project-otp"]');
+  if (otp && (entry.has('access') || entry.has('challenge'))) {
+    renderEmailVerification(entry);
+    return;
+  }
+  if (entry.has('access')) {
     history.replaceState(null, '', location.pathname + location.search);
     try {
       const { url } = await localOrderRequest('/api/project/session', { access: entry.get('access'), carga: entry.get('carga') });
@@ -164,6 +166,63 @@ async function openClientWorkspace() {
     const link = byId(download);
     if (link.hasAttribute('href')) link.click();
   }
+}
+
+function renderEmailVerification(entry) {
+  history.replaceState(null, '', location.pathname + location.search);
+  statusLine.textContent = '';
+  byId('project-email-verification').hidden = false;
+  const requestButton = byId('project-otp-request');
+  const form = byId('project-otp-form');
+  const status = byId('project-otp-status');
+  let challenge = entry.get('challenge');
+  const allowed = ['client-review-actions', 'client-start-guide', 'delivery-status', 'delivery-support',
+    'shopify-handoff', 'upload-form', 'descarga-zip', 'descarga-guia'];
+  const anchor = entry.get('anchor');
+  const open = url => {
+    if (anchor === 'facturacion') {
+      const folio = new URL(url, location.href).searchParams.get('folio');
+      location.replace('/facturar-pedido.html?' + new URLSearchParams({ folio }));
+      return;
+    }
+    location.replace(url + (allowed.includes(anchor) ? '#' + anchor : ''));
+  };
+  requestButton.hidden = !entry.has('access');
+  form.hidden = !challenge;
+  if (challenge) form.elements.code.focus();
+  requestButton.onclick = async () => {
+    requestButton.disabled = true;
+    status.textContent = 'Enviando el código…';
+    try {
+      const result = await localOrderRequest('/api/project/session', { access: entry.get('access'), carga: entry.get('carga') });
+      if (result.url) return open(result.url);
+      challenge = result.challenge;
+      form.hidden = false;
+      form.elements.code.focus();
+      status.textContent = 'Código enviado. Revisa tu correo.';
+    } catch (error) {
+      if ([404, 410].includes(error.status)) {
+        byId('project-email-verification').hidden = true;
+        showProjectRecovery(error.status, error.folio);
+      } else status.textContent = error.message || 'No pudimos enviar el código.';
+    } finally {
+      requestButton.disabled = false;
+    }
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+      const { url } = await localOrderRequest('/api/project/verify', { challenge, code: form.elements.code.value });
+      open(url);
+    } catch (error) {
+      status.textContent = error.message || 'No pudimos verificar el código.';
+      form.elements.code.focus();
+    } finally {
+      button.disabled = false;
+    }
+  };
 }
 
 function render(data) {
@@ -318,7 +377,6 @@ function render(data) {
   byId('files-heading').hidden = !adminView || !fileItems.length;
   byId('client-original-materials').hidden = adminView || !fileItems.length;
   renderSupport(data);
-  renderNextAction(data);
   renderShopify(data);
   byId('upload-form').hidden = adminView || !data.uploadOpen;
   byId('upload-closed').hidden = adminView || !params.has('carga') || data.uploadOpen;
@@ -330,7 +388,9 @@ function render(data) {
   byId('issue-panel').hidden = adminView || !data.canReportIssue;
   byId('revised-review-note').hidden = adminView || !data.canReportIssue || !data.reviewRoundsUsed;
   byId('issue-pending').hidden = adminView || !data.reviewIssuePending;
+  renderNextAction(data);
   if (!adminView) return;
+  byId('workflow-work-package').href = '/api/admin/work-package?' + new URLSearchParams({ folio: data.folio });
   byId('work-version').hidden = data.cancelled;
   byId('admin-production-actions').hidden = data.cancelled;
   if (data.cancelled) byId('shopify-handoff').hidden = true;
@@ -450,8 +510,6 @@ function render(data) {
     ? 'Control de calidad guardado para esta entrega.'
     : 'Guarda el control de calidad para habilitar la confirmación de entrega.';
   byId('confirm-delivery').disabled = !data.deliveryQuality;
-  byId('simulate-guide-failure').hidden = !data.canSimulateGuideFailure;
-  byId('simulate-guide-failure').disabled = !data.deliveryQuality || Boolean(data.manualGuideName);
   byId('shopify-deliver').disabled = !data.deliveryQuality;
   const assisted = data.stage === 'approved' && data.route === 'assisted' && Boolean(data.publicationDomain);
   const check = data.publicationFormCheck;
@@ -637,21 +695,17 @@ function renderTestEmails(data) {
       timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short',
     }).format(new Date(email.at));
     const destination = email.delivery?.to;
-    const deliveryStatus = { pending: 'Pendiente de envío', accepted: email.delivery?.simulated ? 'Aceptado en simulación' : 'Aceptado por el proveedor', failed: 'No se pudo enviar' };
+    const deliveryStatus = { pending: 'Pendiente de envío', accepted: 'Aceptado por el proveedor', failed: 'No se pudo enviar' };
     metadata.textContent = destination ? destination + ' · ' + deliveryStatus[email.delivery.status] + ' · ' + date
       : 'Destinatario simulado: ' + email.recipient + ' · ' + date;
     if (email.delivery) metadata.textContent += ' · Intentos: ' + email.delivery.attempts;
-    if (email.delivery?.simulated) metadata.textContent += ' · Simulación sin envío';
     if (email.delivery?.status === 'failed' && email.delivery.error) metadata.textContent += ' · ' + email.delivery.error;
     item.append(link, metadata);
-    if (email.key === 'delivery' && email.delivery &&
-        ((email.delivery.status === 'failed' && (email.delivery.simulated || email.delivery.to === data.testMailTo)) ||
-          (email.delivery.simulated && email.delivery.status === 'accepted'))) {
+    if (email.key === 'delivery' && email.delivery?.status === 'failed' && email.delivery.to === data.testMailTo) {
       const retry = document.createElement('button');
       retry.type = 'button';
-      retry.textContent = email.delivery.status === 'accepted' ? 'Repetir reintento de prueba' : 'Reintentar aviso de entrega';
-      retry.onclick = () => perform(() => ({ action: 'retry-delivery-notice' }),
-        email.delivery.status === 'accepted' ? 'El aviso ya estaba aceptado. No se duplicó.' : 'Reintento registrado en la bandeja.');
+      retry.textContent = 'Reintentar aviso de entrega';
+      retry.onclick = () => perform(() => ({ action: 'retry-delivery-notice' }), 'Solicitud de reintento registrada en la bandeja.');
       item.append(retry);
     }
     return item;
@@ -1087,7 +1141,6 @@ byId('publish').onclick = () => {
     ...(firstShopifyProposal && { shopifyScopeNote: note.value.trim() }),
   }), 'Archivos verificados. Versión habilitada en Mi proyecto.');
 };
-byId('simulate-guide-failure').onclick = () => perform(() => ({ action: 'confirm-delivery', version: workflow.published, simulateGuideFailure: true }), '');
 byId('confirm-delivery').onclick = () => {
   confirmWorkflow('¿Habilitar el ZIP y la guía de la versión aprobada en Mi proyecto?',
     { action: 'confirm-delivery', version: workflow.published }, 'Entrega confirmada. El cliente ya puede descargar sus archivos.');

@@ -21,6 +21,16 @@
   <p id="project-access-back" hidden><a href="/mi-proyecto.html">← Volver al ingreso de proyectos</a></p>
   <p id="order"></p>
   <p id="status" role="status" tabindex="-1">Cargando…</p>
+  <section id="project-email-verification" hidden>
+    <h2>Verifica tu correo</h2>
+    <p>Para abrir Mi proyecto desde este navegador, confirma el código enviado por correo. Tiene una vigencia de 10 minutos.</p>
+    <button id="project-otp-request" type="button" hidden>Enviar código</button>
+    <form id="project-otp-form" hidden>
+      <label class="field">Código de seis dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <button type="submit">Verificar y abrir Mi proyecto</button>
+    </form>
+    <p id="project-otp-status" role="status"></p>
+  </section>
   <section id="project-recovery" class="client-review-actions" hidden>
     <h2 id="project-recovery-title">No encontramos tu proyecto</h2>
     <p>Busca el folio en el asunto del correo de confirmación de pago o de entrega. Si necesitas ayuda para recuperar el acceso o los archivos, escríbenos desde el mismo correo que usaste en el pedido. Si no encuentras el folio, incluye el nombre de tu negocio.</p>
@@ -47,6 +57,7 @@
     <section id="work-version" aria-labelledby="work-version-title" hidden>
       <h2 id="work-version-title">Versión de trabajo</h2>
       <p id="work-version-note" class="help"></p>
+      <p><a id="workflow-work-package" download>Descargar paquete de trabajo del folio</a></p>
       <p id="work-contact-privacy" class="form-guidance" hidden></p>
       <form id="draft-form">
         <label class="field">Cargar propuesta de trabajo (.html)
@@ -241,7 +252,6 @@
         <p>El paquete incluye la versión aprobada de la landing y su guía de publicación.</p>
         <p>Si la landing incluye un formulario, la prueba en el dominio final queda a cargo del cliente después de publicar. La guía incluye la comprobación.</p>
         <button id="confirm-delivery" type="button">Confirmar entrega y habilitar descarga</button>
-        <button id="simulate-guide-failure" type="button" hidden>Simular fallo de la guía</button>
       </section>
       <section id="publication-form-check" hidden>
         <h2>Prueba del formulario en el dominio final</h2>

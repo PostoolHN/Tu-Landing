@@ -1,5 +1,6 @@
 const projectStorageKey = 'tulanding:admin-projects';
 const localOrderBackend = Boolean(document.querySelector('meta[name="tulanding-local-backend"]'));
+const operationalMode = Boolean(document.querySelector('meta[name="tulanding-mode"][content="operativo"]'));
 let hostedProjectState = { sequence: 0, projects: [] };
 if (localOrderBackend) {
   try { localStorage.removeItem(projectStorageKey); } catch { /* Storage can be unavailable in private contexts. */ }
@@ -246,7 +247,7 @@ async function writeDemoProjects(update) {
 
 async function localOrderRequest(path, details) {
   const response = await fetch(path, details ? {
-    method: 'POST', referrerPolicy: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details),
   } : {});
   const data = await response.json();
   if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status, folio: data.folio });
@@ -303,7 +304,7 @@ function stripeTestCheckoutAvailable() {
   return localOrderBackend && Boolean(document.querySelector('meta[name="tulanding-stripe-test"]'));
 }
 
-function createDirectStripePayment(actions, order, withoutMail = false) {
+function createDirectStripePayment(actions, order) {
   const button = actions.querySelector('button[type="submit"]');
   const status = actions.querySelector('[data-payment-status]');
   let attempt;
@@ -321,7 +322,7 @@ function createDirectStripePayment(actions, order, withoutMail = false) {
     try {
       const { materialFiles = [], termsAcceptedAt, ...details } = order();
       const files = await Promise.all(materialFiles.map(encodeLocalOrderFile));
-      const payload = { ...details, files, ...(withoutMail && { demoWithoutMail: true }) };
+      const payload = { ...details, files };
       const signature = JSON.stringify(payload);
       if (attempt?.signature !== signature) {
         attempt = { signature, payload: { ...payload, termsAcceptedAt, paymentKey: crypto.randomUUID() } };
@@ -340,7 +341,7 @@ function createDirectStripePayment(actions, order, withoutMail = false) {
   };
 }
 
-function enableDemoPayment(dialog, order, withoutMail = false) {
+function enableDemoPayment(dialog, order) {
   let paidProject;
   let paymentRequest;
   const area = document.createElement('div');
@@ -357,7 +358,6 @@ function enableDemoPayment(dialog, order, withoutMail = false) {
         if (!paymentRequest) {
           const { materialFiles = [], ...details } = order();
           paymentRequest = { materialFiles, details: { ...details, paymentKey: crypto.randomUUID(),
-            ...(withoutMail && { demoWithoutMail: true }),
             files: await Promise.all(materialFiles.map(encodeLocalOrderFile)) } };
         }
         const project = await localOrderRequest('/api/demo/payments', paymentRequest.details);
@@ -383,10 +383,9 @@ function enableDemoPayment(dialog, order, withoutMail = false) {
         data.projects.unshift(project);
         return project;
       });
-      status.textContent = 'Pago simulado. Pedido ' + paidProject.folio + (withoutMail
-        ? ' creado sin enviar correo.' : ' creado y correo generado en la bandeja de prueba.');
+      status.textContent = 'Pago simulado. Pedido ' + paidProject.folio + ' creado y correo generado en la bandeja de prueba.';
       emailLink.href = demoProjectLink('correo-pago.html', paidProject.folio);
-      emailLink.hidden = withoutMail;
+      emailLink.hidden = false;
       link.href = demoProjectLink('admin.html', paidProject.folio);
       link.hidden = false;
       customerLink.href = localOrderBackend ? projectEntryLink(paidProject.customerAccessKey)
@@ -432,6 +431,10 @@ async function renderServerInvoice() {
     const entry = new URLSearchParams(location.hash.slice(1)).get('access') ||
       new URLSearchParams(location.search).get('acceso');
     if (entry) {
+      if (document.querySelector('meta[name="tulanding-project-otp"]')) {
+        location.replace(projectEntryLink(entry, { anchor: 'facturacion' }));
+        return;
+      }
       history.replaceState(null, '', location.pathname + '?' + query);
       await localOrderRequest('/api/project/session', { access: entry });
     }

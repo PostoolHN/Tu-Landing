@@ -1,5 +1,5 @@
 const form = document.querySelector('#shop-quote');
-const demoParam = new URLSearchParams(location.search).get('demo');
+const demoParam = operationalMode ? null : new URLSearchParams(location.search).get('demo');
 const previewMode = demoParam === '1' || demoParam === 'resumen';
 const steps = [...form.querySelectorAll(':scope > fieldset')];
 const labels = [...document.querySelectorAll('#shop-steps li')];
@@ -498,6 +498,10 @@ form.addEventListener('submit', event => {
         'Los adjuntos superan el límite. Regresa a Tu negocio para reducirlos.';
       return;
     }
+    if (operationalMode) {
+      shopCheckoutActions.querySelector('[data-payment-status]').textContent = 'El pago en línea aún no está disponible.';
+      return;
+    }
     if (directShopifyPayment) directShopifyPayment();
     else shopCheckout.showModal();
   }
@@ -604,8 +608,11 @@ const shopifyPaymentOrder = () => ({
     }),
   ],
 });
-const shopifyPaymentDemo = previewMode || demoParam === 'pago';
-const directShopifyPayment = !shopifyPaymentDemo && stripeTestCheckoutAvailable()
+const directShopifyPayment = stripeTestCheckoutAvailable()
   ? createDirectStripePayment(shopCheckoutActions, shopifyPaymentOrder) : null;
-if (directShopifyPayment) shopCheckoutActions.querySelector('[data-demo-payment-note]').hidden = true;
-else if (localOrderBackend || shopifyPaymentDemo) enableDemoPayment(shopCheckout, shopifyPaymentOrder, shopifyPaymentDemo);
+if (operationalMode) {
+  shopCheckoutActions.querySelector('[data-demo-payment-note]').hidden = true;
+  shopCheckoutActions.querySelector('button[type="submit"]').disabled = true;
+  shopCheckoutActions.querySelector('[data-payment-status]').textContent = 'El pago en línea aún no está disponible.';
+} else if (directShopifyPayment) shopCheckoutActions.querySelector('[data-demo-payment-note]').hidden = true;
+else if (localOrderBackend || previewMode || demoParam === 'pago') enableDemoPayment(shopCheckout, shopifyPaymentOrder);
