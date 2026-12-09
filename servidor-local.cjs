@@ -629,11 +629,28 @@ function firstProposalDueAt(record) {
   return maximumDays && Number.isFinite(start) ? addBusinessDays(start, maximumDays) : null;
 }
 
-function startDelivery(record, delivered = new Date()) {
+async function deliveryGuidePdf(folio, record, route = record.route) {
+  try {
+    return await buildDeliveryGuidePdf({
+      folio, client: record.client, route, domain: record.publicationDomain,
+      supportUntil: record.supportUntil || (record.deliveredAt && supportDeadline(new Date(record.deliveredAt))),
+    });
+  } catch (error) {
+    console.error('No se pudo generar la guía de entrega:', error.name, error.code || '');
+    throw Object.assign(new Error('La guía no se pudo generar en este momento. Vuelve a intentar.'), { status: 503 });
+  }
+}
+
+async function startDelivery(folio, record, delivered = new Date()) {
   record.stage = 'delivered';
   record.deliveredAt = delivered.toISOString();
   record.supportUntil = supportDeadline(delivered);
   record.projectAccessUntil = new Date(delivered.getTime() + 30 * 86400000).toISOString();
+  const guide = await deliveryGuidePdf(folio, record);
+  if (flaggedDeliveryAssets('', [{ name: folio + '-Guia-de-entrega.pdf', content: guide.toString('base64') }]).length) {
+    throw Object.assign(new Error('La guía generada está pendiente de verificación.'), { status: 409 });
+  }
+  record.deliveryGuidePdf = guide.toString('base64');
   queueTestEmail(record, 'delivery', 'entrega',
     record.plan === 'Shopify Inicial' ? 'Entrega final de tu tienda Shopify' : 'Entrega final de tu landing',
     { at: record.deliveredAt });
@@ -733,7 +750,7 @@ function setLandingDeliveryRoute(record, route) {
   record.route = route;
 }
 
-function processOrderDeadlines(record, now) {
+async function processOrderDeadlines(folio, record, now) {
   if (record.cancellation?.approvedAt) return false;
   let changed = false;
   const reached = value => now.getTime() >= Date.parse(value);
@@ -760,7 +777,7 @@ function processOrderDeadlines(record, now) {
       record.deliveryRouteBeforeFallback = record.route || '';
       record.route = 'self';
       record.deliveryFallbackAt = now.toISOString();
-      startDelivery(record, now);
+      await startDelivery(folio, record, now);
       notice('fallback:' + delivery.dueAt, 'Entrega por ZIP y guía confirmada por vencimiento · Aviso pendiente');
     } else notice('delivery-blocked:' + delivery.dueAt, 'Venció el plazo de entrega · Falta verificar el ZIP, la guía o el retiro de accesos');
   } else if (delivery && reached(delivery.reminderAt)) {
@@ -780,12 +797,18 @@ function processOrderDeadlines(record, now) {
   return changed;
 }
 
-function runDeadlineSweep() {
+async function runDeadlineSweep() {
   const orders = db.prepare(`SELECT id, payload FROM orders
     WHERE json_extract(payload, '$.stage') IN ('review', 'approved')
        OR (json_extract(payload, '$.stage') = 'delivered' AND json_extract(payload, '$.supportClosedAt') IS NULL)`);
   const now = new Date();
-  for (const row of orders.all()) settleDeadlines(row, now);
+  for (const row of orders.all()) {
+    try {
+      await settleDeadlines(row, now);
+    } catch (error) {
+      console.error('No se pudo procesar el vencimiento de ' + orderFolio(row.id) + ':', error.message);
+    }
+  }
   archiveClosedOrders(now);
 }
 
@@ -812,9 +835,9 @@ function archiveClosedOrders(now) {
   }
 }
 
-function settleDeadlines(row, now = new Date()) {
+async function settleDeadlines(row, now = new Date()) {
   const record = JSON.parse(row.payload);
-  if (!processOrderDeadlines(record, now)) return row;
+  if (!(await processOrderDeadlines(orderFolio(row.id), record, now))) return row;
   const payload = JSON.stringify(record);
   const saved = db.prepare('UPDATE orders SET payload = ? WHERE id = ? AND payload = ?').run(payload, row.id, row.payload);
   if (!saved.changes) return db.prepare('SELECT * FROM orders WHERE id = ?').get(row.id);
@@ -1066,7 +1089,7 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     } else if (admin && input.action === 'shopify-accept' && ['pending', 'expired'].includes(shop.status) && input.verified === true) {
       record.shopifyTransfer.acceptedAt = new Date().toISOString();
     } else if (admin && input.action === 'shopify-deliver' && shop.status === 'accepted' && input.verified === true) {
-      startDelivery(record);
+      await startDelivery(orderFolio(row.id), record);
     } else reject('La acción de Shopify no corresponde al estado de la transferencia.');
   } else if (!admin && input.action === 'support-files') {
     if (!supportAvailable(record.stage, record.supportUntil || (record.deliveredAt && supportDeadline(new Date(record.deliveredAt))))) {
@@ -1160,12 +1183,12 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
       reject('Registra la recepción de la prueba del formulario en esta URL antes de confirmar la publicación.');
     }
     record.publicationUrl = url;
-    startDelivery(record);
+    await startDelivery(orderFolio(row.id), record);
   } else if (admin && input.action === 'confirm-delivery') {
     if (record.stage !== 'approved' || record.route !== 'self' || !record.published || record.published.number !== input.version) {
       reject('La entrega por ZIP requiere una versión aprobada y que el cliente elija publicar por su cuenta.');
     }
-    startDelivery(record);
+    await startDelivery(orderFolio(row.id), record);
   } else if (!admin && input.action === 'delivery-route') {
     if (!(record.stage === 'approved' || (open && record.published)) ||
         record.plan === 'Shopify Inicial' || !['self', 'assisted'].includes(input.route)) {
@@ -1717,7 +1740,7 @@ const server = createServer(async (request, response) => {
         const input = await body(request);
         const current = lookupWorkflow(url, admin, request);
         if (!current || (!admin && clientAccessExpired(current))) return unavailableProject(response, current);
-        return json(response, 200, await updateWorkflow(settleDeadlines(current), input, admin, url.searchParams.get('carga') || ''));
+        return json(response, 200, await updateWorkflow(await settleDeadlines(current), input, admin, url.searchParams.get('carga') || ''));
       }
       if (request.method === 'GET' && route.endsWith('/workflow')) {
         return json(response, 200, workflowView(row, admin && !supportClosedPreview, url.searchParams.get('carga') || '', supportClosedPreview));
@@ -1748,13 +1771,9 @@ const server = createServer(async (request, response) => {
         const guide = buildDeliveryGuide(folio, record.published.number);
         const zip = route.endsWith('/zip');
         const pdfName = folio + '-Guia-de-entrega.pdf';
-        const pdf = (zip || pdfOnly) && await buildDeliveryGuidePdf({
-          folio, client: record.client, route: previewZip ? 'self' : record.route, domain: record.publicationDomain,
-          supportUntil: record.supportUntil || (record.deliveredAt && supportDeadline(new Date(record.deliveredAt))),
-        }).catch(error => {
-          console.error('No se pudo generar la guía de entrega:', error.name, error.code || '');
-          throw Object.assign(new Error('La guía no se pudo generar en este momento. Vuelve a intentar.'), { status: 503 });
-        });
+        const pdf = (zip || pdfOnly) && (record.deliveryGuidePdf && !previewZip
+          ? Buffer.from(record.deliveryGuidePdf, 'base64')
+          : await deliveryGuidePdf(folio, record, previewZip ? 'self' : record.route));
         const html = cleanProjectHtml(record.published.html);
         const deliveryFiles = zip ? finalDeliveryFiles(record).map(cleanDeliveryFile) : [];
         const reviewFiles = pdf ? [...deliveryFiles, { name: pdfName, content: pdf.toString('base64') }] : deliveryFiles;
@@ -1833,9 +1852,12 @@ const server = createServer(async (request, response) => {
 server.listen(port, listenHost, () => {
   const interval = Math.max(20, Number(process.env.TULANDING_DEADLINE_INTERVAL_MS) || 60000);
   let nextCheckoutCleanup = 0;
-  const sweep = () => {
+  let sweeping = false;
+  const sweep = async () => {
+    if (sweeping) return;
+    sweeping = true;
     try {
-      runDeadlineSweep();
+      await runDeadlineSweep();
       const now = Date.now();
       if (now >= nextCheckoutCleanup) {
         db.prepare('DELETE FROM stripe_test_checkouts WHERE order_id IS NULL AND created_at < ?').run(now - 30 * 86400000);
@@ -1843,6 +1865,7 @@ server.listen(port, listenHost, () => {
       }
     }
     catch (error) { console.error('No se pudieron procesar los vencimientos:', error.message); }
+    finally { sweeping = false; }
   };
   sweep();
   const timer = setInterval(sweep, interval);
