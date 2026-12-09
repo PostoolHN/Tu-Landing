@@ -148,6 +148,7 @@ async function dispatchTestEmails() {
         FROM stripe_test_checkouts WHERE pending_notice IS NOT NULL
       )
       WHERE json_extract(entry, '$.delivery.status') = 'pending'
+        AND COALESCE(json_extract(entry, '$.delivery.simulated'), 0) = 0
         AND json_extract(entry, '$.delivery.to') = ?
         AND (json_extract(entry, '$.delivery.nextAttemptAt') IS NULL
           OR json_extract(entry, '$.delivery.nextAttemptAt') <= ?)
@@ -171,6 +172,7 @@ async function dispatchTestEmails() {
         delete delivery.nextAttemptAt;
       } catch (error) {
         delivery.error = error.retryable === undefined ? 'No se pudo conectar con el proveedor.' : error.message;
+        delivery.lastFailedAt = new Date().toISOString();
         if (delivery.attempts >= 3 || error.retryable === false) delivery.status = 'failed';
         else delivery.nextAttemptAt = new Date(Date.now() + 60000 * delivery.attempts).toISOString();
       }
@@ -667,7 +669,12 @@ async function startDelivery(folio, record, delivered = new Date(), simulateFail
   queueTestEmail(record, 'delivery', 'entrega',
     record.plan === 'Shopify Inicial' ? 'Entrega final de tu tienda Shopify' : 'Entrega final de tu landing',
     { at: record.deliveredAt });
-  record.testEmailOutbox.delivery.projectAccessUntil = record.projectAccessUntil;
+  const deliveryNotice = record.testEmailOutbox.delivery;
+  deliveryNotice.projectAccessUntil = record.projectAccessUntil;
+  if (record.demoWithoutMail === true && record.demoDeliveryNotice === true) {
+    deliveryNotice.delivery = { id: randomBytes(16).toString('hex'), to: record.email, status: 'failed', attempts: 1,
+      lastFailedAt: delivered.toISOString(), error: 'Fallo simulado del proveedor', simulated: true };
+  }
   const form = publicationForm(record);
   const setupNotice = record.route === 'self' ? deliverySetupNotice(record, form) : '';
   if (setupNotice) record.testEmailOutbox.delivery.message = setupNotice;
@@ -954,7 +961,23 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
   if (record.cancellation?.approvedAt && !['record-refund-submitted', 'confirm-refund-completed', 'rotate-project-access'].includes(input.action)) {
     reject('El proyecto está cancelado. Consulta el estado del reembolso.');
   }
-  if (admin && input.action === 'register-cancellation') {
+  if (admin && input.action === 'retry-delivery-notice') {
+    const notice = record.testEmailOutbox?.delivery;
+    const delivery = notice?.delivery;
+    const simulated = record.demoWithoutMail === true && record.demoDeliveryNotice === true && delivery?.simulated === true;
+    if (!delivery || (!simulated && (!testMail || testMail.to !== delivery.to))) reject('La bandeja de correo de este aviso no está disponible.');
+    if (delivery.status !== 'failed') return workflowView(row, true, uploadTicket);
+    if (Date.now() - Date.parse(notice.at) >= 20 * 60 * 60 * 1000) reject('Venció la ventana de reintento seguro de este aviso.');
+    if (simulated) {
+      delivery.status = 'accepted';
+      delivery.attempts += 1;
+      delivery.acceptedAt = new Date().toISOString();
+      delete delivery.error;
+    } else {
+      delivery.status = 'pending';
+      delete delivery.nextAttemptAt;
+    }
+  } else if (admin && input.action === 'register-cancellation') {
     const receivedAt = Date.parse(input.receivedAt);
     if (record.cancellation) reject('La solicitud ya está registrada. Consulta la decisión en Seguimiento.', 409);
     if (!Number.isFinite(receivedAt) || receivedAt > Date.now()) reject('Indica una fecha de recepción válida que no esté en el futuro.', 400);
@@ -1679,14 +1702,16 @@ const server = createServer(async (request, response) => {
         }, false, undefined, true);
         return json(response, created ? 201 : 200, project(row));
       }
+      const noticeFailureSample = scenario === 'delivery-notice-failure';
       const guideFailureSample = scenario === 'guide-failure';
+      const zipSample = guideFailureSample || noticeFailureSample;
       const acceptedScopeSample = scenario === 'accepted-scope';
       const fullIdentitySample = scenario === 'full-identity-expiry';
       const identitySample = scenario === 'identity-expiry' || fullIdentitySample;
       let { row, created } = createOrder({
         ...(acceptedScopeSample && { termsAcceptedAt: new Date().toISOString(), termsVersion: currentTerms().version }),
-        paymentKey, client: acceptedScopeSample ? 'Estudio de Identidad QA' : identitySample ? 'Estudio Brújula · Identidad QA' : 'Estudio Brújula QA',
-        email: guideFailureSample ? 'guia-qa@example.test' : 'brujula@example.com', plan: identitySample || acceptedScopeSample ? 'Completa' : 'Esencial',
+        paymentKey, client: noticeFailureSample ? 'Estudio Aviso QA' : acceptedScopeSample ? 'Estudio de Identidad QA' : identitySample ? 'Estudio Brújula · Identidad QA' : 'Estudio Brújula QA',
+        email: noticeFailureSample ? 'aviso-qa@example.test' : guideFailureSample ? 'guia-qa@example.test' : 'brujula@example.com', plan: identitySample || acceptedScopeSample ? 'Completa' : 'Esencial',
         quoteDetails: [['Origen', 'Cotización de ejemplo · Pago simulado desde el administrador'], ['Secciones', '3'],
           ['Secciones elegidas', 'Portada · Servicios · Proyectos'], ['Objetivo', 'Agendar citas'],
           ['Correo del formulario', 'Lo indicaré después'],
@@ -1708,12 +1733,13 @@ const server = createServer(async (request, response) => {
           { name: 'notas-del-cliente-qa.txt', label: 'Contenido del cliente',
             content: Buffer.from('Folleto ficticio de Estudio Brújula. Destacar cerámica a medida, series pequeñas y contacto por correo.').toString('base64') },
         ],
-      }, false, undefined, identitySample || acceptedScopeSample || guideFailureSample);
-      if ((identitySample || guideFailureSample) && created) {
+      }, false, undefined, identitySample || acceptedScopeSample || zipSample);
+      if ((identitySample || zipSample) && created) {
         const record = JSON.parse(row.payload);
-        const approvedAt = new Date(Date.now() - (guideFailureSample ? 0 : 14 * 86400000)).toISOString();
+        const approvedAt = new Date(Date.now() - (zipSample ? 0 : 14 * 86400000)).toISOString();
         Object.assign(record, {
-          stage: 'approved', route: guideFailureSample ? 'self' : 'assisted', approvedAt, approvalMethod: 'client',
+          stage: 'approved', route: zipSample ? 'self' : 'assisted', approvedAt,
+          ...(noticeFailureSample && { demoDeliveryNotice: true }), approvalMethod: 'client',
           proposalSentAt: approvedAt, firstProposalSentAt: approvedAt,
           published: { number: 1, sentAt: approvedAt, html: '<!doctype html><html lang="es"><meta charset="utf-8"><title>Estudio Brújula QA</title><main><h1>Estudio Brújula</h1><p>Landing ficticia para probar la entrega de identidad.</p></main></html>' },
         });

@@ -637,11 +637,23 @@ function renderTestEmails(data) {
       timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short',
     }).format(new Date(email.at));
     const destination = email.delivery?.to;
-    const deliveryStatus = { pending: 'Pendiente de envío', accepted: 'Aceptado por el proveedor', failed: 'No se pudo enviar' };
+    const deliveryStatus = { pending: 'Pendiente de envío', accepted: email.delivery?.simulated ? 'Aceptado en simulación' : 'Aceptado por el proveedor', failed: 'No se pudo enviar' };
     metadata.textContent = destination ? destination + ' · ' + deliveryStatus[email.delivery.status] + ' · ' + date
       : 'Destinatario simulado: ' + email.recipient + ' · ' + date;
+    if (email.delivery) metadata.textContent += ' · Intentos: ' + email.delivery.attempts;
+    if (email.delivery?.simulated) metadata.textContent += ' · Simulación sin envío';
     if (email.delivery?.status === 'failed' && email.delivery.error) metadata.textContent += ' · ' + email.delivery.error;
     item.append(link, metadata);
+    if (email.key === 'delivery' && email.delivery &&
+        ((email.delivery.status === 'failed' && (email.delivery.simulated || email.delivery.to === data.testMailTo)) ||
+          (email.delivery.simulated && email.delivery.status === 'accepted'))) {
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = email.delivery.status === 'accepted' ? 'Repetir reintento de prueba' : 'Reintentar aviso de entrega';
+      retry.onclick = () => perform(() => ({ action: 'retry-delivery-notice' }),
+        email.delivery.status === 'accepted' ? 'El aviso ya estaba aceptado. No se duplicó.' : 'Reintento registrado en la bandeja.');
+      item.append(retry);
+    }
     return item;
   }));
 }
