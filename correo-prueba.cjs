@@ -18,12 +18,13 @@ function refundMessage(refund) {
     const started = formatDate(refund.startedAt);
     const sent = formatDate(refund.firstSentAt);
     const received = formatDate(refund.receivedAt);
+    const sentenceEnd = date => date.endsWith('.') ? '' : '.';
     const context = [
-      received && 'Recibimos tu solicitud el ' + received + '.',
+      received && 'Recibimos tu solicitud el ' + received + sentenceEnd(received),
       refund.percent === 100
         ? 'El equipo todavía no había iniciado la preparación porque faltaba registrar los materiales completos del pedido.'
         : started && 'El equipo inició el trabajo el ' + started + ', según el registro de tu proyecto.',
-      refund.percent === 0 && sent && 'La primera propuesta se envió el ' + sent + '.',
+      refund.percent === 0 && sent && 'La primera propuesta se envió el ' + sent + sentenceEnd(sent),
     ].filter(Boolean).join(' ');
     const decision = refund.amountCents
       ? 'Aprobamos devolver ' + amount + ' (' + refund.percent + ' % del importe pagado) al medio de pago original. ' + (refund.method === 'bank-transfer'

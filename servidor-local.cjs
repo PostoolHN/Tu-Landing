@@ -545,7 +545,10 @@ function workflowView(row, admin, uploadTicket = '', supportClosedPreview = fals
     publicationFormCheck: record.publicationFormCheck,
     publicationFormTest: record.publicationFormTest,
     deadlineNotices: Object.values(record.deadlineNotices || {}),
-    testEmails: Object.values(record.testEmailOutbox || {}),
+    testEmails: Object.values(record.testEmailOutbox || {}).map(mail =>
+      mail.refund && typeof mail.refund.basis === 'string'
+        ? { ...mail, refund: { ...mail.refund, message: refundMessage(mail.refund) } }
+        : mail),
     testMailTo: testMail?.to,
     accessRotatedAt: record.accessRotatedAt,
     deliveryProposals: record.deliveryProposals,
