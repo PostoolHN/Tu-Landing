@@ -20,7 +20,7 @@ const channelFields = [
   ['formEmail', 'Correo privado donde recibirás los mensajes del formulario', 'email'],
 ];
 const styles = ['Minimalista', 'Elegante o de lujo', 'Corporativo', 'Cálido', 'Moderno', 'Llamativo', 'Quiero una sugerencia'];
-const state = { goal: null, count: 0, selected: [], extraSectionPages: [], sectionContent: new Map(), sectionImages: new Map(),
+const state = { goal: null, count: 0, selected: [], sectionContent: new Map(), sectionImages: new Map(),
   channels: [], extraContactPage: false, details: {}, files: {} };
 const form = document.querySelector('#wizard');
 const question = document.querySelector('#question');
@@ -41,7 +41,6 @@ if (previewMode) {
     count: 3,
     selected: ['Servicios', 'Beneficios'],
     channels: ['WhatsApp'],
-    extraContactPage: true,
     details: {
       whatsapp: '4770000000',
       privacyNotice: 'Después',
@@ -88,7 +87,6 @@ function quote() {
   if (!state.count) return null;
   const reasons = [];
   if (state.count > landingPlans.esencial.maxSections) reasons.push('De 6 a 8 secciones');
-  if (state.extraSectionPages.length) reasons.push('Páginas propias para secciones');
   if (missingBrandItems().length) reasons.push('Propuestas para los materiales que te faltan');
 
   const hasAllMaterials = brandQuestions.every(([key]) => state.details[key] === 'Sí');
@@ -274,7 +272,7 @@ function summary() {
   reviewNote.textContent = 'Los ajustes incluidos se solicitan al revisar tu propuesta. Corregir un error de lo acordado no consume tu ronda.';
   question.append(reviewNote);
   summaryCards(question, [
-    ['Cotización', [['Paquete', name], ['Total a pagar (IVA incluido)', `${price} MXN`], ['Secciones', String(state.count)], ['Páginas adicionales', extraPagesLabel()], ['Primera propuesta', proposalWindowText(name, delivery)]]],
+    ['Cotización', [['Paquete', name], ['Total a pagar (IVA incluido)', `${price} MXN`], ['Secciones', String(state.count)], ['Primera propuesta', proposalWindowText(name, delivery)]]],
   ]);
   summaryCards(question, [
     ['Negocio', [['Nombre y giro', `${state.details.business} · ${state.details.sector}`], ['Correo privado del pedido', state.details.email], ['Público', state.details.audience]]],
@@ -317,34 +315,7 @@ function summary() {
   question.append(commitments);
 }
 
-function extraPagesLabel() {
-  return [...(state.extraContactPage ? [actionLocation()] : []), ...state.extraSectionPages].join(' · ') || 'Ninguna';
-}
-
-function renderSectionPages() {
-  const fieldset = question.querySelector('#section-pages');
-  state.extraSectionPages = state.extraSectionPages.filter(section => state.selected.includes(section));
-  fieldset.hidden = !state.selected.length;
-  fieldset.disabled = fieldset.hidden;
-  fieldset.querySelector('p').textContent = state.extraContactPage
-    ? 'Ya elegiste una página para la acción principal.' : 'Tu acción principal está en la landing.';
-  const choices = fieldset.querySelector('.choices');
-  choices.replaceChildren(...state.selected.map(section => {
-    const label = document.createElement('label');
-    label.className = 'choice';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.name = 'sectionPage';
-    input.value = section;
-    input.checked = state.extraSectionPages.includes(section);
-    input.disabled = !input.checked && state.extraSectionPages.length >= 5;
-    label.append(input, ' ' + section);
-    return label;
-  }));
-}
-
 function renderSectionChoices() {
-  renderSectionPages();
   const scopeQuestions = question.querySelector('#scope-questions');
   scopeQuestions.hidden = !state.count;
   scopeQuestions.querySelectorAll('[name="scopeProposal"]').forEach(input => {
@@ -468,12 +439,12 @@ function render() {
             <span class="placement-copy"><strong>En una página adicional</strong><small>Un botón de tu landing abre una página dedicada.</small></span>
           </label>
         </div>
-        <p class="help">Si eliges «Solo presentar mi negocio», esta selección aplica al contacto.</p>
+        <p class="help">Ambos paquetes incluyen esta opción. Si eliges «Solo presentar mi negocio», se aplica al contacto.</p>
       </fieldset>`;
     updateGoalGuidance();
   }
   if (step === 1) {
-    question.innerHTML = heading('Define el alcance de tu landing', 'Elige tus secciones y páginas. Aquí verás qué paquete corresponde.') +
+    question.innerHTML = heading('Define el alcance de tu landing', 'Elige las secciones de tu landing. Todas se publican en una sola página.') +
       `<label class="field section-count-field"><span class="quote-field-label"><span class="goal-symbol goal-symbol--presentation" aria-hidden="true"></span> ¿Cuántas secciones necesitas? (Incluyendo la portada)</span><select name="count" required><option value="" disabled ${state.count ? '' : 'selected'}>Elige una cantidad</option>${Array.from({ length: landingPlans.completa.maxSections }, (_, i) => i + 1).map(count => `<option value="${count}" ${count === state.count ? 'selected' : ''}>${count}</option>`).join('')}</select></label>
       <p id="section-upgrade-tip" class="form-guidance" hidden>${sectionUpgradeTip}</p>
       <div id="scope-questions" hidden>
@@ -490,11 +461,10 @@ function render() {
         <button type="button" id="add-custom-section" class="secondary">Agregar otra sección</button>
         <ul id="custom-section-list" hidden></ul></fieldset>
       </div>
-      <fieldset id="section-pages" hidden><legend>¿Necesitas una página propia para alguna sección?</legend><p class="help"></p><div class="choices"></div><small>Hasta cinco páginas de contenido. Elegir alguna cambia el paquete a Completa.</small></fieldset>
-      <p class="help">¿Necesitas más páginas o funciones especiales? <a href="mailto:cotizacion@tulanding.mx?subject=Cotizaci%C3%B3n%20de%20landing%20personalizada">Cotiza tu landing personalizada</a> antes de pagar.</p>
+      <p class="help">¿Necesitas páginas para otras secciones o funciones especiales? <a href="mailto:cotizacion@tulanding.mx?subject=Cotizaci%C3%B3n%20de%20landing%20personalizada">Cotiza tu landing personalizada</a> antes de pagar.</p>
       <p id="scope-quote" class="form-guidance" role="status"></p>`;
     const sectionOptions = question.querySelector('#section-options');
-    question.querySelector('#scope-questions').prepend(sectionOptions, question.querySelector('#section-pages'));
+    question.querySelector('#scope-questions').prepend(sectionOptions);
     renderSectionChoices();
     question.querySelector('#add-custom-section').addEventListener('click', addCustomSection);
     question.querySelector('[name=customSection]').addEventListener('keydown', event => {
@@ -658,12 +628,6 @@ form.addEventListener('input', event => {
       showQuoteError('Alcanzaste el número de secciones que elegiste, incluida la portada.', event.target);
       return;
     }
-    if (name === 'sectionPage') {
-      state.extraSectionPages = [...question.querySelectorAll('[name=sectionPage]:checked')].map(input => input.value);
-      renderSectionPages();
-      const input = [...question.querySelectorAll('[name=sectionPage]')].find(item => item.value === value);
-      input?.focus();
-    }
     if (name === 'section') {
       state.selected = checked ? [...state.selected, value] : state.selected.filter(section => section !== value);
       renderSectionChoices();
@@ -813,12 +777,11 @@ const landingPaymentOrder = () => ({
   requiresMaterialReview: quote().name === 'Esencial',
   proposalWindow: proposalWindowText(quote().name, quote().delivery),
   sectionCopy: sectionCopy(),
-  landingScope: { sections: sectionCopyFields(), separateSections: [...state.extraSectionPages] },
+  landingScope: { sections: sectionCopyFields() },
   materialFiles: materialGroups().flatMap(([label, files]) => files.map(file => ({ file, label }))),
   quoteDetails: [
     ['Objetivo', state.goal || presentationGoal], ['Secciones', String(state.count)],
     ['Ubicación de la acción', actionLocation()],
-    ['Páginas adicionales', extraPagesLabel()],
     ['Firma al pie de página', form.elements.authorizeFooterCredit.checked ? 'Autorizada · Powered by tu landing.' : 'No autorizada'],
     ['Secciones elegidas', sectionStructure()],
     ['Propuestas solicitadas', ['Diseño de la landing con las secciones elegidas', ...missingBrandItems().map(([, label]) => label)].join(' · ')],
