@@ -1,6 +1,6 @@
 const steps = ['Objetivo', 'Alcance', 'Contacto', 'Tu negocio', 'Resumen'];
 const sectionTextLimit = 500;
-const sectionItemLimit = 8;
+const sectionItemLimit = 5;
 const ideaTextMinimum = 150;
 const presentationGoal = 'Presentación visual de tu negocio';
 const quotationGoal = 'Recibir solicitudes de cotización';
@@ -31,8 +31,11 @@ const back = document.querySelector('#back');
 const checkoutActions = document.querySelector('#checkout-actions');
 const checkout = document.querySelector('#checkout-preview');
 let step = 0;
-const demoParam = new URLSearchParams(location.search).get('demo');
-const previewMode = demoParam === '1' || demoParam === 'resumen';
+const quoteParams = new URLSearchParams(location.search);
+const demoParam = quoteParams.get('demo');
+const landingPaymentDemo = localOrderBackend && demoParam === 'sin-cobro-ni-correo';
+const previewSummary = demoParam === 'resumen' || (landingPaymentDemo && quoteParams.get('vista') === 'resumen');
+const previewMode = demoParam === '1' || previewSummary;
 if (previewMode) {
   Object.assign(state, {
     goal: appointmentGoal,
@@ -48,7 +51,7 @@ if (previewMode) {
       business: 'Consultoría Horizonte',
       sector: 'Consultoría',
       audience: 'Pequeñas empresas',
-      email: 'horizonte@example.com',
+      email: landingPaymentDemo ? 'firma-qa@example.test' : 'horizonte@example.com',
       style: 'Corporativo',
       dominio: 'No',
       logo: 'No',
@@ -63,7 +66,7 @@ if (previewMode) {
   });
   form.noValidate = true;
   document.querySelector('#quote-demo-note').hidden = false;
-  if (demoParam === 'resumen') step = steps.length - 1;
+  if (previewSummary) step = steps.length - 1;
 }
 
 const landingPlans = {
@@ -451,7 +454,7 @@ function render() {
         <p class="help">Marca lo que necesites. Completa incluye un concepto de logo en PNG transparente y SVG, una paleta con códigos HEX y hasta tres ideas de dominio, según lo que marques. Las ideas están sujetas a disponibilidad. La compra y renovación del dominio se pagan por separado. La búsqueda y el registro de marca quedan fuera del paquete.</p>
         <fieldset id="section-options"><legend>¿Qué secciones quieres incluir?</legend><p class="help">La portada ya está incluida. Elige las demás secciones o agrega las tuyas en «Otra sección».</p>
         <p id="section-selected-count" class="help" role="status"></p>
-        <p class="help">Cada sección que presenta una lista incluye hasta <strong>${sectionItemLimit} elementos</strong>, por ejemplo, 8 servicios, 8 productos destacados u 8 clientes en sus respectivas secciones.</p>
+        <p class="help">Cada sección que presenta una lista incluye hasta <strong>${sectionItemLimit} elementos</strong>, por ejemplo, ${sectionItemLimit} servicios, ${sectionItemLimit} productos destacados o ${sectionItemLimit} clientes en sus respectivas secciones.</p>
         <div class="choices section-options-grid">${sections.map(section => choice('section', section)).join('')}</div>
         <label class="field">Otra sección<input name="customSection" maxlength="80" placeholder="Por ejemplo, Certificaciones"></label>
         <button type="button" id="add-custom-section" class="secondary">Agregar otra sección</button>
@@ -758,6 +761,7 @@ const landingPaymentOrder = () => ({
   quoteDetails: [
     ['Objetivo', state.goal || presentationGoal], ['Secciones', String(state.count)],
     ['Ubicación de la acción', actionLocation()],
+    ['Firma al pie de página', form.elements.authorizeFooterCredit.checked ? 'Autorizada · Powered by tu landing.' : 'No autorizada'],
     ['Secciones elegidas', sectionStructure()],
     ['Propuestas solicitadas', ['Diseño de la landing con las secciones elegidas', ...missingBrandItems().map(([, label]) => label)].join(' · ')],
     ['Medios de contacto', state.channels.join(', ')],
@@ -780,7 +784,6 @@ const landingPaymentOrder = () => ({
     ...materialGroups().map(([label, files]) => ['Adjuntos · ' + label, files.map(file => file.name).join(', ')])
   ]
 });
-const landingPaymentDemo = localOrderBackend && demoParam === 'sin-cobro-ni-correo';
 const directLandingPayment = !landingPaymentDemo && stripeTestCheckoutAvailable()
   ? createDirectStripePayment(checkoutActions, landingPaymentOrder, demoParam === 'stripe-sin-correo') : null;
 if (directLandingPayment) checkoutActions.querySelector('[data-demo-payment-note]').hidden = true;

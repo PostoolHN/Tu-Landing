@@ -485,3 +485,8 @@ dd{margin:2px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
 
 .checkout-terms{display:flex;align-items:flex-start;gap:8px;padding:10px;border:1px solid #e3dcf5;border-radius:8px;background:#faf8ff;font-size:.85rem;line-height:1.4}
 .checkout-terms input{flex:none;margin:2px 0 0;accent-color:var(--blue)}
+.checkout-signature{display:grid;gap:6px}
+.checkout-signature label small{color:#596481}
+.checkout-signature-preview{padding:8px 12px;text-align:center;border:1px solid #e3dcf5;border-radius:8px;color:#596481;font-size:.75rem}
+.checkout-signature-preview p{margin:3px 0 0;font-size:.8rem}
+.checkout-signature-preview .brand-word{font-size:1rem}
