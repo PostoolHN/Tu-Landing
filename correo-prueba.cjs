@@ -69,8 +69,10 @@ async function sendTestEmail(config, folio, email, transport = fetch) {
     pendingSpei ? 'Cuando Stripe confirme el abono completo, te enviaremos otro correo con tu folio y acceso a Mi proyecto. En ese momento empieza el plazo de tu primera propuesta.' : null,
     checkoutLink ? 'Consulta el estado y las instrucciones SPEI: ' + checkoutLink.href : null,
     email.paymentStartNote || null,
+    email.proposalDueAt ? 'Fecha límite de tu primera propuesta: ' + new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeZone: 'America/Mexico_City' }).format(new Date(email.proposalDueAt)) + '.' : null,
     email.message || null,
     email.refund ? refundMessage(email.refund) : null,
+    email.proposalComment ? 'Comentarios sobre tu propuesta:\n' + email.proposalComment : null,
     email.shopifyScopeNote ? 'Alcance de tu tienda: ' + email.shopifyScopeNote : null,
     accessDeadline ? 'Mi proyecto y sus descargas estarán disponibles hasta el ' + accessDeadline +
       ' (hora del centro de México). Guarda tus archivos antes del cierre. Si necesitas ayuda después, escribe a equipo@tulanding.mx con tu folio.' : null,

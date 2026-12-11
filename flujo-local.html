@@ -68,6 +68,11 @@
         <label class="field">Nota de alcance para la primera propuesta<textarea id="shopify-scope-note" rows="3" maxlength="600" style="resize:none" aria-describedby="shopify-scope-help"></textarea></label>
         <p id="shopify-scope-help" class="help">Indica si la integración solicitada se incluye o queda fuera y explica el motivo. Esta nota aparece en Mi proyecto y en el correo.</p>
       </div>
+      <label id="proposal-comment-field" class="field" hidden>Comentarios para el cliente (opcional)
+        <small>Explica las decisiones del diseño o qué material sigue pendiente. El comentario aparecerá en Mi proyecto y en el correo.</small>
+        <textarea id="proposal-comment" maxlength="1200" rows="4" style="resize:none"></textarea>
+      </label>
+      <section id="published-proposal-comment" class="form-guidance" hidden><strong>Comentarios enviados con la primera propuesta</strong><p class="proposal-comment-copy"></p></section>
       <button id="publish" type="button" hidden>Enviar propuesta</button>
     </section>
     <section id="shopify-handoff" hidden>
@@ -103,6 +108,9 @@
     <p id="published-row"><a id="published" target="_blank" rel="noopener" hidden>Ver propuesta enviada ↗</a></p>
     <section id="client-review-actions" class="client-review-actions" aria-labelledby="client-review-title" hidden>
       <h2 id="client-review-title">Revisa tu propuesta</h2>
+      <section id="client-proposal-comment" class="form-guidance" hidden>
+        <strong>Comentarios de Tu Landing</strong><p class="proposal-comment-copy"></p>
+      </section>
       <p id="client-shopify-scope-note" class="form-guidance" hidden></p>
       <div id="client-adjustments-pending" class="client-adjustments-pending" tabindex="-1" hidden>
         <div class="client-adjustments-check" aria-hidden="true">✓</div>
@@ -267,9 +275,17 @@
     <p id="upload-closed" hidden>Esta liga de carga ya no está disponible. Consulta el estado del pedido en Mi proyecto.</p>
     <form id="upload-form" hidden>
       <p id="upload-request-description" hidden></p>
-      <label class="field">Adjunta los archivos solicitados<input name="attachments" type="file" multiple required></label>
+      <label class="field">Adjunta los archivos solicitados<small>Usa nombres como Servicios-asesoria.jpg o Logo-principal.svg.</small><input name="attachments" type="file" multiple required></label>
       <button>Enviar archivos</button>
     </form>
+    <details id="review-materials" class="client-review-actions" hidden>
+      <summary>Adjuntar material complementario</summary>
+      <p class="help">Aquí puedes subir tu logo original u otro material acordado. Nombra cada archivo según la sección o el producto, por ejemplo, Productos-SKU-123.png. Adjuntar material no consume tu ronda de ajustes.</p>
+      <form id="review-materials-form">
+        <label class="field">Archivos<input name="attachments" type="file" multiple required></label>
+        <button>Enviar archivos</button><p id="review-materials-feedback" role="status"></p>
+      </form>
+    </details>
     <form id="adjust-form" hidden>
       <h3>¿Qué te gustaría ajustar?</h3>
       <p class="help">Usa tu ronda para indicar cambios al diseño o contenido dentro del alcance acordado, como sustituir una foto o ajustar un color.</p>

@@ -211,7 +211,7 @@ function firstProposalSchedule(project) {
 }
 
 function requiresManualMaterials(project) {
-  return project?.paymentSource === 'external' && project.plan === 'Esencial';
+  return project?.plan === 'Esencial' && (project.paymentSource === 'external' || project.requiresMaterialReview === true);
 }
 
 function voluntaryCancellationRefund(project, receivedAt) {
@@ -515,6 +515,11 @@ async function renderServerEmailPreview(type) {
       if (type === 'propuesta') {
         const firstEmail = project.testEmails?.find(email => email.template === 'propuesta');
         if (firstEmail) subject.querySelector('strong').textContent = firstEmail.subject;
+        if (firstEmail?.proposalComment) {
+          const comment = card.querySelector('#proposal-email-comment');
+          comment.querySelector('p').textContent = firstEmail.proposalComment;
+          comment.hidden = false;
+        }
         if (firstEmail?.shopifyScopeNote) {
           const note = card.querySelector('#shopify-email-scope-note');
           note.textContent = 'Alcance de tu tienda · ' + firstEmail.shopifyScopeNote;
@@ -570,6 +575,15 @@ async function renderServerEmailPreview(type) {
         action.hidden = order.paymentSource === 'external';
         action.previousElementSibling.hidden = action.hidden;
       }
+    } else if (type === 'inicio') {
+      const notice = project.testEmails?.find(item => item.key === 'project-start');
+      if (!notice) {
+        status.textContent = 'Este pedido todavía no ha iniciado.';
+        return;
+      }
+      set('#project-start-comment', notice.message);
+      if (notice.proposalDueAt) set('#project-start-due', 'Fecha límite de tu primera propuesta: ' + workflowDate(notice.proposalDueAt) + '.');
+      if (action) action.href = entryLink('client-start-guide');
     } else if (type === 'ajustes') {
       if (!project.adjustment) {
         status.textContent = 'Este pedido todavía no tiene ajustes recibidos.';

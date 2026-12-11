@@ -52,6 +52,7 @@ if (!adminView) {
   document.body.classList.add('client-workspace-page');
   byId('client-current-stage').append(byId('version'), byId('preparation-guidance'));
   byId('client-material-request').append(byId('upload-closed'), byId('upload-form'));
+  byId('client-review-actions').after(byId('review-materials'));
   byId('client-delivery').append(byId('delivery-status'), byId('publication-domain'), byId('shopify-handoff'),
     byId('publication-link-row'), byId('delivery-downloads'), byId('final-delivery-downloads'), byId('project-access-deadline'));
   byId('client-original-materials').append(byId('files'));
@@ -323,8 +324,9 @@ function render(data) {
   byId('upload-form').hidden = adminView || !data.uploadOpen;
   byId('upload-closed').hidden = adminView || !params.has('carga') || data.uploadOpen;
   byId('client-material-request').hidden = adminView || (!data.uploadOpen && !params.has('carga'));
-  byId('upload-request-description').textContent = data.uploadRequest?.description || '';
+  byId('upload-request-description').textContent = [data.uploadRequest?.description, data.uploadRequest?.dueAt ? 'Envíalos antes del ' + workflowDate(data.uploadRequest.dueAt) + '.' : ''].filter(Boolean).join(' ');
   byId('upload-request-description').hidden = !data.uploadRequest?.description;
+  byId('review-materials').hidden = adminView || !data.canUploadReviewMaterials;
   byId('adjust-form').hidden = adminView || !data.canRequestChanges ||
     byId('client-adjustments').getAttribute('aria-expanded') !== 'true';
   byId('issue-panel').hidden = adminView || !data.canReportIssue;
@@ -513,7 +515,8 @@ function render(data) {
     if (data.uploadTicket) emailLink.set('carga', data.uploadTicket);
     byId('material-request-email').href = '/correo-material.html?' + emailLink;
   }
-  byId('confirm-files').hidden = approved || !awaitingMaterials || !data.files.length;
+  byId('confirm-files').hidden = approved || !awaitingMaterials || (!data.requiresMaterialReview && !data.files.length);
+  if (data.requiresMaterialReview) byId('confirm-files').textContent = 'Confirmar material completo e iniciar';
   byId('confirmed-materials').hidden = !data.materialsRegisteredAt;
   byId('draft-form').hidden = approved || Boolean(data.cancellation?.approvedAt);
   byId('adjustments').textContent = data.adjustment
@@ -530,7 +533,15 @@ function render(data) {
     ? 'Solicitud del cliente · ' + data.shopifyIntegrationRequest.name + ' — ' + data.shopifyIntegrationRequest.details
     : 'Consulta el pedido antes de enviar si el cliente pidió alguna función adicional.';
   byId('proposal-reference-check').hidden = byId('publish').hidden;
+  byId('proposal-comment-field').hidden = Boolean(data.published) || byId('publish').hidden;
+  renderProposalComment('published-proposal-comment', data.proposalComment);
   byId('publish').textContent = data.published ? 'Enviar versión revisada' : 'Enviar propuesta';
+}
+
+function renderProposalComment(id, comment) {
+  const section = byId(id);
+  section.hidden = !comment;
+  section.querySelector('p').textContent = comment || '';
 }
 
 function renderClientOrder(data, approved, delivered, awaitingMaterials) {
@@ -538,6 +549,7 @@ function renderClientOrder(data, approved, delivered, awaitingMaterials) {
   byId('client-cancellation-status').hidden = !data.cancellationStatus;
   byId('client-cancellation-status').textContent = data.cancellationStatus || '';
   byId('client-cancellation-contact').href = 'mailto:equipo@tulanding.mx?subject=' + encodeURIComponent('Solicitud de cancelación · ' + data.folio);
+  renderProposalComment('client-proposal-comment', data.proposalComment);
   byId('client-shopify-scope-note').hidden = !data.shopifyScopeNote;
   byId('client-shopify-scope-note').textContent = data.shopifyScopeNote ? 'Alcance de tu tienda · ' + data.shopifyScopeNote : '';
   const stage = byId('client-current-stage');
@@ -787,6 +799,7 @@ function nextActionDeadline(data) {
   if (data.canApprove) return ['Fecha límite para responder', data.reviewDueAt];
   if (data.shopify) return data.shopify.status === 'pending' ? ['La invitación de Shopify vence el', data.shopify.expiresAt] : [];
   if (data.stage === 'approved') return ['Plazo para completar la entrega', data.deliveryDueAt];
+  if (data.awaitingManualMaterials && data.materialsDueAt) return ['Fecha límite para completar materiales', data.materialsDueAt];
   if (!data.published && !data.awaitingManualMaterials) return ['Fecha límite de la primera propuesta', data.firstProposalDueAt];
   return [];
 }
@@ -1085,6 +1098,7 @@ byId('publish').onclick = () => {
   }
   perform(() => ({ action: 'publish', version: workflow.draft,
     ...(firstShopifyProposal && { shopifyScopeNote: note.value.trim() }),
+    ...(!workflow.published && { proposalComment: byId('proposal-comment').value.trim() }),
   }), 'Archivos verificados. Versión habilitada en Mi proyecto.');
 };
 byId('simulate-guide-failure').onclick = () => perform(() => ({ action: 'confirm-delivery', version: workflow.published, simulateGuideFailure: true }), '');
@@ -1131,6 +1145,10 @@ bindForm('draft-form', async form => {
   if (file?.size > 1024 * 1024) throw new Error('El archivo supera 1 MiB. Selecciona un HTML más ligero.');
   return { action: 'draft', html: file ? await file.text() : pastedHtml };
 }, 'Borrador guardado. Abre «Revisar borrador privado» debajo de este formulario.', draftFeedback);
+bindForm('review-materials-form', async form => ({
+  action: 'review-materials', version: workflow.published,
+  files: await Promise.all([...form.elements.attachments.files].map(encode)),
+}), 'Recibimos tus archivos. Tu ronda de ajustes sigue disponible si aún no la has usado.', byId('review-materials-feedback'));
 bindForm('upload-form', async form => ({ action: 'files', files: await Promise.all([...form.elements.attachments.files].map(encode)) }), 'Archivos recibidos por Tu Landing.');
 bindForm('support-upload', async form => ({ action: 'support-files', notes: form.elements.notes.value,
   files: await Promise.all([...form.elements.attachments.files].map(encode)) }),

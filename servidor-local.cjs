@@ -203,6 +203,16 @@ function validateOrder(input) {
   if (!Array.isArray(files) || (files.length && !validUpload(files, []))) {
     throw Object.assign(new Error('Revisa los archivos del pedido.'), { status: 400 });
   }
+  if (input.landingScope && plan !== 'Shopify Inicial') {
+    const { sections, separateSections } = input.landingScope;
+    if (!Array.isArray(sections) || sections[0] !== 'Portada' || sections.length > 8 ||
+      !Array.isArray(separateSections) || separateSections.length > 5 ||
+      new Set(separateSections).size !== separateSections.length ||
+      separateSections.some(section => !sections.slice(1).includes(section)) ||
+      (plan === 'Esencial' && (sections.length > 5 || separateSections.length > 0))) {
+      throw Object.assign(new Error('Revisa las secciones y páginas que corresponden a tu paquete.'), { status: 400 });
+    }
+  }
   return files;
 }
 
@@ -262,6 +272,7 @@ function createOrder(input, manual, stripePayment, demoWithoutMail = false) {
       : { paidDemo: true, termsAcceptedAt: input.termsAcceptedAt, pricing: { baseCents, taxCents, totalCents: baseCents + taxCents }, totalCents: baseCents + taxCents }),
     ...(stripePayment && { paymentSource: 'stripe-test', paymentReference: stripePayment.reference, ...(stripePayment.spei && { paymentMethod: 'spei' }) }),
     quoteDetails: Array.isArray(input.quoteDetails) ? input.quoteDetails : [],
+    ...(plan === 'Esencial' && input.requiresMaterialReview === true && { requiresMaterialReview: true }),
     sectionCopy: Array.isArray(input.sectionCopy) ? input.sectionCopy : [],
     files,
     ...(demoWithoutMail && { demoWithoutMail: true }),
@@ -289,8 +300,8 @@ function createOrder(input, manual, stripePayment, demoWithoutMail = false) {
     };
   }
   queueTestEmail(payload, 'payment', 'pago', manual ? 'Registramos tu pago' : 'Confirmamos tu pago', { at: registeredAt });
-  payload.testEmailOutbox.payment.paymentStartNote = manual && plan === 'Esencial'
-    ? 'Registramos tu pago. Empezaremos a preparar tu primera propuesta cuando registremos la recepción de tus materiales completos.'
+  payload.testEmailOutbox.payment.paymentStartNote = waitsForMaterials(payload)
+    ? 'Registramos tu pago. Empezaremos a preparar tu primera propuesta cuando confirmemos el material completo o venza el plazo que te comuniquemos para completarlo.'
     : 'Tu pago está confirmado y ya empezamos a preparar tu primera propuesta. El plazo indicado en tu pedido ya está en curso.';
   const accessKey = randomBytes(24).toString('base64url');
   const insert = db.prepare('INSERT INTO orders(payment_key, fingerprint, access_key, payload) VALUES (?, ?, ?, ?)')
@@ -326,7 +337,8 @@ function orderAttention(record) {
   }
   if (stage === 'review' && draft && published) return ['Versión revisada guardada', 'Abrir borrador', 'work-version'];
   if (published) return null;
-  if (record.paymentSource === 'external' && record.plan === 'Esencial' && !record.materialsRegisteredAt) {
+  if (waitsForMaterials(record) && !record.materialsRegisteredAt) {
+    if (record.requiresMaterialReview) return ['Revisión de materiales pendiente', 'Revisar materiales', 'request-files-heading', record.materialsDueAt];
     if (record.files.length) return ['Materiales recibidos por verificar', 'Revisar archivos', 'confirm-files'];
     if (!record.uploadOpen) return ['Falta solicitar los materiales del pedido manual', 'Abrir solicitud de archivos', 'request-files-heading'];
     return null;
@@ -561,14 +573,18 @@ function workflowView(row, admin, uploadTicket = '', supportClosedPreview = fals
     : {};
   return { folio, client, plan, stage, route, approvedAt, deliveredAt, projectAccessUntil: record.projectAccessUntil,
     firstProposalDueAt: firstProposalDueAt(record),
-    awaitingManualMaterials: record.paymentSource === 'external' && plan === 'Esencial' && !record.materialsRegisteredAt,
+    requiresMaterialReview: Boolean(record.requiresMaterialReview),
+    awaitingManualMaterials: waitsForMaterials(record) && !record.materialsRegisteredAt,
+    materialsDueAt: record.materialsDueAt, materialsExpiredAt: record.materialsExpiredAt,
     acceptedScope: record.acceptedScope,
     publicationDomain, publicationUrl, publicationForm: form, deliverySetupNotice: setupNotice,
     deliveryFallbackReason: record.deliveryFallbackAt ? fallbackDeliveryReason(record, form) : '',
     publicationFormPendingTest: record.publicationFormTest ? {
       id: record.publicationFormTest.id, response: record.publicationFormTest.response,
     } : undefined,
-    published: published?.number, shopifyScopeNote: record.shopifyScopeNote,
+    published: published?.number, proposalComment: published?.comment,
+    canUploadReviewMaterials: plan === 'Completa' && stage === 'review' && !record.cancellation?.approvedAt && Boolean(published),
+    shopifyScopeNote: record.shopifyScopeNote,
     cancelled: Boolean(record.cancellation?.approvedAt), privacyNoticePending: privacyNoticePending(record),
     ...(record.cancellation?.rejectedAt && { cancellationStatus: 'Solicitud rechazada · El proyecto sigue activo' }),
     ...(record.cancellation?.approvedAt && { cancellationStatus: record.cancellation.refundedAt ? 'Cancelado y reembolsado' :
@@ -628,10 +644,28 @@ function supportDeadline(delivered) {
   return addBusinessDays(delivered, 7);
 }
 
+function waitsForMaterials(record) {
+  return record.plan === 'Esencial' && (record.paymentSource === 'external' || record.requiresMaterialReview === true);
+}
+
+function startAfterMaterials(record, date, expired = false) {
+  if (record.materialsRegisteredAt) return;
+  record.materialsRegisteredAt = date.toISOString();
+  if (expired) record.materialsExpiredAt = record.materialsRegisteredAt;
+  record.uploadOpen = false;
+  if (!record.requiresMaterialReview) return;
+  queueTestEmail(record, 'project-start', 'inicio', 'Hemos comenzado con la preparación de tu proyecto', { at: record.materialsRegisteredAt });
+  const startNotice = record.testEmailOutbox['project-start'];
+  startNotice.proposalDueAt = firstProposalDueAt(record);
+  startNotice.message = expired
+    ? 'Terminó el plazo para compartir: ' + record.uploadRequest.description + '. Prepararemos tu propuesta con los materiales recibidos.'
+    : 'Confirmamos que tu material está completo. Estamos preparando tu primera propuesta.';
+}
+
 function firstProposalDueAt(record) {
   const maximumDays = { Esencial: 5, Completa: 7, 'Shopify Inicial': 14 }[record.plan];
   const payment = Date.parse(record.paidAt);
-  const start = record.plan === 'Esencial' && record.paymentSource === 'external'
+  const start = waitsForMaterials(record)
     ? Math.max(payment, Date.parse(record.materialsRegisteredAt))
     : payment;
   return maximumDays && Number.isFinite(start) ? addBusinessDays(start, maximumDays) : null;
@@ -780,6 +814,10 @@ async function processOrderDeadlines(folio, record, now) {
     notices[key] = { label, at: now.toISOString() };
     changed = true;
   }
+  if (record.requiresMaterialReview && !record.materialsRegisteredAt && reached(record.materialsDueAt)) {
+    startAfterMaterials(record, new Date(record.materialsDueAt), true);
+    notice('materials-expired', 'Venció el plazo de materiales. Preparar la propuesta con lo recibido.');
+  }
   const review = reviewSchedule(record);
   if (review && reached(review.dueAt)) {
     approveVersion(record, 'expired', now);
@@ -820,7 +858,8 @@ async function processOrderDeadlines(folio, record, now) {
 async function runDeadlineSweep() {
   const orders = db.prepare(`SELECT id, payload FROM orders
     WHERE json_extract(payload, '$.stage') IN ('review', 'approved')
-       OR (json_extract(payload, '$.stage') = 'delivered' AND json_extract(payload, '$.supportClosedAt') IS NULL)`);
+       OR (json_extract(payload, '$.stage') = 'delivered' AND json_extract(payload, '$.supportClosedAt') IS NULL)
+       OR (json_extract(payload, '$.materialsDueAt') IS NOT NULL AND json_extract(payload, '$.materialsRegisteredAt') IS NULL)`);
   const now = new Date();
   for (const row of orders.all()) {
     try {
@@ -1294,7 +1333,7 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     record.draft = { number: record.versionSequence, html: input.html };
   } else if (admin && input.action === 'publish') {
     if (!record.draft || record.draft.number !== input.version) reject('El borrador cambió. Recarga y revisa la versión actual.');
-    if (record.paymentSource === 'external' && record.plan === 'Esencial' && !record.materialsRegisteredAt) {
+    if (waitsForMaterials(record) && !record.materialsRegisteredAt) {
       reject('Confirma primero los materiales completos.');
     }
     const firstShopifyProposal = record.plan === 'Shopify Inicial' && !record.published;
@@ -1303,11 +1342,14 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
       reject('Indica qué se incluye o qué queda fuera de la integración solicitada, en hasta 600 caracteres.', 400);
     }
     if (shopifyScopeNote) reviewReferences(shopifyScopeNote);
+    const comment = !record.published && typeof input.proposalComment === 'string' ? input.proposalComment.trim() : '';
+    if (comment.length > 1200) reject('Usa hasta 1,200 caracteres para tus comentarios.', 400);
+    if (comment) reviewReferences(comment);
     const html = cleanProjectHtml(record.draft.html);
     reviewReferences(html);
     const correction = reviewIssueOpen(record);
     const revised = Boolean(record.published);
-    record.published = { ...record.draft, html, sentAt: new Date().toISOString() };
+    record.published = { ...record.draft, html, sentAt: new Date().toISOString(), ...(comment && { comment }) };
     if (shopifyScopeNote) record.shopifyScopeNote = shopifyScopeNote;
     record.firstProposalSentAt ||= record.published.sentAt;
     record.proposalSentAt = record.published.sentAt;
@@ -1325,27 +1367,38 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     const key = 'proposal:' + record.published.number;
     queueTestEmail(record, key, template, subject, { at: record.published.sentAt });
     if (shopifyScopeNote) record.testEmailOutbox[key].shopifyScopeNote = shopifyScopeNote;
+    if (comment) record.testEmailOutbox[key].proposalComment = comment;
   } else if (admin && input.action === 'request-files') {
     if (record.uploadOpen && record.uploadTicket) return workflowView(row, admin);
     const description = typeof input.description === 'string' ? input.description.trim() : '';
     if (description.length > 500) reject('Describe el archivo solicitado en hasta 500 caracteres.', 400);
     record.uploadTicket = randomBytes(18).toString('base64url');
-    record.uploadRequest = { description };
+    if (record.requiresMaterialReview && !record.materialsRegisteredAt) {
+      if (!description) reject('Indica el material que falta.', 400);
+      record.materialsDueAt ||= addBusinessDays(new Date(), 7);
+    }
+    record.uploadRequest = { description, dueAt: record.materialsDueAt };
     record.uploadOpen = true;
     queueTestEmail(record, 'materials:' + record.uploadTicket, 'material',
       description ? 'Vuelve a adjuntar tu archivo' : 'Sube tus materiales', { params: { carga: record.uploadTicket } });
   } else if (admin && input.action === 'confirm-files') {
-    if (record.plan !== 'Esencial' || record.paymentSource !== 'external') {
+    if (!waitsForMaterials(record)) {
       reject('Este pedido no requiere confirmación manual de materiales.');
     }
-    if (!record.files.length) reject('Todavía no se han recibido materiales.');
-    record.materialsRegisteredAt ||= new Date().toISOString();
+    if (!record.requiresMaterialReview && !record.files.length) reject('Todavía no se han recibido materiales.');
+    startAfterMaterials(record, new Date());
   } else if (!admin && input.action === 'files') {
     if (!canUploadMaterials(record, uploadTicket)) reject('Esta liga de carga ya no está disponible.');
     const files = input.files;
     if (!validUpload(files, record.files)) reject('Revisa los archivos seleccionados.', 400);
     record.files.push(...files.map(({ name, content }) => ({ name, content, label: 'Material enviado por el cliente' })));
     record.uploadOpen = false;
+  } else if (!admin && input.action === 'review-materials') {
+    if (record.plan !== 'Completa' || record.stage !== 'review' || record.published?.number !== input.version) {
+      reject('Esta versión ya no admite archivos de revisión.');
+    }
+    if (!validUpload(input.files, record.files)) reject('Revisa los archivos seleccionados.', 400);
+    record.files.push(...input.files.map(({ name, content }) => ({ name, content, label: 'Material complementario de revisión' })));
   } else if (!admin && input.action === 'adjustments') {
     if (!workflowView(row, false).canRequestChanges || record.published.number !== input.version) {
       reject('La revisión cambió o ya se registró tu ronda de ajustes. Recarga Mi proyecto.');

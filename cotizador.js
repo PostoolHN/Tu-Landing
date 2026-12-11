@@ -1,7 +1,6 @@
 const steps = ['Objetivo', 'Alcance', 'Contacto', 'Tu negocio', 'Resumen'];
 const sectionTextLimit = 500;
 const sectionItemLimit = 5;
-const ideaTextMinimum = 150;
 const presentationGoal = 'Presentación visual de tu negocio';
 const quotationGoal = 'Recibir solicitudes de cotización';
 const appointmentGoal = 'Agendar citas';
@@ -21,7 +20,7 @@ const channelFields = [
   ['formEmail', 'Correo privado donde recibirás los mensajes del formulario', 'email'],
 ];
 const styles = ['Minimalista', 'Elegante o de lujo', 'Corporativo', 'Cálido', 'Moderno', 'Llamativo', 'Quiero una sugerencia'];
-const state = { goal: null, count: 0, selected: [], sectionContent: new Map(), sectionImages: new Map(),
+const state = { goal: null, count: 0, selected: [], extraSectionPages: [], sectionContent: new Map(), sectionImages: new Map(),
   channels: [], extraContactPage: false, details: {}, files: {} };
 const form = document.querySelector('#wizard');
 const question = document.querySelector('#question');
@@ -81,10 +80,15 @@ if (entryPlan === 'esencial' || entryPlan === 'completa') {
 }
 const quotePanel = document.querySelector('#quote');
 
+function proposalWindowText(plan, delivery) {
+  return delivery + (plan === 'Esencial' ? ' desde la confirmación de materiales o el vencimiento de su plazo' : ' desde la confirmación del pago');
+}
+
 function quote() {
   if (!state.count) return null;
   const reasons = [];
   if (state.count > landingPlans.esencial.maxSections) reasons.push('De 6 a 8 secciones');
+  if (state.extraSectionPages.length) reasons.push('Páginas propias para secciones');
   if (missingBrandItems().length) reasons.push('Propuestas para los materiales que te faltan');
 
   const hasAllMaterials = brandQuestions.every(([key]) => state.details[key] === 'Sí');
@@ -122,7 +126,7 @@ function updateQuote() {
     <p class="price">${showTotal ? price : '$' + amount.toLocaleString('es-MX', {useGrouping: 'always'})} <small>MXN</small></p>
     <p>${showTotal ? 'Total a pagar · IVA incluido' : '<small>Subtotal antes de IVA</small>'}</p>
     ${reasons.length ? `<p>${reasons.join(' · ')}</p>` : ''}
-    <p><strong>Primera propuesta</strong> · ${delivery} a partir de la confirmación del pago.</p>`;
+    <p><strong>Primera propuesta</strong> · ${proposalWindowText(name, delivery)}.</p>`;
 }
 
 function choice(name, value, checked = false, type = 'checkbox', symbol = '') {
@@ -251,9 +255,7 @@ function validateBusinessInput(input) {
   const { name, value } = input;
   const isSection = name.startsWith('section-');
   const tooLong = isSection && value.length > sectionTextLimit;
-  const ideaTooShort = name === 'materials' && value.trim().length < ideaTextMinimum;
   input.setCustomValidity(tooLong ? 'Usa hasta ' + sectionTextLimit + ' caracteres en esta sección.'
-    : ideaTooShort ? 'Escribe al menos ' + ideaTextMinimum + ' caracteres para explicar tu idea.'
     : input.required && !value.trim() && input.type !== 'file' ? 'Completa este campo.' : '');
 }
 
@@ -269,10 +271,10 @@ function summary() {
   question.innerHTML = heading('Resumen del pedido', 'Revisa los textos, archivos y datos de contacto antes de continuar al pago.');
   const reviewNote = document.createElement('p');
   reviewNote.className = 'form-guidance';
-  reviewNote.textContent = 'Tu ronda cubre cambios al diseño o contenido dentro del alcance acordado. Si algo de lo acordado falta, no funciona o se implementó incorrectamente, repórtalo como corrección. Su atención no consume tu ronda.';
+  reviewNote.textContent = 'Los ajustes incluidos se solicitan al revisar tu propuesta. Corregir un error de lo acordado no consume tu ronda.';
   question.append(reviewNote);
   summaryCards(question, [
-    ['Cotización', [['Paquete', name], ['Total a pagar (IVA incluido)', `${price} MXN`], ['Secciones', String(state.count)], ['Primera propuesta', delivery + ' a partir de la confirmación del pago'], ['Revisión', 'La ronda de ajustes incluida se realiza después de recibir la primera propuesta'], ['Entrega', 'En línea, con la página configurada y sus accesos']]],
+    ['Cotización', [['Paquete', name], ['Total a pagar (IVA incluido)', `${price} MXN`], ['Secciones', String(state.count)], ['Páginas adicionales', extraPagesLabel()], ['Primera propuesta', proposalWindowText(name, delivery)]]],
   ]);
   summaryCards(question, [
     ['Negocio', [['Nombre y giro', `${state.details.business} · ${state.details.sector}`], ['Correo privado del pedido', state.details.email], ['Público', state.details.audience]]],
@@ -284,6 +286,7 @@ function summary() {
       }[key]()]),
       ['Imágenes generales', attachmentPreviews(state.files.imagenesGenerales)],
       ['Documentos generales', attachmentPreviews(state.files.contenido)],
+      ...(state.details.driveFolder ? [['Carpeta de Google Drive', state.details.driveFolder]] : []),
       ['Propuestas adicionales', missingBrandItems().map(([, text]) => text).join(' · ') || 'Dominio, logo y paleta listos']]],
     ['Objetivo y contacto', [['Objetivo', [presentationGoal, goals.find(([value]) => value && value === state.goal)?.[1]].filter(Boolean).join(' · ')], ['Contacto incluido', 'Datos y enlaces al final de la landing'], ['Ubicación de la acción', actionLocation()],
       ...([appointmentGoal, quotationGoal].includes(state.goal) ? [['Cómo se recibe', 'Formulario con envío por correo. Tu negocio responde directamente.']] : []),
@@ -314,7 +317,34 @@ function summary() {
   question.append(commitments);
 }
 
+function extraPagesLabel() {
+  return [...(state.extraContactPage ? [actionLocation()] : []), ...state.extraSectionPages].join(' · ') || 'Ninguna';
+}
+
+function renderSectionPages() {
+  const fieldset = question.querySelector('#section-pages');
+  state.extraSectionPages = state.extraSectionPages.filter(section => state.selected.includes(section));
+  fieldset.hidden = !state.selected.length;
+  fieldset.disabled = fieldset.hidden;
+  fieldset.querySelector('p').textContent = state.extraContactPage
+    ? 'Ya elegiste una página para la acción principal.' : 'Tu acción principal está en la landing.';
+  const choices = fieldset.querySelector('.choices');
+  choices.replaceChildren(...state.selected.map(section => {
+    const label = document.createElement('label');
+    label.className = 'choice';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.name = 'sectionPage';
+    input.value = section;
+    input.checked = state.extraSectionPages.includes(section);
+    input.disabled = !input.checked && state.extraSectionPages.length >= 5;
+    label.append(input, ' ' + section);
+    return label;
+  }));
+}
+
 function renderSectionChoices() {
+  renderSectionPages();
   const scopeQuestions = question.querySelector('#scope-questions');
   scopeQuestions.hidden = !state.count;
   scopeQuestions.querySelectorAll('[name="scopeProposal"]').forEach(input => {
@@ -342,6 +372,7 @@ function renderSectionChoices() {
       state.selected = state.selected.filter(section => section !== name);
       error.hidden = true;
       renderSectionChoices();
+      updateQuote();
       group.querySelector('[name=customSection]').focus();
     });
     item.append(label, ' ', button);
@@ -400,16 +431,18 @@ function render() {
   next.hidden = step === 4;
   checkoutActions.hidden = step !== 4;
   form.elements.acceptTerms.disabled = checkoutActions.hidden;
+  document.querySelector('#checkout-start-note').textContent = step !== 4 ? '' : quote().name === 'Esencial'
+    ? 'Si falta material, tendrás siete días hábiles desde nuestro aviso. El plazo de la propuesta empieza al confirmar el material o al vencer ese periodo.'
+    : 'El plazo empieza al confirmarse el pago. Si falta material de identidad, avanzaremos con lo recibido.';
   document.querySelector('#checkout-privacy-notice').hidden = !needsPrivacyMaterials() ||
     !['Después', 'No lo compartiré'].includes(state.details.privacyNotice);
   if (checkoutActions.hidden) form.elements.acceptTerms.checked = false;
   next.textContent = step === 3 ? 'Ver resumen' : 'Continuar';
   error.hidden = true;
   if (step === 0) {
-    question.innerHTML = heading('¿Cómo quieres configurar tu landing?', 'La presentación visual de tu negocio ya está incluida, junto con un bloque de contacto al final de la landing.') +
+    question.innerHTML = heading('¿Qué quieres que hagan tus visitantes?', 'Tu landing incluye una presentación y un bloque de contacto.') +
       `<fieldset>
-        <legend>¿Qué quieres que hagan tus visitantes?</legend>
-        <p class="help">Elige una opción para continuar.</p>
+        <legend class="sr-only">Acción principal</legend>
         <div class="goal-options">
           ${goals.map(([value, label, symbol]) => `
             <label class="goal-card">
@@ -419,8 +452,8 @@ function render() {
             </label>`).join('')}
         </div>
       </fieldset>
-      <p id="appointment-page-note" class="form-guidance" hidden>Incluye un formulario para recibir por correo los datos del visitante y su horario preferido. Tú confirmas la cita directamente con la persona.</p>
-      <p id="quotation-form-note" class="form-guidance" hidden>Incluye un formulario para recibir por correo los datos del visitante y lo que necesita. Tú revisas la solicitud y preparas la cotización.</p>
+      <p id="appointment-page-note" class="form-guidance" hidden>Recibe solicitudes de cita por correo y confirma el horario directamente.</p>
+      <p id="quotation-form-note" class="form-guidance" hidden>Recibe solicitudes por correo y prepara la cotización por tu cuenta.</p>
       <fieldset class="action-placement">
         <legend>¿Dónde quieres que esté esta acción?</legend>
         <div class="placement-options">
@@ -440,27 +473,28 @@ function render() {
     updateGoalGuidance();
   }
   if (step === 1) {
-    question.innerHTML = heading('Define el alcance de tu landing', 'El paquete se calcula aquí según cuántas secciones quieras y si necesitas alguna propuesta.') +
-      `<div class="form-guidance"><p><strong>Ambos paquetes incluyen</strong> el diseño de la landing con las secciones que elijas.</p>
-      <p><strong>Esencial.</strong> Hasta 5 secciones con tu dominio, logo y paleta listos.</p>
-      <p><strong>Completa.</strong> Si eliges 6 a 8 secciones o necesitas ideas de dominio, concepto de logo o paleta.</p></div>
-      <label class="field section-count-field"><span class="quote-field-label"><span class="goal-symbol goal-symbol--presentation" aria-hidden="true"></span> ¿Cuántas secciones necesitas? (Incluyendo la portada)</span><select name="count" required><option value="" disabled ${state.count ? '' : 'selected'}>Elige una cantidad</option>${Array.from({ length: landingPlans.completa.maxSections }, (_, i) => i + 1).map(count => `<option value="${count}" ${count === state.count ? 'selected' : ''}>${count}</option>`).join('')}</select></label>
+    question.innerHTML = heading('Define el alcance de tu landing', 'Elige tus secciones y páginas. Aquí verás qué paquete corresponde.') +
+      `<label class="field section-count-field"><span class="quote-field-label"><span class="goal-symbol goal-symbol--presentation" aria-hidden="true"></span> ¿Cuántas secciones necesitas? (Incluyendo la portada)</span><select name="count" required><option value="" disabled ${state.count ? '' : 'selected'}>Elige una cantidad</option>${Array.from({ length: landingPlans.completa.maxSections }, (_, i) => i + 1).map(count => `<option value="${count}" ${count === state.count ? 'selected' : ''}>${count}</option>`).join('')}</select></label>
       <p id="section-upgrade-tip" class="form-guidance" hidden>${sectionUpgradeTip}</p>
       <div id="scope-questions" hidden>
         <fieldset><legend>¿Necesitas alguna propuesta adicional?</legend><div class="choices">
           ${[['dominio', 'Ideas para mi dominio'], ['logo', 'Un concepto para mi logo'], ['paleta', 'Una paleta de colores'], ['ready', 'Ya tengo dominio, logo y paleta']].map(([value, label]) =>
             `<label class="choice"><input type="checkbox" name="scopeProposal" value="${value}"> ${label}</label>`).join('')}
         </div></fieldset>
-        <p class="help">Marca lo que necesites. Completa incluye un concepto de logo en PNG transparente y SVG, una paleta con códigos HEX y hasta tres ideas de dominio, según lo que marques. Las ideas están sujetas a disponibilidad. La compra y renovación del dominio se pagan por separado. La búsqueda y el registro de marca quedan fuera del paquete.</p>
+        <p class="help">Completa incluye las propuestas que marques. Consulta el <a href="legal.html#exclusiones" target="_blank" rel="noopener">alcance</a>.</p>
         <fieldset id="section-options"><legend>¿Qué secciones quieres incluir?</legend><p class="help">La portada ya está incluida. Elige las demás secciones o agrega las tuyas en «Otra sección».</p>
         <p id="section-selected-count" class="help" role="status"></p>
-        <p class="help">Cada sección que presenta una lista incluye hasta <strong>${sectionItemLimit} elementos</strong>, por ejemplo, ${sectionItemLimit} servicios, ${sectionItemLimit} productos destacados o ${sectionItemLimit} clientes en sus respectivas secciones.</p>
+        <p class="help">Hasta <strong>${sectionItemLimit} elementos por lista</strong>.</p>
         <div class="choices section-options-grid">${sections.map(section => choice('section', section)).join('')}</div>
         <label class="field">Otra sección<input name="customSection" maxlength="80" placeholder="Por ejemplo, Certificaciones"></label>
         <button type="button" id="add-custom-section" class="secondary">Agregar otra sección</button>
         <ul id="custom-section-list" hidden></ul></fieldset>
       </div>
+      <fieldset id="section-pages" hidden><legend>¿Necesitas una página propia para alguna sección?</legend><p class="help"></p><div class="choices"></div><small>Hasta cinco páginas de contenido. Elegir alguna cambia el paquete a Completa.</small></fieldset>
+      <p class="help">¿Necesitas más páginas o funciones especiales? <a href="mailto:cotizacion@tulanding.mx?subject=Cotizaci%C3%B3n%20de%20landing%20personalizada">Cotiza tu landing personalizada</a> antes de pagar.</p>
       <p id="scope-quote" class="form-guidance" role="status"></p>`;
+    const sectionOptions = question.querySelector('#section-options');
+    question.querySelector('#scope-questions').prepend(sectionOptions, question.querySelector('#section-pages'));
     renderSectionChoices();
     question.querySelector('#add-custom-section').addEventListener('click', addCustomSection);
     question.querySelector('[name=customSection]').addEventListener('keydown', event => {
@@ -482,6 +516,7 @@ function render() {
       </div></fieldset>
       ${channelFields.map(([key, label, type]) =>
         `<div data-contact="${key}"><label class="field">${key === 'formEmail' && state.goal === appointmentGoal ? 'Correo privado para recibir solicitudes de cita' : key === 'formEmail' && state.goal === quotationGoal ? 'Correo privado para recibir solicitudes de cotización' : label}<input name="${key}" type="${type}" maxlength="200"></label>${key === 'formEmail' ? '<label class="choice"><input type="checkbox" name="deferFormEmail"> Lo indicaré después</label><p class="help">Puedes guardar un correo en Mi proyecto. Si eliges publicación asistida, lo necesitaremos para comprobar que recibes las solicitudes antes de confirmar la publicación.</p>' : ''}</div>`).join('')}
+      <details class="quote-extra"><summary>Más datos de contacto (opcional)</summary>
       <label class="field">Redes sociales (opcional)
         <small>Escribe un enlace por línea. Incluye el enlace completo de cada perfil que quieras publicar.</small>
         <textarea name="socialLinks" rows="3" maxlength="1800" placeholder="https://www.instagram.com/tumarca/"></textarea>
@@ -495,10 +530,10 @@ function render() {
         <label class="field">Dirección completa para el mapa<input name="mapAddress" maxlength="300" disabled></label>
         <label class="field">Enlace de ubicación (opcional)<input name="mapLink" type="url" pattern="https?://.+" maxlength="500" placeholder="https://…" disabled></label>
       </div>
+      </details>
       <fieldset class="privacy-materials" id="privacy-materials" hidden disabled>
         <legend>Aviso de privacidad y uso de datos</legend>
-        <p class="help">Si eliges enviar tus documentos después, podrás subirlos durante los 7 días hábiles de soporte para que los incorporemos. Al entregar, también te damos una guía para que puedas agregarlos por tu cuenta.</p>
-        <p class="help">Tu landing se entrega con las funciones acordadas habilitadas. Publica tu aviso antes de usarlas para recopilar datos. Con «Después», puedes enviarlo durante los 7 días hábiles de soporte. Con «No lo compartiré», la guía de entrega te explica cómo incorporarlo por tu cuenta.</p>
+        <p class="help">Si eliges «Después», puedes enviar tu aviso durante los siete días hábiles de soporte. Publícalo antes de recopilar datos.</p>
         ${privacyDocuments.map(({ key, label, question: documentQuestion }) => `
           <label class="field">${documentQuestion}
             <select name="${key}" required>
@@ -530,22 +565,26 @@ function render() {
   }
   if (step === 3) {
     question.innerHTML = heading('Cuéntanos sobre tu negocio', 'Escribe el contenido y adjunta los materiales que ya tienes listos para tu landing.') +
-      field('Nombre del negocio', 'business') + field('Giro o actividad', 'sector') + field('¿A quién te diriges?', 'audience') +
+      field('Nombre del negocio', 'business') + field('Giro o actividad', 'sector') + field('¿A quién te diriges? (opcional)', 'audience', false) +
       '<label class="field">Correo para comunicarnos contigo (privado)<input type="email" name="email" required maxlength="160"></label>' +
-      `<label class="field">Estilo visual<select name="style" required><option value="">Elige un estilo</option>${styles.map(style => `<option>${style}</option>`).join('')}</select></label>
-      <label class="field">¿Tienes una tipografía preferida? (Opcional)<small class="quote-idea-hint">Escribe el nombre de la fuente, por ejemplo Inter o Montserrat. Si la indica tu manual de marca, puedes adjuntarlo abajo. Si lo dejas en blanco, elegiremos una que combine con tu diseño.</small><input name="typography" maxlength="120" placeholder="Por ejemplo, Inter"></label>
+      `<details class="quote-extra"><summary>Preferencias de diseño (opcional)</summary>
+      <label class="field">Estilo visual<select name="style"><option value="">Sin preferencia</option>${styles.map(style => `<option>${style}</option>`).join('')}</select></label>
+      <label class="field">¿Tienes una tipografía preferida? (Opcional)<input name="typography" maxlength="120" placeholder="Por ejemplo, Inter"></label>
+      <label class="field">Página de referencia<input name="referencia" type="text" maxlength="500" placeholder="https://ejemplo.mx"></label>
+      </details>
       ${brandFields('details')}
-      <label class="field">Cuéntanos la idea general (mínimo ${ideaTextMinimum} caracteres)
+      <label class="field">Idea general (opcional)
         <small class="quote-idea-hint">Explícanos de qué trata tu proyecto, qué quieres destacar y cómo te imaginas el diseño.</small>
-        <textarea name="materials" rows="4" minlength="${ideaTextMinimum}" maxlength="1600" required
+        <textarea name="materials" rows="4" maxlength="1600"
           placeholder="Cuéntanos qué quieres destacar y cómo imaginas la página."></textarea>
         <span class="section-character-count" aria-hidden="true">${(state.details.materials || '').length}/1600</span>
       </label>
-      <label class="field">Página de referencia (opcional)<small class="quote-idea-hint">Escribe el enlace o el nombre de una página que te guste.</small><input name="referencia" type="text" maxlength="500" placeholder="Por ejemplo, https://ejemplo.mx"></label>
+      <fieldset class="quote-extra"><legend>Materiales</legend><p class="help">Adjunta archivos o comparte una carpeta de Drive. Identifica el contenido en cada nombre, como Productos-SKU-123.png.</p>
       <label class="field quote-upload"><span class="quote-field-label"><span class="goal-symbol goal-symbol--upload" aria-hidden="true"></span> Imágenes generales (opcional)</span><small>Sube aquí las fotos que pueden usarse en varias secciones o que todavía no tienen un lugar definido.</small><input type="file" name="imagenesGenerales" accept="image/*" multiple></label>
+      <label class="field">Carpeta de Google Drive (opcional)<small>Comparte una liga de carpeta con permiso de lectura para equipo@tulanding.mx. Incluye un documento identificado si tus textos están en la carpeta.</small><input name="driveFolder" type="url" maxlength="500" placeholder="https://drive.google.com/drive/folders/…"></label>
       <label class="field quote-upload">Documentos generales (opcional)<small>Adjunta tu manual de marca en PDF u otros documentos que quieras compartir.</small><input type="file" name="contenido" accept=".pdf,.doc,.docx,.txt" multiple></label>
-      <p class="form-guidance"><strong>Antes de continuar.</strong> Escribe los textos que quieres publicar en cada sección, adjunta las fotos donde correspondan y sube tu logo si ya lo tienes. El manual de marca es opcional. Revisa que los archivos abran. Si alguno llega dañado o no abre, te enviaremos una liga para reemplazarlo. Reponerlo no consume tu ronda de ajustes.</p>
-      <p class="help section-copy-note"><strong>Contenido de las secciones elegidas.</strong> Si una sección lleva una lista, indica hasta ${sectionItemLimit} elementos que quieras publicar. Puedes escribir hasta ${sectionTextLimit} caracteres por sección y adjuntar las fotos que quieras publicar ahí. Si ya asignaste una foto a una sección, puedes dejarla fuera de las imágenes generales.</p>` +
+      </fieldset>
+      <p class="help section-copy-note">Escribe aquí tus textos o inclúyelos en tu carpeta. Máximo ${sectionTextLimit} caracteres por sección.</p>` +
       sectionCopyFields().map((section, index) =>
         `<fieldset class="quote-section-material">
           <legend data-section-title></legend>
@@ -619,6 +658,12 @@ form.addEventListener('input', event => {
       showQuoteError('Alcanzaste el número de secciones que elegiste, incluida la portada.', event.target);
       return;
     }
+    if (name === 'sectionPage') {
+      state.extraSectionPages = [...question.querySelectorAll('[name=sectionPage]:checked')].map(input => input.value);
+      renderSectionPages();
+      const input = [...question.querySelectorAll('[name=sectionPage]')].find(item => item.value === value);
+      input?.focus();
+    }
     if (name === 'section') {
       state.selected = checked ? [...state.selected, value] : state.selected.filter(section => section !== value);
       renderSectionChoices();
@@ -655,6 +700,11 @@ form.addEventListener('input', event => {
     validateBusinessInput(event.target);
   }
 });
+
+form.addEventListener('invalid', event => {
+  const details = event.target.closest('details');
+  if (details) details.open = true;
+}, true);
 
 function moveTo(newStep) {
   step = newStep;
@@ -699,6 +749,11 @@ form.addEventListener('submit', event => {
     return;
   }
   if (step === 3) {
+    const drive = question.querySelector('[name=driveFolder]');
+    if (drive.value && !/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/[\w-]+(?:\?[^#]*)?$/i.test(drive.value.trim())) {
+      showQuoteError('Pega una liga HTTPS de una carpeta de Google Drive.', drive);
+      return;
+    }
     const files = materialGroups().flatMap(([, attached]) => attached);
     if (files.length > 50 || files.reduce((sum, file) => sum + file.size, 0) > 20 * 1024 * 1024) {
       showQuoteError('Puedes adjuntar hasta 50 archivos y 20 MiB en total. Quita o comprime algunos archivos para continuar.',
@@ -755,12 +810,15 @@ const landingPaymentOrder = () => ({
   privacyDisclosureVersion: document.querySelector('#checkout-privacy-notice:not([hidden])')?.dataset.version,
   client: state.details.business, email: state.details.email, plan: quote().name, total: quote().price,
   pricing: quote().pricing,
-  proposalWindow: quote().delivery + ' desde la confirmación del pago',
+  requiresMaterialReview: quote().name === 'Esencial',
+  proposalWindow: proposalWindowText(quote().name, quote().delivery),
   sectionCopy: sectionCopy(),
+  landingScope: { sections: sectionCopyFields(), separateSections: [...state.extraSectionPages] },
   materialFiles: materialGroups().flatMap(([label, files]) => files.map(file => ({ file, label }))),
   quoteDetails: [
     ['Objetivo', state.goal || presentationGoal], ['Secciones', String(state.count)],
     ['Ubicación de la acción', actionLocation()],
+    ['Páginas adicionales', extraPagesLabel()],
     ['Firma al pie de página', form.elements.authorizeFooterCredit.checked ? 'Autorizada · Powered by tu landing.' : 'No autorizada'],
     ['Secciones elegidas', sectionStructure()],
     ['Propuestas solicitadas', ['Diseño de la landing con las secciones elegidas', ...missingBrandItems().map(([, label]) => label)].join(' · ')],
@@ -768,6 +826,7 @@ const landingPaymentOrder = () => ({
     ['Giro', state.details.sector], ['Público', state.details.audience],
     ['Estilo', state.details.style], ['Tipografía preferida', state.details.typography], ['Idea general', state.details.materials],
     ['Página de referencia', state.details.referencia],
+    ...((state.details.driveFolder || '').trim() ? [['Carpeta de Google Drive', state.details.driveFolder.trim()]] : []),
     ...brandQuestions.map(([name, label]) => [label, [state.details[name], state.details[name + '-detalle']].filter(Boolean).join(' · ')]),
     ...channelFields.flatMap(([name, label], index) => contactFieldEnabled(name, index) ? [[label, contactFieldValue(name)]] : []),
     ...(contactFieldEnabled('formEmail', channels.indexOf('Formulario con envío por correo'))
