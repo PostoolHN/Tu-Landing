@@ -386,9 +386,9 @@ function render() {
   next.hidden = step === 4;
   checkoutActions.hidden = step !== 4;
   form.elements.acceptTerms.disabled = checkoutActions.hidden;
-  document.querySelector('#checkout-start-note').textContent = step !== 4 ? '' : quote().name === 'Esencial'
-    ? 'Si falta material, tendrás siete días hábiles desde nuestro aviso. El plazo de la propuesta empieza al confirmar el material o al vencer ese periodo.'
-    : 'El plazo empieza al confirmarse el pago. Si falta material de identidad, avanzaremos con lo recibido.';
+  document.querySelector('#checkout-start-note').textContent = step !== 4 ? '' : state.identity
+    ? 'El plazo empieza al confirmar el pago. Si falta contenido de alguna sección, te lo pediremos para la versión revisada.'
+    : 'Confirmaremos tu pago y revisaremos tus materiales. Si falta algo en la carpeta de Drive o algún archivo no abre, te lo pediremos en Mi proyecto. El plazo empieza cuando confirmemos que tus materiales están completos.';
   document.querySelector('#checkout-privacy-notice').hidden = !needsPrivacyMaterials() ||
     !['Después', 'No lo compartiré'].includes(state.details.privacyNotice);
   if (checkoutActions.hidden) form.elements.acceptTerms.checked = false;
