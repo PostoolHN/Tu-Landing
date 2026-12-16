@@ -643,8 +643,8 @@
 .reviews-preview-note{margin:6px 0 0;color:#615776;font-size:.88rem}
 .review-clouds{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));column-gap:12px;row-gap:14px;margin-top:25px}
 .review-cloud{--bubble:#fff;--bubble-border:#e2d8f2;margin:0;min-width:0;align-self:start}
-.review-cloud--lavender{--bubble:#eee6fe;--bubble-border:#dcd0f6}
-.review-cloud--mint{--bubble:#eaf4ef;--bubble-border:#d4e8dc}
+.review-cloud--lavender{--bubble:#e9ddfc;--bubble-border:#d7c7f4}
+.review-cloud--mint{--bubble:#e3f2e9;--bubble-border:#cee5d7}
 .review-cloud:nth-child(1){grid-column:1/8;grid-row:1}
 .review-cloud:nth-child(2){grid-column:10/16;grid-row:1;margin-top:30px}
 .review-cloud:nth-child(3){grid-column:2/7;grid-row:2;margin-top:8px}
@@ -704,9 +704,9 @@
     radial-gradient(ellipse at 63% 100%,#e6eef8 0,transparent 50%),
     #f8f5fd;
 }
-.review-cloud--seafoam{--bubble:#e8f6ef;--bubble-border:#d0e9df}
-.review-cloud--sky{--bubble:#edf1ff;--bubble-border:#d7e0f7}
-.review-cloud--soft-green{--bubble:#f1f8f3;--bubble-border:#d9eadc}
+.review-cloud--seafoam{--bubble:#dff4e9;--bubble-border:#c6e6d8}
+.review-cloud--sky{--bubble:#e5ecfd;--bubble-border:#cfdaf4}
+.review-cloud--soft-green{--bubble:#eaf6ed;--bubble-border:#d1e7d7}
 
 .home-section:has(.section-motifs),.home-footer{position:relative;isolation:isolate}
 .landing-motifs{position:absolute;inset:0;z-index:-1;pointer-events:none}
@@ -1372,3 +1372,125 @@ html:has(> :is(body[data-order-preview]:not([data-order-preview="factura"]),.ema
 .next-action-card .next-action-deadline:not([hidden]){margin-top:10px;font-size:.88rem}
 .next-action-deadline strong{margin-inline-end:.25rem}
 .next-action-card .preview-action:not([hidden]){display:inline-block;margin-top:12px}
+
+/* Move the artwork in layers while the text and call to action stay in place. */
+@keyframes hero-drift {
+  from { translate: 0 0; }
+  to { translate: calc(var(--drift-x, 0px) * var(--drift-scale))
+                  calc(var(--drift-y, 0px) * var(--drift-scale)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero {
+    --drift-scale: 1;
+  }
+
+  .hero :is(.graphic-windows > *, .graphic-guides > span, .graphic-window-cards > span,
+    .graphic-modules > *, .graphic-pages > *, .hero-graphic-motifs > span, .hero-copy-motifs > span),
+  .hero-description::before,
+  .hero-description::after {
+    animation: hero-drift var(--drift-duration, 3.8s) ease-in-out var(--drift-delay, 0s) infinite alternate;
+  }
+
+  .hero .graphic-window-back { --drift-x: -15px; --drift-y: -13px; --drift-duration: 4.1s; }
+  .hero .graphic-window-front { --drift-x: 9px; --drift-y: 8px; --drift-duration: 4.1s; }
+  .hero .graphic-phone { --drift-x: 17px; --drift-y: 12px; --drift-duration: 4.1s; }
+  .hero .graphic-marker { --drift-x: -11px; --drift-y: 9px; --drift-delay: -.8s; }
+  .hero .graphic-cursor { --drift-x: 12px; --drift-y: -14px; --drift-delay: -1.4s; }
+  .hero .graphic-node { --drift-x: -9px; --drift-y: 10px; --drift-delay: -2s; }
+  .hero .graphic-orbit { --drift-x: 8px; --drift-y: -9px; }
+  .hero .graphic-extra-spark { --drift-x: -9px; --drift-y: -10px; }
+  .hero .graphic-extra-frame { --drift-x: 13px; --drift-y: -8px; }
+  .hero .graphic-extra-tabs { --drift-x: 8px; --drift-y: 12px; }
+  .hero .graphic-guides > span:first-child { --drift-x: -10px; --drift-y: 5px; }
+  .hero .graphic-guides > span:last-child { --drift-x: 10px; --drift-y: -5px; }
+  .hero .graphic-window-cards > span:nth-child(odd) { --drift-y: -3px; --drift-delay: -1s; }
+  .hero .graphic-window-cards > span:nth-child(even) { --drift-y: 3px; --drift-delay: -2s; }
+
+  .hero :is(.graphic-modules, .graphic-pages, .hero-graphic-motifs) > :nth-child(4n + 1) {
+    --drift-x: -12px; --drift-y: -10px; --drift-delay: -.4s;
+  }
+  .hero :is(.graphic-modules, .graphic-pages, .hero-graphic-motifs) > :nth-child(4n + 2) {
+    --drift-x: 12px; --drift-y: 12px; --drift-delay: -1.4s;
+  }
+  .hero :is(.graphic-modules, .graphic-pages, .hero-graphic-motifs) > :nth-child(4n + 3) {
+    --drift-x: -8px; --drift-y: 10px; --drift-delay: -2.5s;
+  }
+  .hero :is(.graphic-modules, .graphic-pages, .hero-graphic-motifs) > :nth-child(4n) {
+    --drift-x: 9px; --drift-y: -12px; --drift-delay: -3.1s;
+  }
+
+  .hero-copy-motifs > span:nth-child(odd),
+  .hero-description::before {
+    --drift-x: -4px; --drift-y: -4px; --drift-delay: -1.3s;
+  }
+  .hero-copy-motifs > span:nth-child(even),
+  .hero-description::after {
+    --drift-x: 5px; --drift-y: 3px; --drift-delay: -2.6s;
+  }
+}
+
+@media (max-width: 720px) {
+  .hero { --drift-scale: .55; }
+}
+
+/* Decorative accents and review cards move independently of the page layout. */
+.home :is(.section-motifs .landing-motif, .process-art, .plan-card .plan-icon) {
+  filter: drop-shadow(0 0 5px #8070e533);
+}
+
+@keyframes landing-accent-glow {
+  from { filter: drop-shadow(0 0 4px #8070e526); }
+  to { filter: drop-shadow(0 0 9px #8070e552) drop-shadow(0 0 4px #64af9433); }
+}
+
+@keyframes landing-review-float {
+  0%, 100% { translate: 0 0; }
+  28% { translate: calc(var(--review-x) * var(--review-scale)) calc(-7px * var(--review-scale)); }
+  62% { translate: calc(var(--review-x) * var(--review-scale) * -.5) calc(6px * var(--review-scale)); }
+  82% { translate: calc(var(--review-x) * var(--review-scale) * -.7) calc(-2px * var(--review-scale)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home .landing-motifs > .landing-motif {
+    --drift-scale: 1;
+    --drift-x: 10px;
+    --drift-y: -9px;
+    animation: hero-drift 4.4s ease-in-out infinite alternate;
+  }
+  .home .landing-motifs > .landing-motif:nth-child(even) {
+    --drift-x: -9px;
+    --drift-y: 7px;
+    animation-duration: 5.8s;
+    animation-delay: -1.8s;
+  }
+  .home .landing-motifs > .landing-motif:nth-child(3n) {
+    animation-delay: -3s;
+  }
+  .home .section-motifs > .landing-motif {
+    animation-name: hero-drift, landing-accent-glow;
+  }
+  .home :is(.process-art, .plan-card .plan-icon) {
+    animation: landing-accent-glow 4s ease-in-out infinite alternate;
+  }
+  .home :is(.process-timeline > :nth-child(even) .process-art,
+    .plan-card:nth-child(even) .plan-icon) {
+    animation-delay: -2s;
+  }
+  .home .review-cloud {
+    --review-x: 8px;
+    --review-scale: 1;
+    animation: landing-review-float 9s ease-in-out infinite;
+  }
+  .home .review-cloud:nth-child(even) { --review-x: -8px; animation-duration: 10.5s; }
+  .home .review-cloud:nth-child(2) { animation-delay: -1.7s; }
+  .home .review-cloud:nth-child(3) { animation-delay: -3.2s; }
+  .home .review-cloud:nth-child(4) { animation-delay: -5.4s; }
+  .home .review-cloud:nth-child(5) { animation-delay: -6.8s; }
+  .home .review-clouds:focus-within .review-cloud { animation-play-state: paused; }
+
+  @media (max-width: 720px) {
+    .home .landing-motifs > .landing-motif { --drift-scale: .55; }
+    .home .review-cloud { --review-scale: .5; }
+  }
+}
