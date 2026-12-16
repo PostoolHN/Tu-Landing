@@ -100,7 +100,7 @@ function updateQuote() {
   const scopeQuote = question.querySelector('#scope-quote');
   if (scopeQuote) {
     scopeQuote.textContent = estimate
-      ? `${estimate.name} · ${projectMoney.format(estimate.amount)} MXN antes de IVA`
+      ? `${estimate.name}${estimate.identityFee ? ' + propuesta de identidad' : ''} · ${projectMoney.format(estimate.amount)} MXN antes de IVA`
       : 'Selecciona cuántas secciones quieres y qué propuestas necesitas.';
   }
   if (!estimate) {
@@ -115,12 +115,13 @@ function updateQuote() {
     return;
   }
 
-  const { name, price, delivery, reasons, amount } = estimate;
+  const { name, price, delivery, reasons, amount, identityFee } = estimate;
   const showTotal = step === 4;
   quotePanel.innerHTML = `
-    <p class="quote-status">${name}</p>
+    <p class="quote-status">${name}${identityFee ? ' + propuesta de identidad' : ''}</p>
     <p class="price">${showTotal ? price : '$' + amount.toLocaleString('es-MX', {useGrouping: 'always'})} <small>MXN</small></p>
     <p>${showTotal ? 'Total a pagar · IVA incluido' : '<small>Subtotal antes de IVA</small>'}</p>
+    ${identityFee && !showTotal ? `<p><small>Propuesta de identidad visual · +${projectMoney.format(identityFee)} MXN antes de IVA</small></p>` : ''}
     ${reasons.length ? `<p>${reasons.join(' · ')}</p>` : ''}
     <p><strong>Primera propuesta</strong> · ${proposalWindowText(name, delivery)}.</p>`;
 }
@@ -270,7 +271,7 @@ function summary() {
   reviewNote.textContent = 'Los ajustes incluidos se solicitan al revisar tu propuesta. Corregir un error de lo acordado no consume tu ronda.';
   question.append(reviewNote);
   summaryCards(question, [
-    ['Cotización', [['Paquete', name], ['Subtotal', projectMoney.format(quote().pricing.baseCents / 100) + ' MXN'], ['IVA', projectMoney.format(quote().pricing.taxCents / 100) + ' MXN'], ['Total a pagar (IVA incluido)', `${price} MXN`], ['Secciones', String(state.count)], ...(quote().identityFee ? [['Complemento de identidad visual', '+$995 MXN antes de IVA']] : []), ['Primera propuesta', proposalWindowText(name, delivery)]]],
+    ['Cotización', [['Paquete', quote().identityFee ? name + ' + propuesta de identidad' : name], ['Subtotal', projectMoney.format(quote().pricing.baseCents / 100) + ' MXN'], ['IVA', projectMoney.format(quote().pricing.taxCents / 100) + ' MXN'], ['Total a pagar (IVA incluido)', `${price} MXN`], ['Secciones', String(state.count)], ...(quote().identityFee ? [['Complemento de identidad visual', '+$995 MXN antes de IVA']] : []), ['Primera propuesta', proposalWindowText(name, delivery)]]],
   ]);
   summaryCards(question, [
     ['Negocio', [['Nombre y giro', `${state.details.business} · ${state.details.sector}`], ['Correo privado del pedido', state.details.email], ['Público', state.details.audience]]],
@@ -395,7 +396,7 @@ function render() {
   next.textContent = step === 3 ? 'Ver resumen' : 'Continuar';
   error.hidden = true;
   if (step === 0) {
-    question.innerHTML = heading('¿Qué quieres que hagan tus visitantes?', 'Tu landing incluye una presentación y un bloque de contacto.') +
+    question.innerHTML = heading('¿Qué quieres recibir de tus visitantes?', 'Tu landing incluye una presentación y un bloque de contacto.') +
       `<fieldset>
         <legend class="sr-only">Acción principal</legend>
         <div class="goal-options">
@@ -432,7 +433,7 @@ function render() {
       `<label class="field section-count-field"><span class="quote-field-label"><span class="goal-symbol goal-symbol--presentation" aria-hidden="true"></span> ¿Cuántas secciones necesitas? (Incluyendo la portada)</span><select name="count" required><option value="" disabled ${state.count ? '' : 'selected'}>Elige una cantidad</option>${Array.from({ length: landingPlans.completa.maxSections }, (_, i) => i + 1).map(count => `<option value="${count}" ${count === state.count ? 'selected' : ''}>${count}</option>`).join('')}</select></label>
       <div id="scope-questions" hidden>
         <fieldset><legend>¿Quieres agregar alguna propuesta?</legend><div class="choices">
-          <label class="choice"><input type="checkbox" name="identity"> Logo, tipografía y paleta de colores · +$995 MXN + IVA</label>
+          <label class="choice"><input type="checkbox" name="identity"> Logotipo, tipografía y paleta de colores</label>
           <label class="choice"><input type="checkbox" name="domainIdeas"> Ideas para mi dominio · Sin cargo</label>
         </div></fieldset>
         <p class="help">La identidad visual está disponible en ambos paquetes. Tú cubres el registro y la renovación del dominio.</p>
