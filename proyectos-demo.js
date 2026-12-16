@@ -211,7 +211,8 @@ function firstProposalSchedule(project) {
 }
 
 function requiresManualMaterials(project) {
-  return project?.plan === 'Esencial' && (project.paymentSource === 'external' || project.requiresMaterialReview === true);
+  if (typeof project?.identityProposal === 'boolean') return !project.identityProposal;
+  return project?.requiresMaterialReview === true || (project?.plan === 'Esencial' && project.paymentSource === 'external');
 }
 
 function voluntaryCancellationRefund(project, receivedAt) {

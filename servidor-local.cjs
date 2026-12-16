@@ -193,6 +193,11 @@ async function dispatchTestEmails() {
   }
 }
 
+function orderBaseCents(input) {
+  if (input.plan !== 'Shopify Inicial' && input.landingScope?.identityProposal === true) return prices[input.plan] + 99500;
+  return prices[input.plan] + (input.plan === 'Completa' && input.landingScope?.logoProposal === true ? 50000 : 0);
+}
+
 function validateOrder(input) {
   const { paymentKey, client, email, plan } = input;
   if (typeof paymentKey !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(paymentKey) ||
@@ -204,13 +209,28 @@ function validateOrder(input) {
     throw Object.assign(new Error('Revisa los archivos del pedido.'), { status: 400 });
   }
   if (input.landingScope && plan !== 'Shopify Inicial') {
-    const { sections, separateSections } = input.landingScope;
+    const { sections, separateSections = [], extraActionPage, logoProposal, identityProposal, domainIdeas } = input.landingScope;
+    const identityScope = identityProposal !== undefined || domainIdeas !== undefined;
+    const currentScope = extraActionPage !== undefined || logoProposal !== undefined || identityScope;
     if (!Array.isArray(sections) || sections[0] !== 'Portada' || sections.length > 8 ||
-      !Array.isArray(separateSections) || separateSections.length > 5 ||
+      !Array.isArray(separateSections) || separateSections.length > (currentScope ? 0 : 5) ||
+      (currentScope && (typeof extraActionPage !== 'boolean' || (identityScope
+        ? typeof identityProposal !== 'boolean' || typeof domainIdeas !== 'boolean' || logoProposal !== undefined ||
+          plan !== (sections.length > 5 ? 'Completa' : 'Esencial')
+        : typeof logoProposal !== 'boolean' || (plan === 'Esencial' && logoProposal)))) ||
       new Set(separateSections).size !== separateSections.length ||
       separateSections.some(section => !sections.slice(1).includes(section)) ||
       (plan === 'Esencial' && (sections.length > 5 || separateSections.length > 0))) {
       throw Object.assign(new Error('Revisa las secciones y páginas que corresponden a tu paquete.'), { status: 400 });
+    }
+  }
+  if (plan !== 'Shopify Inicial' && input.landingScope?.identityProposal === false) {
+    const logo = files.some(file => file.label === 'Logo' && /\.(?:svg|png|jpe?g|webp)$/i.test(file.name));
+    const folder = Array.isArray(input.quoteDetails) && input.quoteDetails.find(row =>
+      Array.isArray(row) && row[0] === 'Carpeta de Google Drive')?.[1];
+    const validFolder = typeof folder === 'string' && /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/[\w-]+(?:\?[^#]*)?$/i.test(folder.trim());
+    if (!logo && !validFolder) {
+      throw Object.assign(new Error('Adjunta tu logo o comparte la carpeta de Drive que lo contiene.'), { status: 400 });
     }
   }
   return files;
@@ -232,6 +252,7 @@ function acceptedScope(quote, terms, totalCents) {
   const deliverables = shopify ? ['Propuesta visual con un tema gratuito adaptado a tu marca', 'Tienda nueva con catálogo, pagos y envíos', 'Transferencia de la tienda y guía de catálogo']
     : ['Landing diseñada y estructurada', 'ZIP de la página y guía de entrega'];
   if (/\blogo\b/i.test(proposals)) deliverables.push('Un concepto de logo en PNG transparente y SVG');
+  if (/tipografía/i.test(proposals)) deliverables.push('Propuesta de tipografía aplicada al diseño');
   if (/paleta|colores/i.test(proposals)) deliverables.push('Una paleta con códigos HEX aplicada al diseño');
   if (/dominio/i.test(proposals)) deliverables.push('Hasta tres ideas de dominio sujetas a disponibilidad');
   if (deliverables.length > 2 && !shopify) deliverables.push('PDF con las propuestas de identidad solicitadas');
@@ -256,8 +277,10 @@ function createOrder(input, manual, stripePayment, demoWithoutMail = false) {
     if (previous.fingerprint !== fingerprint) throw Object.assign(new Error('El identificador ya corresponde a otro pedido.'), { status: 409 });
     return { row: previous, created: false };
   }
-  const baseCents = stripePayment?.baseCents ?? prices[plan];
+  const baseCents = stripePayment?.baseCents ?? orderBaseCents(input);
   const taxCents = stripePayment?.taxCents ?? Math.round(baseCents * .16);
+  const hasIdentityScope = typeof input.landingScope?.identityProposal === 'boolean';
+  const requiresMaterialReview = hasIdentityScope ? !input.landingScope.identityProposal : plan === 'Esencial' && input.requiresMaterialReview === true;
   const registeredAt = new Date().toISOString();
   const paidAt = manual ? input.paidAt : stripePayment?.paidAt || registeredAt;
   if (typeof paidAt !== 'string' || !Number.isFinite(Date.parse(paidAt)) ||
@@ -266,13 +289,16 @@ function createOrder(input, manual, stripePayment, demoWithoutMail = false) {
   }
   const payload = {
     client: client.trim(), email, plan, registeredAt, paidAt, stage: 'new', route: '', url: '',
-    proposalWindow: plan === 'Esencial' ? (manual ? '4 a 5 días hábiles desde la confirmación de materiales' : '4 a 5 días hábiles desde el pago')
+    proposalWindow: hasIdentityScope
+      ? (plan === 'Esencial' ? '4 a 5' : '6 a 7') + ' días hábiles desde la confirmación ' + (requiresMaterialReview ? 'del material completo' : 'del pago')
+      : plan === 'Esencial' ? (manual ? '4 a 5 días hábiles desde la confirmación de materiales' : '4 a 5 días hábiles desde el pago')
       : plan === 'Completa' ? '6 a 7 días hábiles desde el pago' : '7 a 14 días hábiles desde el pago',
     ...(manual ? { paymentSource: 'external', paymentReference: String(input.paymentReference || ''), totalCents: input.totalCents }
       : { paidDemo: true, termsAcceptedAt: input.termsAcceptedAt, pricing: { baseCents, taxCents, totalCents: baseCents + taxCents }, totalCents: baseCents + taxCents }),
     ...(stripePayment && { paymentSource: 'stripe-test', paymentReference: stripePayment.reference, ...(stripePayment.spei && { paymentMethod: 'spei' }) }),
     quoteDetails: Array.isArray(input.quoteDetails) ? input.quoteDetails : [],
-    ...(plan === 'Esencial' && input.requiresMaterialReview === true && { requiresMaterialReview: true }),
+    ...(requiresMaterialReview && { requiresMaterialReview: true }),
+    ...(hasIdentityScope && { identityProposal: input.landingScope.identityProposal }),
     sectionCopy: Array.isArray(input.sectionCopy) ? input.sectionCopy : [],
     files,
     ...(demoWithoutMail && { demoWithoutMail: true }),
@@ -301,7 +327,9 @@ function createOrder(input, manual, stripePayment, demoWithoutMail = false) {
   }
   queueTestEmail(payload, 'payment', 'pago', manual ? 'Registramos tu pago' : 'Confirmamos tu pago', { at: registeredAt });
   payload.testEmailOutbox.payment.paymentStartNote = waitsForMaterials(payload)
-    ? 'Registramos tu pago. Empezaremos a preparar tu primera propuesta cuando confirmemos el material completo o venza el plazo que te comuniquemos para completarlo.'
+    ? (hasIdentityScope
+      ? 'Tu pago está confirmado. Revisaremos tus materiales y te avisaremos si falta algo. El plazo de la primera propuesta empieza cuando confirmemos que el material está completo.'
+      : 'Registramos tu pago. Empezaremos a preparar tu primera propuesta cuando confirmemos el material completo o venza el plazo que te comuniquemos para completarlo.')
     : 'Tu pago está confirmado y ya empezamos a preparar tu primera propuesta. El plazo indicado en tu pedido ya está en curso.';
   const accessKey = randomBytes(24).toString('base64url');
   const insert = db.prepare('INSERT INTO orders(payment_key, fingerprint, access_key, payload) VALUES (?, ?, ?, ?)')
@@ -645,7 +673,8 @@ function supportDeadline(delivered) {
 }
 
 function waitsForMaterials(record) {
-  return record.plan === 'Esencial' && (record.paymentSource === 'external' || record.requiresMaterialReview === true);
+  if (typeof record.identityProposal === 'boolean') return !record.identityProposal;
+  return record.requiresMaterialReview === true || (record.plan === 'Esencial' && record.paymentSource === 'external');
 }
 
 function startAfterMaterials(record, date, expired = false) {
@@ -1375,7 +1404,7 @@ async function updateWorkflow(row, input, admin, uploadTicket) {
     record.uploadTicket = randomBytes(18).toString('base64url');
     if (record.requiresMaterialReview && !record.materialsRegisteredAt) {
       if (!description) reject('Indica el material que falta.', 400);
-      record.materialsDueAt ||= addBusinessDays(new Date(), 7);
+      if (record.identityProposal === undefined) record.materialsDueAt ||= addBusinessDays(new Date(), 7);
     }
     record.uploadRequest = { description, dueAt: record.materialsDueAt };
     record.uploadOpen = true;
@@ -1483,7 +1512,7 @@ async function startStripeCheckout(request, response) {
     return json(response, 409, { error: 'Los términos cambiaron. Recarga la cotización y vuelve a aceptarlos.' });
   }
   const payload = JSON.stringify({ ...quote, acceptedTerms: terms });
-  const baseCents = prices[quote.plan];
+  const baseCents = orderBaseCents(quote);
   db.prepare(`INSERT INTO stripe_test_checkouts (receipt, payment_key, payload, base_cents, tax_cents, created_at)
     VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(payment_key) DO NOTHING`)
     .run(randomBytes(24).toString('base64url'), quote.paymentKey, payload, baseCents, Math.round(baseCents * .16), Date.now());

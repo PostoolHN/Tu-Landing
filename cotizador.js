@@ -21,7 +21,7 @@ const channelFields = [
 ];
 const styles = ['Minimalista', 'Elegante o de lujo', 'Corporativo', 'Cálido', 'Moderno', 'Llamativo', 'Quiero una sugerencia'];
 const state = { goal: null, count: 0, selected: [], sectionContent: new Map(), sectionImages: new Map(),
-  channels: [], extraContactPage: false, details: {}, files: {} };
+  channels: [], extraContactPage: false, identity: false, domainIdeas: false, details: { dominio: 'Sí', logo: 'Sí', paleta: 'Sí' }, files: {} };
 const form = document.querySelector('#wizard');
 const question = document.querySelector('#question');
 const error = document.querySelector('#error');
@@ -39,6 +39,8 @@ if (previewMode) {
   Object.assign(state, {
     goal: appointmentGoal,
     count: 3,
+    identity: true,
+    domainIdeas: true,
     selected: ['Servicios', 'Beneficios'],
     channels: ['WhatsApp'],
     details: {
@@ -74,27 +76,23 @@ const landingPlans = {
 const entryPlan = new URLSearchParams(location.search).get('paquete');
 if (entryPlan === 'esencial' || entryPlan === 'completa') {
   const entryNote = document.querySelector('#quote-entry-note');
-  entryNote.textContent = `Llegaste desde ${landingPlans[entryPlan].name}. Te confirmaremos el paquete y el total según tus respuestas.`;
+  entryNote.textContent = `Llegaste desde ${landingPlans[entryPlan].name}. El paquete final depende de las secciones que elijas.`;
   entryNote.hidden = false;
 }
 const quotePanel = document.querySelector('#quote');
 
 function proposalWindowText(plan, delivery) {
-  return delivery + (plan === 'Esencial' ? ' desde la confirmación de materiales o el vencimiento de su plazo' : ' desde la confirmación del pago');
+  return delivery + (state.identity ? ' desde la confirmación del pago' : ' desde la confirmación de materiales completos');
 }
 
 function quote() {
   if (!state.count) return null;
-  const reasons = [];
-  if (state.count > landingPlans.esencial.maxSections) reasons.push('De 6 a 8 secciones');
-  if (missingBrandItems().length) reasons.push('Propuestas para los materiales que te faltan');
-
-  const hasAllMaterials = brandQuestions.every(([key]) => state.details[key] === 'Sí');
-  const plan = reasons.length ? landingPlans.completa : hasAllMaterials ? landingPlans.esencial : null;
-  if (!plan) return null;
-
-  const pricing = projectPricing(plan.amount);
-  return { ...plan, reasons, pricing, price: projectMoney.format(pricing.totalCents / 100) };
+  const plan = state.count > landingPlans.esencial.maxSections ? landingPlans.completa : landingPlans.esencial;
+  const reasons = plan === landingPlans.completa ? ['De 6 a 8 secciones'] : [];
+  const identityFee = state.identity ? 995 : 0;
+  const amount = plan.amount + identityFee;
+  const pricing = projectPricing(amount);
+  return { ...plan, amount, identityFee, reasons, pricing, price: projectMoney.format(pricing.totalCents / 100) };
 }
 
 function updateQuote() {
@@ -108,7 +106,7 @@ function updateQuote() {
   if (!estimate) {
     quotePanel.innerHTML = `
       <p class="quote-status">Paquete por definir</p>
-      <p>El precio depende del número de secciones y de si necesitas ideas de dominio, concepto de logo o paleta.</p>
+      <p>El número de secciones define el paquete. Puedes agregar identidad visual en cualquiera de los dos.</p>
       <p><small>Subtotales antes de IVA</small></p>
       <dl class="quote-rates">
         <div><dt>Esencial</dt><dd>${landingPlans.esencial.amount.toLocaleString('es-MX', {useGrouping: 'always'})} MXN</dd></div>
@@ -272,20 +270,21 @@ function summary() {
   reviewNote.textContent = 'Los ajustes incluidos se solicitan al revisar tu propuesta. Corregir un error de lo acordado no consume tu ronda.';
   question.append(reviewNote);
   summaryCards(question, [
-    ['Cotización', [['Paquete', name], ['Total a pagar (IVA incluido)', `${price} MXN`], ['Secciones', String(state.count)], ['Primera propuesta', proposalWindowText(name, delivery)]]],
+    ['Cotización', [['Paquete', name], ['Subtotal', projectMoney.format(quote().pricing.baseCents / 100) + ' MXN'], ['IVA', projectMoney.format(quote().pricing.taxCents / 100) + ' MXN'], ['Total a pagar (IVA incluido)', `${price} MXN`], ['Secciones', String(state.count)], ...(quote().identityFee ? [['Complemento de identidad visual', '+$995 MXN antes de IVA']] : []), ['Primera propuesta', proposalWindowText(name, delivery)]]],
   ]);
   summaryCards(question, [
     ['Negocio', [['Nombre y giro', `${state.details.business} · ${state.details.sector}`], ['Correo privado del pedido', state.details.email], ['Público', state.details.audience]]],
     ['Diseño y materiales', [['Estilo', state.details.style], ['Tipografía preferida', state.details.typography], ...brandQuestions.map(([key, title]) =>
       [title, state.details[key] !== 'Sí' ? 'No' : {
         dominio: () => state.details['dominio-detalle'],
-        logo: () => attachmentPreviews(state.files['logo-detalle']),
+        logo: () => state.files['logo-detalle']?.length ? attachmentPreviews(state.files['logo-detalle']) : state.details.driveFolder ? 'En carpeta de Drive · Pendiente de revisión' : 'Pendiente de adjuntar',
         paleta: () => palettePreview(state.details['paleta-detalle'], state.details['paleta-secundario'], state.details['paleta-otros']),
       }[key]()]),
       ['Imágenes generales', attachmentPreviews(state.files.imagenesGenerales)],
       ['Documentos generales', attachmentPreviews(state.files.contenido)],
       ...(state.details.driveFolder ? [['Carpeta de Google Drive', state.details.driveFolder]] : []),
-      ['Propuestas adicionales', missingBrandItems().map(([, text]) => text).join(' · ') || 'Dominio, logo y paleta listos']]],
+      ['Propuesta de logo, tipografía y paleta', state.identity ? 'Incluidas en el complemento de identidad visual' : 'Sin complemento de identidad visual'],
+      ['Ideas de dominio', state.domainIdeas ? 'Solicitadas, sin cargo. Tú cubres el registro y la renovación.' : 'Sin solicitud']]],
     ['Objetivo y contacto', [['Objetivo', [presentationGoal, goals.find(([value]) => value && value === state.goal)?.[1]].filter(Boolean).join(' · ')], ['Contacto incluido', 'Datos y enlaces al final de la landing'], ['Ubicación de la acción', actionLocation()],
       ...([appointmentGoal, quotationGoal].includes(state.goal) ? [['Cómo se recibe', 'Formulario con envío por correo. Tu negocio responde directamente.']] : []),
       ['Medios', state.channels.join(', ')],
@@ -318,11 +317,11 @@ function summary() {
 function renderSectionChoices() {
   const scopeQuestions = question.querySelector('#scope-questions');
   scopeQuestions.hidden = !state.count;
-  scopeQuestions.querySelectorAll('[name="scopeProposal"]').forEach(input => {
+  for (const key of ['identity', 'domainIdeas']) {
+    const input = scopeQuestions.querySelector('[name=' + key + ']');
     input.disabled = scopeQuestions.hidden;
-    input.checked = input.value === 'ready' ? brandQuestions.every(([key]) => state.details[key] === 'Sí')
-      : state.details[input.value] === 'No';
-  });
+    input.checked = state[key];
+  }
   const group = question.querySelector('#section-options');
   group.hidden = state.count < 2;
   group.disabled = group.hidden;
@@ -350,7 +349,6 @@ function renderSectionChoices() {
     custom.append(item);
   }
   custom.hidden = !custom.children.length;
-  question.querySelector('#section-upgrade-tip').hidden = !canAddSectionsWithProposals();
 }
 
 function addCustomSection() {
@@ -376,20 +374,6 @@ function addCustomSection() {
   input.focus();
 }
 
-function missingBrandItems() {
-  return [
-    ['dominio', 'Ideas de nombres para tu dominio'],
-    ['logo', 'Un concepto visual para tu logo'],
-    ['paleta', 'Una propuesta de colores para tu marca'],
-  ].filter(([name]) => state.details[name] === 'No');
-}
-
-function canAddSectionsWithProposals() {
-  return state.count > 0 && state.count < landingPlans.completa.maxSections
-    && missingBrandItems().length > 0;
-}
-
-const sectionUpgradeTip = `Tu solicitud de propuestas ya se cotiza como <strong>Tu Landing Completa</strong>. Puedes aprovechar el mismo precio y elegir hasta ${landingPlans.completa.maxSections} secciones, incluida la portada.`;
 
 function render() {
   document.querySelector('#steps').innerHTML = steps.map((label, i) => {
@@ -425,7 +409,7 @@ function render() {
       </fieldset>
       <p id="appointment-page-note" class="form-guidance" hidden>Recibe solicitudes de cita por correo y confirma el horario directamente.</p>
       <p id="quotation-form-note" class="form-guidance" hidden>Recibe solicitudes por correo y prepara la cotización por tu cuenta.</p>
-      <fieldset class="action-placement">
+      <fieldset id="action-placement" class="action-placement">
         <legend>¿Dónde quieres que esté esta acción?</legend>
         <div class="placement-options">
           <label class="placement-card">
@@ -439,23 +423,22 @@ function render() {
             <span class="placement-copy"><strong>En una página adicional</strong><small>Un botón de tu landing abre una página dedicada.</small></span>
           </label>
         </div>
-        <p class="help">Ambos paquetes incluyen esta opción. Si eliges «Solo presentar mi negocio», se aplica al contacto.</p>
+        <p class="help">La página adicional para la acción principal está incluida en ambos paquetes. Si eliges «Solo presentar mi negocio», se aplica al contacto.</p>
       </fieldset>`;
     updateGoalGuidance();
   }
   if (step === 1) {
     question.innerHTML = heading('Define el alcance de tu landing', 'Elige las secciones de tu landing. Todas se publican en una sola página.') +
       `<label class="field section-count-field"><span class="quote-field-label"><span class="goal-symbol goal-symbol--presentation" aria-hidden="true"></span> ¿Cuántas secciones necesitas? (Incluyendo la portada)</span><select name="count" required><option value="" disabled ${state.count ? '' : 'selected'}>Elige una cantidad</option>${Array.from({ length: landingPlans.completa.maxSections }, (_, i) => i + 1).map(count => `<option value="${count}" ${count === state.count ? 'selected' : ''}>${count}</option>`).join('')}</select></label>
-      <p id="section-upgrade-tip" class="form-guidance" hidden>${sectionUpgradeTip}</p>
       <div id="scope-questions" hidden>
-        <fieldset><legend>¿Necesitas alguna propuesta adicional?</legend><div class="choices">
-          ${[['dominio', 'Ideas para mi dominio'], ['logo', 'Un concepto para mi logo'], ['paleta', 'Una paleta de colores'], ['ready', 'Ya tengo dominio, logo y paleta']].map(([value, label]) =>
-            `<label class="choice"><input type="checkbox" name="scopeProposal" value="${value}"> ${label}</label>`).join('')}
+        <fieldset><legend>¿Quieres agregar alguna propuesta?</legend><div class="choices">
+          <label class="choice"><input type="checkbox" name="identity"> Logo, tipografía y paleta de colores · +$995 MXN + IVA</label>
+          <label class="choice"><input type="checkbox" name="domainIdeas"> Ideas para mi dominio · Sin cargo</label>
         </div></fieldset>
-        <p class="help">Completa incluye las propuestas que marques. Consulta el <a href="legal.html#exclusiones" target="_blank" rel="noopener">alcance</a>.</p>
+        <p class="help">La identidad visual está disponible en ambos paquetes. Tú cubres el registro y la renovación del dominio.</p>
         <fieldset id="section-options"><legend>¿Qué secciones quieres incluir?</legend><p class="help">La portada ya está incluida. Elige las demás secciones o agrega las tuyas en «Otra sección».</p>
         <p id="section-selected-count" class="help" role="status"></p>
-        <p class="help">Hasta <strong>${sectionItemLimit} elementos por lista</strong>.</p>
+        <p class="help">Hasta <strong>${sectionItemLimit} elementos por sección</strong>. Por ejemplo, puedes mostrar hasta 5 servicios en Servicios, 5 productos en Productos destacados y 5 clientes en Clientes.</p>
         <div class="choices section-options-grid">${sections.map(section => choice('section', section)).join('')}</div>
         <label class="field">Otra sección<input name="customSection" maxlength="80" placeholder="Por ejemplo, Certificaciones"></label>
         <button type="button" id="add-custom-section" class="secondary">Agregar otra sección</button>
@@ -543,6 +526,7 @@ function render() {
       <label class="field">Página de referencia<input name="referencia" type="text" maxlength="500" placeholder="https://ejemplo.mx"></label>
       </details>
       ${brandFields('details')}
+      ${state.identity ? '' : '<p class="help">Adjunta tu logo o inclúyelo en una carpeta de Google Drive con acceso de lectura. Revisaremos el contenido de la carpeta antes de confirmar los materiales.</p>'}
       <label class="field">Idea general (opcional)
         <small class="quote-idea-hint">Explícanos de qué trata tu proyecto, qué quieres destacar y cómo te imaginas el diseño.</small>
         <textarea name="materials" rows="4" maxlength="1600"
@@ -593,6 +577,9 @@ function render() {
       });
     }
     updateBrandFields(question, state.details);
+    const logoInput = question.querySelector('[name="logo-detalle"]');
+    logoInput.required = false;
+    if (state.identity) question.querySelector('[data-brand-detail="logo"]').hidden = true;
     for (const input of question.querySelectorAll('textarea, input:not([type=file], [type=color]), select')) {
       validateBusinessInput(input);
     }
@@ -611,12 +598,10 @@ form.addEventListener('input', event => {
   }
   if (step === 0 && name === 'actionPlacement') state.extraContactPage = value === 'extra';
   if (step === 1) {
-    if (name === 'scopeProposal') {
-      const proposals = [...question.querySelectorAll('[name="scopeProposal"]:checked')].map(input => input.value);
-      const selectedProposals = value === 'ready' ? [] : proposals.filter(item => item !== 'ready');
-      const answered = selectedProposals.length || (value === 'ready' && checked);
-      for (const [key] of brandQuestions) state.details[key] = !answered ? '' : selectedProposals.includes(key) ? 'No' : 'Sí';
-      renderSectionChoices();
+    if (name === 'identity' || name === 'domainIdeas') {
+      state[name] = checked;
+      state.details.logo = state.details.paleta = state.identity ? 'No' : 'Sí';
+      state.details.dominio = state.domainIdeas ? 'No' : 'Sí';
     }
     if (name === 'count') {
       state.count = Number(value);
@@ -685,7 +670,7 @@ form.addEventListener('submit', event => {
       return;
     }
     const { name, price, delivery } = quote();
-    checkout.querySelector('#checkout-total').textContent = `${name} · ${price} MXN (IVA incluido) · Primera propuesta: ${delivery} a partir de la confirmación del pago.`;
+    checkout.querySelector('#checkout-total').textContent = `${name} · ${price} MXN (IVA incluido) · Primera propuesta: ${proposalWindowText(name, delivery)}.`;
     checkout.showModal();
     return;
   }
@@ -695,11 +680,6 @@ form.addEventListener('submit', event => {
   }
   if (!previewMode && step === 2 && ![appointmentGoal, quotationGoal].includes(state.goal) && !state.channels.length) {
     showQuoteError('Elige al menos un medio de contacto.', question.querySelector('[name=channel]'));
-    return;
-  }
-  if (step === 1 && !brandQuestions.every(([key]) => state.details[key])) {
-    showQuoteError('Elige qué propuestas necesitas o marca «Ya tengo dominio, logo y paleta».',
-      question.querySelector('[name="scopeProposal"]'));
     return;
   }
   const customSection = step === 1 && question.querySelector('[name=customSection]');
@@ -716,6 +696,10 @@ form.addEventListener('submit', event => {
     const drive = question.querySelector('[name=driveFolder]');
     if (drive.value && !/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/[\w-]+(?:\?[^#]*)?$/i.test(drive.value.trim())) {
       showQuoteError('Pega una liga HTTPS de una carpeta de Google Drive.', drive);
+      return;
+    }
+    if (!state.identity && !state.files['logo-detalle']?.length && !drive.value.trim()) {
+      showQuoteError('Adjunta tu logo o comparte la carpeta de Drive que lo contiene.', question.querySelector('[name=logo-detalle]'));
       return;
     }
     const files = materialGroups().flatMap(([, attached]) => attached);
@@ -774,17 +758,20 @@ const landingPaymentOrder = () => ({
   privacyDisclosureVersion: document.querySelector('#checkout-privacy-notice:not([hidden])')?.dataset.version,
   client: state.details.business, email: state.details.email, plan: quote().name, total: quote().price,
   pricing: quote().pricing,
-  requiresMaterialReview: quote().name === 'Esencial',
+  requiresMaterialReview: !state.identity,
   proposalWindow: proposalWindowText(quote().name, quote().delivery),
   sectionCopy: sectionCopy(),
-  landingScope: { sections: sectionCopyFields() },
+  landingScope: { sections: sectionCopyFields(), separateSections: [],
+    extraActionPage: state.extraContactPage, identityProposal: state.identity, domainIdeas: state.domainIdeas },
   materialFiles: materialGroups().flatMap(([label, files]) => files.map(file => ({ file, label }))),
   quoteDetails: [
     ['Objetivo', state.goal || presentationGoal], ['Secciones', String(state.count)],
     ['Ubicación de la acción', actionLocation()],
+    ...(quote().identityFee ? [['Complemento de identidad visual', '+$995 MXN antes de IVA']] : []),
     ['Firma al pie de página', form.elements.authorizeFooterCredit.checked ? 'Autorizada · Powered by tu landing.' : 'No autorizada'],
     ['Secciones elegidas', sectionStructure()],
-    ['Propuestas solicitadas', ['Diseño de la landing con las secciones elegidas', ...missingBrandItems().map(([, label]) => label)].join(' · ')],
+    ...(!state.identity && !state.files['logo-detalle']?.length ? [['Entrega del logo', 'En carpeta de Drive · Pendiente de revisión']] : []),
+    ['Propuestas solicitadas', ['Diseño de la landing con las secciones elegidas', ...(state.identity ? ['Propuesta de logo', 'Propuesta de tipografía', 'Propuesta de paleta de colores'] : []), ...(state.domainIdeas ? ['Ideas de nombres para tu dominio'] : [])].join(' · ')],
     ['Medios de contacto', state.channels.join(', ')],
     ['Giro', state.details.sector], ['Público', state.details.audience],
     ['Estilo', state.details.style], ['Tipografía preferida', state.details.typography], ['Idea general', state.details.materials],
